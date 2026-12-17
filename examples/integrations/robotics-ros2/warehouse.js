@@ -262,8 +262,34 @@ export function warehouse(canvas) {
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.castShadow = false;
-  return function draw(start, end, t, view = "wide", drift = 0) {
-    const [x, z, angle] = pose(start, end, t);
+  let route;
+  let lastPath;
+  return function draw(start, end, t, view = "wide", drift = 0, telemetry = null) {
+    if (telemetry) {
+      // Convert the planar physics frame to Three.js. The display never advances the pose.
+      bot.scale.setScalar(0.55);
+      const key = telemetry.path.length ? JSON.stringify(telemetry.path) : "";
+      if (lastPath !== key) {
+        lastPath = key;
+        if (route) {
+          scene.remove(route);
+          route.geometry.dispose();
+          route.material.dispose();
+          route = null;
+        }
+        if (telemetry.path.length > 1) {
+          const points = telemetry.path.map(([a, b]) => new T.Vector3(a, 0.075, -b));
+          route = new T.Mesh(
+            new T.TubeGeometry(new T.CatmullRomCurve3(points), points.length, 0.043, 6, false),
+            glow(0x26fff3)
+          );
+          scene.add(route);
+        }
+      }
+    }
+    const [x, z, angle] = telemetry
+      ? [telemetry.pose[0], -telemetry.pose[1], telemetry.pose[2] - Math.PI / 2]
+      : pose(start, end, t);
     bot.position.set(x, 0, z);
     bot.rotation.y = angle;
     camera.aspect = canvas.width / canvas.height;

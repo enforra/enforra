@@ -1,5 +1,9 @@
 # Experimental robotics action governance
 
+For live, model-driven navigation see [the Nav2 and MuJoCo pilot guide](PILOT.md).
+Run `python edge.py --check` after setup, or `python edge.py` to use the /live operator view.
+The earlier /warehouse example below animates completed commands separately.
+
 Enforra's existing local Python SDK evaluates high-level simulated robot missions before
 dispatch. The example contains an in-memory backend, a real ROS 2 NavigateToPose transport lab,
 an optional Gazebo/Nav2 adapter, a Linux agent isolation harness, and a local operator console.

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Enforra · Live dispatch</title>
+    <link rel="stylesheet" href="live.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i></i>Enforra</strong><span>Robot dispatch</span
+      ><small id="link">Local simulation</small>
+    </header>
+    <main>
+      <form id="login">
+        <h1>Warehouse lab</h1>
+        <p>Use the operator code printed at startup.</p>
+        <input
+          id="code"
+          type="password"
+          required
+          aria-label="Operator code"
+          autocomplete="off"
+        /><button>Connect</button>
+      </form>
+      <p id="error" role="alert">
+        Loading 3D renderer. WebGL 2 and the local Three.js module are required.
+      </p>
+      <section id="panel" hidden>
+        <div class="row">
+          <h1 id="heading">Waiting for a mission</h1>
+          <button id="mode"></button><button class="quiet" id="pause"></button>
+        </div>
+        <div class="grid">
+          <article>
+            <div class="bar">
+              <b>SIM-07</b><span id="phase"></span
+              ><button class="quiet" id="angle">Follow robot</button>
+            </div>
+            <canvas id="scene" width="1040" height="650"></canvas>
+            <div class="metrics">
+              <div>POSITION <b id="xy"></b></div>
+              <div>SPEED <b id="speed"></b></div>
+              <div>SIM TIME <b id="time"></b></div>
+              <div>JOBS SENT <b id="count"></b></div>
+            </div>
+          </article>
+          <aside>
+            <form id="form">
+              <label for="order">Work order</label
+              ><select id="order">
+                <option value="WO-167">WO-167 · Loading bay</option>
+                <option value="WO-168">WO-168 · Maintenance</option>
+              </select>
+              <label for="instruction">Instruction for the agent</label>
+              <textarea id="instruction" required maxlength="180" rows="2">
+Take the parcel to the loading bay</textarea
+              >
+              <button id="send">Check mission</button>
+            </form>
+            <div class="decision" aria-live="polite">
+              <small id="proposed">LOCAL POLICY</small>
+              <h2 id="decision">No job sent</h2>
+              <p id="why"></p>
+              <div id="review" hidden>
+                <button id="yes">Approve once</button> <button id="no" class="quiet">Deny</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="foot"><span id="policy"></span><span id="hash"></span></div>
+        <details>
+          <summary>Mission history</summary>
+          <ol id="history"></ol>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="live.js"></script>
+  </body>
+</html>

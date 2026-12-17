@@ -113,6 +113,13 @@ def handler_for(app: DashboardApplication):
                 "/warehouse.js": ("warehouse.js", "text/javascript; charset=utf-8"),
                 "/missions.js": ("missions.js", "text/javascript; charset=utf-8"),
             })
+            if getattr(app, "edge_view", False):
+                assets = {
+                    "/live": ("live.html","text/html; charset=utf-8"),
+                    "/live.js": ("live.js","text/javascript; charset=utf-8"),
+                    "/live.css": ("live.css","text/css; charset=utf-8"),
+                    "/warehouse.js": assets["/warehouse.js"],
+                }
             if path in assets:
                 filename, kind = assets[path]
                 return self.reply(200, (BASE / filename).read_bytes(), kind)

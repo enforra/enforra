@@ -78,3 +78,19 @@ reported all three endpoint creations denied. The original transport-only walkth
 distinct from this run. The new film replays results with rendered motion and edited timing.
 The assignment of a scripted request to a simulated robot is illustrative. Gazebo and hardware
 remain unverified.
+
+## Live simulation run
+
+The new edge.py path used the local quantized MiniLM encoder, the ROS 2 Jazzy Nav2 planner
+server (NavFn A\*), and a separate MuJoCo planar physics controller. The headless acceptance
+run produced 406 simulation samples and two completed jobs. Measured endpoints in metres were
+(-5.000, 1.972) at simulation time 5.37 s and (4.966, 2.012) at 20.07 s. No simulated
+contacts were observed. The same work order rejected restricted entry and a change to
+maintenance. A fresh, matching maintenance order required explicit review. Paused dispatch
+prevented another loading job. The interactive browser test also revoked an outstanding
+approval by pausing, then required a new request. The recorded browser session is edited
+for timing. It is distinct from the earlier motion replay and synthetic action-server tests.
+
+Local graph discovery recognized ComputePathToPose as planning only. RMF and VDA imports
+used fixtures. Cloud integration was checked against test doubles. No customer network,
+physical robot, cloud tenant, or production deployment was exercised.
