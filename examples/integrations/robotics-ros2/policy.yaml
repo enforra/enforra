@@ -13,8 +13,21 @@ policies:
         operator: eq
         value: restricted_zone
     decision: block
-  - id: hold-maintenance-mission
+  - id: allow-verified-maintenance-approval
     priority: 2
+    match:
+      agent: warehouse-agent
+      tool: robot.navigate
+    conditions:
+      - field: args.destination
+        operator: eq
+        value: maintenance_bay
+      - field: context.approval_verified
+        operator: eq
+        value: true
+    decision: allow
+  - id: hold-maintenance-mission
+    priority: 3
     match:
       agent: warehouse-agent
       tool: robot.navigate
@@ -24,7 +37,7 @@ policies:
         value: maintenance_bay
     decision: require_approval
   - id: allow-loading-mission
-    priority: 3
+    priority: 4
     match:
       agent: warehouse-agent
       tool: robot.navigate
@@ -34,8 +47,14 @@ policies:
         value: loading_zone
     decision: allow
   - id: audit-status-read
-    priority: 4
+    priority: 5
     match:
       agent: warehouse-agent
       tool: robot.status
+    decision: log_only
+  - id: audit-trusted-operator-resolution
+    priority: 6
+    match:
+      agent: local-operator
+      tool: robot.approval.resolve
     decision: log_only

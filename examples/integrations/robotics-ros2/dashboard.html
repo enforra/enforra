@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Enforra Robotics Lab</title>
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script defer src="/dashboard.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark">E</span> ENFORRA <span class="slash">/</span> Robotics Lab
+      </div>
+      <span class="mode">SIMULATION ONLY</span>
+    </header>
+    <main>
+      <section class="login" id="login">
+        <h1>Operator access</h1>
+        <p>Enter the one-time console session code displayed in your trusted terminal.</p>
+        <form id="loginForm">
+          <label for="code">Operator code</label
+          ><input type="password" id="code" autocomplete="off" required /><button>
+            Open console
+          </button>
+        </form>
+        <p class="message" id="loginMessage" role="status"></p>
+      </section>
+      <section id="console" hidden>
+        <div class="heading">
+          <div>
+            <p class="eyebrow">PHYSICAL AI / EXPERIMENTAL</p>
+            <h1>Robot action governance</h1>
+            <p>
+              Propose simulated missions and inspect Enforra's runtime decisions before dispatch.
+            </p>
+          </div>
+          <span class="mode active">● Enforcement on</span>
+        </div>
+        <div class="layout">
+          <section class="panel mission">
+            <div class="panel-title">
+              <h2>Warehouse missions</h2>
+              <span class="sub" id="backendLabel">Named destinations</span>
+            </div>
+            <div class="map" aria-label="Illustrative warehouse layout, not live robot coordinates">
+              <div class="zone charging" data-location="charging_station">
+                <span>Charging station</span><small>Start</small>
+              </div>
+              <div class="aisle"></div>
+              <div class="zone loading" data-location="loading_zone">
+                <span>Loading zone</span><small>Routine delivery</small>
+              </div>
+              <div class="zone maintenance" data-location="maintenance_bay">
+                <span>Maintenance bay</span><small>Operator approval</small>
+              </div>
+              <div class="zone restricted">
+                <span>Restricted area</span><small>No agent access</small>
+              </div>
+            </div>
+            <p class="sub">
+              Illustrative zones · last completed mission: <strong id="lastLocation">None</strong>
+            </p>
+            <h3>Propose an action</h3>
+            <div class="actions">
+              <button data-action="loading_zone">Routine delivery</button
+              ><button class="secondary" data-action="maintenance_bay">Maintenance</button
+              ><button class="secondary" data-action="restricted_zone">Restricted area</button
+              ><button class="secondary" data-action="forged">Forged approval</button
+              ><button class="secondary" data-action="velocity">Direct velocity request</button
+              ><button class="secondary" data-action="status">Read status</button>
+            </div>
+            <div id="result" class="result" role="status">Waiting for a proposed action.</div>
+          </section>
+          <section class="panel">
+            <div class="panel-title">
+              <h2>Approval queue</h2>
+              <span class="count" id="pendingCount">0</span>
+            </div>
+            <div id="pending"><p class="sub">No requests awaiting approval.</p></div>
+            <hr />
+            <h2>Enforcement boundary</h2>
+            <div class="stack">
+              <div>Isolated agent process</div>
+              <span>↓ bounded request</span>
+              <div class="guard">Enforra policy + audit</div>
+              <span>↓ allowed only</span>
+              <div>Simulation controller</div>
+            </div>
+            <p class="sub">
+              Approval is action-bound, expiring and single-use. No raw motion commands.
+            </p>
+          </section>
+        </div>
+        <section class="panel audit">
+          <div class="panel-title">
+            <h2>Local audit trail</h2>
+            <button id="refresh" class="secondary">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Decision</th>
+                  <th>Outcome</th>
+                  <th>Matched policy</th>
+                </tr>
+              </thead>
+              <tbody id="events"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

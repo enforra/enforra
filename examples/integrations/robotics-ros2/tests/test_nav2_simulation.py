@@ -153,3 +153,18 @@ def test_gateway_uses_real_policy_before_sending_ros_goals(ros, tmp_path):
     allowed = gateway.request({"action": "navigate", "destination": "loading_zone"})
     assert allowed.ok and allowed.executed
     ros[2].send_goal_async.assert_called_once()
+
+
+def test_approved_maintenance_maps_only_to_trusted_waypoint(ros):
+    _, _, client, _, goal = ros
+    adapter = Nav2Simulation(1.5, -0.5, (2.0, 3.0))
+    result = adapter.navigate("maintenance_bay")
+    assert result["location"] == "maintenance_bay"
+    assert (goal.pose.pose.position.x, goal.pose.pose.position.y) == (2.0, 3.0)
+    client.send_goal_async.assert_called_once_with(goal)
+
+
+def test_nonfinite_maintenance_waypoint_rejected(ros):
+    with pytest.raises(ValueError, match="finite"):
+        Nav2Simulation(0.0, 0.0, (float("nan"), 1.0))
+    ros[0].init.assert_not_called()

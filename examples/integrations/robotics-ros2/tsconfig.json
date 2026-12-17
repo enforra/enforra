@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "lib": ["DOM", "ES2022"]
+  },
+  "include": ["dashboard.js"]
+}

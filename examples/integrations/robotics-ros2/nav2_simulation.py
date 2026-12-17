@@ -7,10 +7,10 @@ SIM_DOMAIN = "77"
 
 
 class Nav2Simulation:
-    def __init__(self, loading_x: float, loading_y: float) -> None:
+    def __init__(self, loading_x: float, loading_y: float, maintenance_waypoint: tuple[float, float] | None = None) -> None:
         if os.environ.get("ROS_DOMAIN_ID") != SIM_DOMAIN or os.environ.get("ROS_LOCALHOST_ONLY") != "1":
             raise RuntimeError("Set ROS_DOMAIN_ID=77 and ROS_LOCALHOST_ONLY=1 for an isolated simulation")
-        if not all(math.isfinite(value) for value in (loading_x, loading_y)):
+        if not all(math.isfinite(value) for value in (loading_x, loading_y, *(maintenance_waypoint or ()))):
             raise ValueError("simulation waypoint must be finite")
 
         # Optional dependencies supplied by ROS 2, not the Enforra workspace.
@@ -22,7 +22,9 @@ class Nav2Simulation:
         self._rclpy = rclpy
         self._goal_type = NavigateToPose
         self._succeeded = GoalStatus.STATUS_SUCCEEDED
-        self._waypoint = (loading_x, loading_y)
+        self._waypoints = {"loading_zone": (loading_x, loading_y)}
+        if maintenance_waypoint is not None:
+            self._waypoints["maintenance_bay"] = maintenance_waypoint
         self._location = "unknown"
         rclpy.init(args=[])
         try:
@@ -45,7 +47,7 @@ class Nav2Simulation:
     def navigate(self, destination: str) -> dict[str, object]:
         # Only the configured simulation waypoint has an actual ROS mapping.
         # No arbitrary coordinates, velocity publishing or hardware command API.
-        if destination != "loading_zone":
+        if destination not in self._waypoints:
             raise ValueError("no simulation waypoint for this destination")
         if not self._client.wait_for_server(timeout_sec=5.0):
             raise RuntimeError("Nav2 simulation action server unavailable")
@@ -53,7 +55,7 @@ class Nav2Simulation:
         goal = self._goal_type.Goal()
         goal.pose.header.frame_id = "map"
         goal.pose.header.stamp = self._node.get_clock().now().to_msg()
-        goal.pose.pose.position.x, goal.pose.pose.position.y = self._waypoint
+        goal.pose.pose.position.x, goal.pose.pose.position.y = self._waypoints[destination]
         goal.pose.pose.orientation.w = 1.0
 
         self._location = "unknown"

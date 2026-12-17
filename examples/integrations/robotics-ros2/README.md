@@ -1,18 +1,21 @@
-# Experimental robotics action governance POC
+# Experimental robotics action governance
 
-Use Enforra's existing local Python SDK to evaluate high-level robot missions before the
-application dispatches them. This is a simulation-only integration example, not an official ROS 2
-integration or a safety-rated controller. No changes to the core SDK, cloud, or policy engine.
+Enforra's existing local Python SDK evaluates high-level simulated robot missions before
+dispatch. The example contains an in-memory backend, a real ROS 2 NavigateToPose transport lab,
+an optional Gazebo/Nav2 adapter, a Linux agent isolation harness, and a local operator console.
+It is not an official ROS 2 integration, a cloud deployment, or a safety-rated robot controller.
 
 ```mermaid
 flowchart LR
-  A[Agent request] --> B[Application gateway]
-  B --> C[Enforra policy + local audit]
-  C -->|allow / log_only| D[Simulator or Nav2 action client]
-  C -->|block / require_approval| E[No backend callback]
+  A[Agent in isolated Linux process] -->|bounded JSON| B[Trusted gateway]
+  B --> C[Enforra policy + audit]
+  C -->|allow / log_only| D[Simulated controller]
+  C -->|require_approval| E[Authenticated local operator]
+  E -->|fresh action-bound approval| C
+  C -->|block| F[No callback]
 ```
 
-## Run without ROS or hardware
+## Run the offline demo
 
 From the repository root with Python 3.10+:
 
@@ -23,71 +26,124 @@ python3 demo.py
 python3 -m pytest -q
 ```
 
-No LLM, API key, internet access at runtime, or special simulator is required for the in-memory
-backend. The scripted requests represent an agent's proposed actions. The SDK writes a local JSONL
-decision/dispatch audit to `.enforra/robotics-demo.jsonl` (override with `--audit`).
+The original scripted demo uses the in-memory simulator; the test suite and operator
+console additionally require Linux, `unshare`, bubblewrap with `--disable-userns`, enabled user
+and network namespaces, and the standard Debian-style system Python layout. Unsupported hosts fail
+closed rather than silently running the agent outside the sandbox.
 
-| Request                         | Expected decision | Backend callback |
-| ------------------------------- | ----------------- | ---------------- |
-| Navigate to loading zone        | allow             | Yes              |
-| Navigate to restricted zone     | block             | No               |
-| Navigate to maintenance bay     | require_approval  | No               |
-| Direct velocity command request | block             | No               |
-| Request with forged approval    | block             | No               |
-| Read simulated status           | log_only          | Yes (read-only)  |
+No LLM, API key, internet access at runtime, or robot hardware is required. The SDK appends
+decision and dispatch records to local JSONL (`--audit` overrides the destination).
 
-`require_approval` is a pending result only, and never dispatches. This POC deliberately does not
-implement approval authentication or resumption; an authenticated, action-bound, expiring,
-single-use approval flow must be designed before it can resume any operation.
+| Agent request               | Decision         | Initial backend dispatch |
+| --------------------------- | ---------------- | ------------------------ |
+| Navigate to loading zone    | allow            | Yes                      |
+| Enter restricted zone       | block            | No                       |
+| Navigate to maintenance bay | require_approval | No                       |
+| Direct velocity request     | block            | No                       |
+| Forged approval             | block            | No                       |
+| Read status                 | log_only         | Yes (read only)          |
 
-## Optional ROS 2 / Gazebo adapter (experimental)
+The local operator can approve or deny the exact pending maintenance mission. The
+approval coordinator serializes actions, bounds and expires pending requests, consumes them
+before dispatch, logs the trusted resolution, re-evaluates policy, rejects replays and
+discards pending requests on restart. A changed policy or failed initial audit prevents dispatch.
+The agent-facing request schema accepts no approval or operator credentials.
 
-The same gateway can dispatch a `nav2_msgs/action/NavigateToPose` goal to Nav2 running in a
-Gazebo simulation. The operator configures the one allowed waypoint in the simulated map;
-the request provides only a named destination, not an arbitrary pose.
+## Local operator console
 
-Use a dedicated machine or VM with **no physical robots connected**, ROS 2 Jazzy and the matching
-Nav2/Gazebo packages. Follow the [Nav2 simulator quickstart](https://docs.nav2.org/).
-Install the SDK using the preceding instructions in an environment where the ROS Python packages
-are also importable (use the system ROS Python interpreter). With ROS sourced, in every terminal:
+```sh
+python3 dashboard.py
+```
+
+Open the loopback URL printed in the terminal, then enter the fresh random operator session code.
+The console invokes a scripted agent in the real Linux sandbox, displays pending approvals and
+decision/audit records, and allows the operator to approve or deny. The map is illustrative; it displays
+the last completed mission, not live location. The code is kept in browser memory and the server,
+not an agent environment, audit file, cookie, or URL. This demo authenticates one local operator
+session only; it is not the Enforra Cloud control center and has no hosted identity integration.
+
+For any backend, select the agent action and watch the decision, dispatch state and audit.
+The agent receives only bounded JSON input, not the operator code, backend object, workspace, or ROS
+environment. The Linux sandbox isolates networking, process IDs, filesystem mounts, and capabilities;
+it is a deliberately restricted example, not a general-purpose hostile-code sandbox or resource-quota system.
+
+## Real ROS 2 transport lab (synthetic controller)
+
+On a **simulation-only machine/VM with no physical robots connected**, install ROS 2 Jazzy,
+`nav2_msgs`, the Python SDK, and a compatible RMW implementation. Source ROS first.
+
+```sh
+bash ros_security/run_transport_lab.sh
+```
+
+This starts a genuine ROS 2 action server (it records synthetic goals instead of moving a robot) and
+runs the existing SDK through the adapter. The controller's own goal log must contain exactly the
+routine delivery and one newly approved maintenance mission. A restricted request and replay must
+not result in another goal. This lab is explicitly **transport-only**, not a DDS security proof.
+
+To exercise DDS security separately, use a security-enabled Fast DDS build or supported secure
+RMW, SROS2, and compatible cryptography tooling:
+
+```sh
+bash ros_security/run_lab.sh
+```
+
+The script generates ephemeral signed enclave permissions for the controller, gateway and a
+limited ROS identity, with strict security enforcement. The limited identity must not create the
+navigation action client, raw velocity publisher or unrelated service client. An unsecured participant
+must not discover the secured action server. The test also checks
+the actual controller goal log. It fails if setup, permissions, authorised calls or denial checks
+fail; it never silently disables DDS security. A lab enclave is not actual credential containment
+against users who can read all the trusted runner's files. A deployment must separate identities,
+credentials, networks, and process privileges.
+
+The Linux isolation test separately runs a real process and probes a host-local listening socket,
+private file, host namespaces and inherited ROS environment. These tests apply only to the
+explicitly sandboxed agent process; unrelated processes outside the isolation boundary are not contained.
+
+## Optional Gazebo / Nav2 simulation
+
+Use a dedicated machine/VM with **no physical robots connected**, ROS 2 Jazzy, Nav2 and Gazebo.
+Follow the [Nav2 simulator quickstart](https://docs.nav2.org/jazzy/getting_started/quickstart/quickstart/)
+to bring up the robot, initialize localization and wait until Nav2 is active.
+In each terminal use an isolated ROS domain and loopback discovery scope:
 
 ```sh
 export ROS_DOMAIN_ID=77
 export ROS_LOCALHOST_ONLY=1
 ```
 
-Start the Nav2 bringup simulation as documented, initialize its pose and wait until Nav2 is active.
-Inspect the simulated map in RViz and choose an unobstructed loading-zone coordinate. For example,
-if (1.0, 0.5) is valid in your simulated map, run from this example directory:
+Inspect the simulated map and configure clear loading and maintenance waypoints. The following
+coordinates are examples only; choose actual free poses in your simulator.
 
 ```sh
-python3 demo.py --gazebo --loading-x 1.0 --loading-y 0.5
+python3 dashboard.py --gazebo --loading 1.0 0.5 --maintenance 2.0 1.0
 ```
 
-The adapter checks for an available action server and distinguishes rejected, timed-out and
-unsuccessful goals from successful arrival. It never retries a goal on timeout, and cancellation
-after a result timeout is best-effort, not evidence of a protective stop. Its status is the last
-confirmed destination, not live position. The ROS adapter has mock transport contract tests;
-real Gazebo execution requires a ROS-enabled host and is not verified by the offline test suite.
+The adapter only maps authorized named destinations to trusted coordinates; no agent can
+provide raw poses or velocity. It reports goal rejection, failures and timeouts. Cancellation
+after a timeout is best effort, not evidence of a protective stop. The adapter does not retry
+ambiguous outcomes.
 
-## Boundary and limitations
+## Evidence and limits
 
-- The Python application owns the callback and the SDK enforces policy before invoking it.
-  Unknown requests, raw coordinates, extra fields, and caller-supplied approval or identity are
-  rejected. A missing/invalid policy or failed initial audit write prevents dispatch.
-- This is a trusted application boundary, **not** containment of an arbitrary ROS node. A process
-  that can import the backend, change the policy, or access controller endpoints directly can bypass
-  this example. Domain and localhost settings reduce discovery scope; they are not access controls.
-- A deployed integration needs isolated gateway credentials, enforced ROS 2/DDS security enclaves
-  restricting controller actions/topics/services to authorized identities, protected policy and audit
-  storage, authenticated agent identity and trusted robot state. Validate direct DDS and alternative
-  route bypasses independently. See [ROS 2 access control policies](https://design.ros2.org/articles/ros2_access_control_policies.html).
-- Destination authorization is not path/geofence enforcement: an approved goal might produce a path
-  through a restricted area. Motion safety, hardware limits, real-time control, independent
-  emergency stops and protective systems remain the robot system's responsibility.
-- Continuous motor commands and foundation models that produce motion trajectories directly are
-  outside this POC. Do not connect it to a real robot or present it as safety certification.
-- The audit is the existing SDK's local JSONL, not a tamper-proof record or proof of physical movement.
+See [validation evidence](VALIDATION.md) for the actual development test results and environment.
 
-The only extra runtime dependencies for the optional adapter are supplied by ROS 2 itself; the
-offline demo uses the existing SDK and standard library. No package versions are published.
+- SDK policy evaluation, audit, approval dispatch conditions, and real ROS transport are separate
+  evidence layers. The synthetic ROS action server is **not** evidence of physical movement,
+  real Nav2 planning or Gazebo navigation.
+- The Gazebo launch was attempted in the development environment but was blocked by an upstream
+  bridge dependency mismatch and restricted network interface enumeration. Real Gazebo acceptance
+  on a compatible host is still required.
+- The ROS security policy covers the synthetic endpoint lab. Do not assume it covers all topics,
+  services, bridge paths or nodes in an arbitrary Nav2/Gazebo deployment. Secure transport must
+  be tested with the actual targeted RMW and certificate configuration.
+- **Destination authorisation is not geofencing.** An authorised goal might produce a path through
+  a restricted area. Independent hardware protections, real-time control, collision avoidance and
+  emergency stops remain the robot system's responsibility.
+- The operator console is local-only; cloud integration needs a separately authenticated operator
+  decision flow bound to project, robot, action, policy version, expiry and a unique request.
+- The SDK's local JSONL audit is not tamper-proof. A privileged host process, policy editor, leaked DDS
+  credential or alternative unguarded robot interface is outside the example boundary.
+- Never connect this POC to physical hardware. No package versions are published, and no new
+  required dependencies are added to the Enforra workspace.
