@@ -102,6 +102,17 @@ def handler_for(app: DashboardApplication):
                 "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
                 "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
             }
+            if path == "/three.module.min.js":
+                module = BASE / ".enforra/visual/node_modules/three/build/three.module.min.js"
+                if module.is_file():
+                    return self.reply(200, module.read_bytes(), "text/javascript; charset=utf-8")
+                return self.reply(404, {"error": "install optional warehouse renderer"})
+            assets.update({
+                "/warehouse": ("warehouse.html", "text/html; charset=utf-8"),
+                "/warehouse.css": ("warehouse.css", "text/css; charset=utf-8"),
+                "/warehouse.js": ("warehouse.js", "text/javascript; charset=utf-8"),
+                "/missions.js": ("missions.js", "text/javascript; charset=utf-8"),
+            })
             if path in assets:
                 filename, kind = assets[path]
                 return self.reply(200, (BASE / filename).read_bytes(), kind)
@@ -163,6 +174,7 @@ def main():
         with HTTPServer(("127.0.0.1", args.port), handler_for(app)) as server:
             print(f"Console: http://127.0.0.1:{server.server_port}", flush=True)
             print(f"Operator code: {code}", flush=True)
+            print(f"3D simulation: http://127.0.0.1:{server.server_port}/warehouse", flush=True)
             server.serve_forever()
     finally:
         if using_ros:

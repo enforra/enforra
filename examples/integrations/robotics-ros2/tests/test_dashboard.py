@@ -89,3 +89,21 @@ def test_static_console_served_but_private_routes_unavailable(server):
     assert call(server, "GET", "/dashboard.js", authenticated=False)[0] == 200
     assert call(server, "GET", "/approval.py", authenticated=False)[0] == 404
     assert call(server, "POST", "/unexpected", {})[0] == 404
+
+
+def test_warehouse_asset_allowlist(server):
+    for path in ["/warehouse", "/warehouse.css", "/warehouse.js", "/missions.js"]:
+        status, body = call(server, "GET", path, authenticated=False)
+        assert status == 200 and body
+        assert TEST_CODE.encode() not in body
+    assert call(server, "GET", "/.enforra/visual/package.json")[0] == 404
+    assert call(server, "GET", "/warehouse/../policy.yaml")[0] == 404
+
+
+def test_optional_renderer(server, tmp_path, monkeypatch):
+    monkeypatch.setattr("dashboard.BASE", tmp_path)
+    assert call(server, "GET", "/three.module.min.js")[0] == 404
+    module = tmp_path / ".enforra/visual/node_modules/three/build/three.module.min.js"
+    module.parent.mkdir(parents=True)
+    module.write_bytes(b"/* test renderer */")
+    assert call(server, "GET", "/three.module.min.js") == (200, module.read_bytes())

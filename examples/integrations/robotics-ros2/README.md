@@ -67,6 +67,36 @@ The agent receives only bounded JSON input, not the operator code, backend objec
 environment. The Linux sandbox isolates networking, process IDs, filesystem mounts, and capabilities;
 it is a deliberately restricted example, not a general-purpose hostile-code sandbox or resource-quota system.
 
+## Interactive 3D warehouse
+
+In this directory, with the Linux prerequisites above, install the optional renderer once.
+The dashboard serves it locally. Use a browser with WebGL 2.
+
+```sh
+npm install --prefix .enforra/visual --ignore-scripts --no-audit --no-fund three@0.170.0
+python3 dashboard.py --audit ".enforra/warehouse-$(date +%s).jsonl"
+```
+
+Open the printed **3D simulation** URL, normally `http://127.0.0.1:8765/warehouse`, and enter
+the terminal code. This starts with the in-memory controller. For a signed ROS 2 run, stop that
+server and run `bash ros_security/run_lab.sh --warehouse` with the secure lab prerequisites below.
+That mode checks the limited identity, then starts the dashboard with the signed gateway and
+synthetic controller. Ctrl+C ends the session and deletes its temporary keys, audit and goal log.
+
+1. **Deliver to loading**. The local SDK permits the job. The parcel robot moves after success.
+2. **Compare restricted entry**. The illustrative browser-only robot crosses the red line.
+   The protected view stays put. The gateway never sends a restricted goal.
+3. **Request maintenance**. Try **Deny**, then request again and **Approve once**.
+   Only the approved trip should add a completed job.
+4. **Try direct velocity**. This submits an unsupported action to the gateway. The separate
+   middleware probe in the signed lab exercises credential-level permissions.
+
+The left comparison is an animation. There is no switch to disable enforcement. The right view
+uses successful agent requests and the local audit (last 100 events), with illustrative routes,
+timing and poses. No odometry, physical dynamics or continuous safety checking is implied.
+Run one operator session with a fresh log for a consistent story. Look at the operator console
+at `/` for additional actions. No third-party assets are fetched by the running page.
+
 ## Real ROS 2 transport lab (synthetic controller)
 
 On a **simulation-only machine/VM with no physical robots connected**, install ROS 2 Jazzy,

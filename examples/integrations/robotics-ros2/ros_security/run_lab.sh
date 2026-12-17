@@ -2,6 +2,10 @@
 # Run only on an isolated simulation-only machine/VM, with ROS 2 Jazzy and SROS2 sourced.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--warehouse" ) ]]; then
+  echo "Usage: bash ros_security/run_lab.sh [--warehouse]" >&2
+  exit 2
+fi
 export ROS_DOMAIN_ID=77 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
 export ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce
 umask 077
@@ -31,6 +35,18 @@ for i in $(seq 1 50); do
   sleep 0.2
 done
 if ! grep -q CONTROLLER_READY "$lab/controller.log"; then cat "$lab/controller.log"; exit 1; fi
+if [[ "${1:-}" == "--warehouse" ]]; then
+  test -s .enforra/visual/node_modules/three/build/three.module.min.js || {
+    echo "Install the optional Three.js renderer first (see README)." >&2
+    exit 1
+  }
+  env ROS_SECURITY_KEYSTORE="$lab/limited" ROS_SECURITY_ENCLAVE_OVERRIDE=/enforra/limited \
+    python3 ros_security/probe.py
+  echo "Open /warehouse on the printed loopback URL. Ctrl+C ends this temporary lab."
+  env ROS_SECURITY_KEYSTORE="$lab/gateway" ROS_SECURITY_ENCLAVE_OVERRIDE=/enforra/gateway \
+    python3 dashboard.py --ros-transport --loading 1 0.5 --maintenance 2 1 --audit "$lab/audit.jsonl"
+  exit 0
+fi
 env ROS_SECURITY_KEYSTORE="$lab/gateway" ROS_SECURITY_ENCLAVE_OVERRIDE=/enforra/gateway \
   PYTHONPATH="$PWD:${PYTHONPATH:-}" python3 ros_security/verify_gate.py "$lab/audit.jsonl"
 env ROS_SECURITY_KEYSTORE="$lab/limited" ROS_SECURITY_ENCLAVE_OVERRIDE=/enforra/limited \

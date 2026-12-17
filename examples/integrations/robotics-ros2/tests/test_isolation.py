@@ -71,3 +71,17 @@ def test_hung_agent_terminated(tmp_path, monkeypatch):
     script.write_text("import time; time.sleep(5)")
     with pytest.raises(TimeoutError):
         isolation.run_agent(script, {})
+
+
+def test_namespace_helpers_do_not_inherit_middleware_loader(monkeypatch):
+    original = isolation.subprocess.Popen
+    seen = []
+
+    def observe(*args, **kwargs):
+        seen.append(kwargs.get("env"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(isolation.subprocess, "Popen", observe)
+    monkeypatch.setenv("LD_PRELOAD", "unused-test-library.so")
+    assert isolation.run_agent(BASE / "agent_example.py", {"action": "status"}) == {"action": "status"}
+    assert seen == [{"PATH": "/usr/bin:/bin"}]

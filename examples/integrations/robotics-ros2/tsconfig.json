@@ -5,5 +5,5 @@
     "noEmit": true,
     "lib": ["DOM", "ES2022"]
   },
-  "include": ["dashboard.js"]
+  "include": ["dashboard.js", "warehouse.js", "missions.js"]
 }

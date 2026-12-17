@@ -67,3 +67,14 @@ actual local dashboard and Linux agent boundary. The signed DDS test was run sep
   protected in production; the ephemeral lab runs under one trusted OS user.
 
 No core SDK, cloud, package publication, staging or production changes were made.
+
+## 3D warehouse follow-up
+
+The new WebGL warehouse was exercised through a browser connected to the authenticated
+dashboard and signed ROS 2 gateway. The synthetic controller's goal count after delivery,
+restricted entry, pending maintenance, approval, velocity request, another maintenance request
+and denial was respectively **1, 1, 1, 2, 2, 2, 2**. The limited-identity probe separately
+reported all three endpoint creations denied. The original transport-only walkthrough is
+distinct from this run. The new film replays results with rendered motion and edited timing.
+The assignment of a scripted request to a simulated robot is illustrative. Gazebo and hardware
+remain unverified.

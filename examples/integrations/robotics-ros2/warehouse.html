@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Enforra · Warehouse simulation</title>
+    <link rel="stylesheet" href="warehouse.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i></i> Enforra</strong><span>Warehouse simulation</span
+      ><small id="backend">Local operator</small>
+    </header>
+    <main>
+      <form id="auth">
+        <h1>Robot dispatch</h1>
+        <p>Enter the operator code from your local console.</p>
+        <input required id="token" type="password" aria-label="Operator code" autocomplete="off" />
+        <button>Open warehouse</button>
+        <p id="error" role="alert">
+          Loading the 3D renderer. If this persists, check the local Three.js installation and WebGL
+          2 support.
+        </p>
+      </form>
+      <section hidden id="lab">
+        <div class="heading">
+          <h1 id="title">Where should the robot go?</h1>
+          <button id="angle" class="minor">Close-up</button>
+        </div>
+        <div id="layout">
+          <div id="visual">
+            <figure hidden id="baseline">
+              <figcaption>Without a check · illustrative only</figcaption>
+              <canvas id="other" width="800" height="712"></canvas>
+            </figure>
+            <figure>
+              <figcaption id="caption">Enforra · simulated motion</figcaption>
+              <canvas id="scene" width="1280" height="800"></canvas>
+            </figure>
+          </div>
+          <aside aria-live="polite">
+            <label>AGENT REQUEST</label>
+            <h2 id="request">Choose a destination</h2>
+            <label id="source">ENFORRA DECISION</label>
+            <h2 id="decision">Ready</h2>
+            <p id="why">The robot moves only after a successful navigation result.</p>
+            <div id="actions" hidden>
+              <button id="yes">Approve once</button><button id="no" class="minor">Deny</button>
+            </div>
+            <div id="receipt">
+              <label>SUCCESSFUL JOBS · LAST 100 EVENTS</label><b id="count">0</b>
+            </div>
+          </aside>
+        </div>
+        <nav>
+          <button data-go="loading_zone">Deliver to loading</button>
+          <button data-go="restricted_zone">Compare restricted entry</button>
+          <button data-go="maintenance_bay">Request maintenance</button>
+          <button data-go="velocity" class="minor">Try direct velocity</button>
+        </nav>
+        <p id="note">
+          A scripted agent submits each request. Motion illustrates completed commands, not live
+          robot telemetry. The comparison stays in this browser.
+        </p>
+        <details>
+          <summary>Decision log</summary>
+          <ol id="log"></ol>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="missions.js"></script>
+  </body>
+</html>

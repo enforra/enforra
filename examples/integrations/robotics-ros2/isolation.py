@@ -59,6 +59,8 @@ def run_agent(script: Path, payload: object) -> object:
     with subprocess.Popen(
         command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True,
+        # Keep middleware preload libraries out of the Linux namespace helpers.
+        env={"PATH": "/usr/bin:/bin"},
     ) as process:
         try:
             assert process.stdin is not None and process.stdout is not None
