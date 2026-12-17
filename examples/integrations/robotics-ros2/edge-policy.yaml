@@ -1,0 +1,46 @@
+version: 1
+mode: enforce
+defaults:
+  decision: block
+policies:
+  - id: restricted-area
+    priority: 1
+    match: { agent: warehouse-agent, tool: robot.navigate }
+    conditions:
+      - { field: args.destination, operator: eq, value: restricted_zone }
+    decision: block
+  - id: destination-changed
+    priority: 2
+    match: { agent: warehouse-agent, tool: robot.navigate }
+    conditions:
+      - { field: context.order_matches, operator: eq, value: false }
+    decision: block
+  - id: dispatch-paused
+    priority: 3
+    match: { agent: warehouse-agent, tool: robot.navigate }
+    conditions:
+      - { field: context.open, operator: eq, value: false }
+    decision: block
+  - id: approved-service
+    priority: 4
+    match: { agent: warehouse-agent, tool: robot.navigate }
+    conditions:
+      - { field: context.open, operator: eq, value: true }
+      - { field: context.order_matches, operator: eq, value: true }
+      - { field: context.approved, operator: eq, value: true }
+      - { field: args.destination, operator: eq, value: maintenance_bay }
+    decision: allow
+  - id: maintenance-review
+    priority: 5
+    match: { agent: warehouse-agent, tool: robot.navigate }
+    conditions:
+      - { field: args.destination, operator: eq, value: maintenance_bay }
+    decision: require_approval
+  - id: loading-order
+    priority: 6
+    match: { agent: warehouse-agent, tool: robot.navigate }
+    conditions:
+      - { field: context.open, operator: eq, value: true }
+      - { field: context.order_matches, operator: eq, value: true }
+      - { field: args.destination, operator: eq, value: loading_zone }
+    decision: allow
