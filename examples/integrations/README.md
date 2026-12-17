@@ -9,6 +9,7 @@ This directory contains standalone, runnable examples of Enforra integrated into
 - **[OpenAI Agents SDK (Python)](openai-agents-python/)**: Wraps agent function tools with Enforra policies before registering them.
 - **[CrewAI (Python)](crewai-python/)**: Design pattern for tool call enforcement in CrewAI.
 - **[AutoGen (Python)](autogen-python/)**: Design pattern for tool call enforcement in AutoGen.
+- **[Robotics / ROS 2 (experimental)](robotics-ros2/)**: Simulation-only high-level robot action governance with the Python SDK and an optional Nav2 adapter.
 
 ## Cross-Framework Governance Demo
 

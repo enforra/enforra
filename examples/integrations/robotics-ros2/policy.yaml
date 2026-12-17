@@ -1,0 +1,41 @@
+version: 1
+mode: enforce
+defaults:
+  decision: block
+policies:
+  - id: block-restricted-destination
+    priority: 1
+    match:
+      agent: warehouse-agent
+      tool: robot.navigate
+    conditions:
+      - field: args.destination
+        operator: eq
+        value: restricted_zone
+    decision: block
+  - id: hold-maintenance-mission
+    priority: 2
+    match:
+      agent: warehouse-agent
+      tool: robot.navigate
+    conditions:
+      - field: args.destination
+        operator: eq
+        value: maintenance_bay
+    decision: require_approval
+  - id: allow-loading-mission
+    priority: 3
+    match:
+      agent: warehouse-agent
+      tool: robot.navigate
+    conditions:
+      - field: args.destination
+        operator: eq
+        value: loading_zone
+    decision: allow
+  - id: audit-status-read
+    priority: 4
+    match:
+      agent: warehouse-agent
+      tool: robot.status
+    decision: log_only
