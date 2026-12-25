@@ -25,6 +25,7 @@ Core principles:
 - [packages/mcp](packages/mcp): Model Context Protocol (MCP) style tool handler wrapper.
 - [packages/cli](packages/cli): Local command line interface (`enforra` command).
 - [packages/policy-simulator](packages/policy-simulator): CLI/runtime utility for simulating policy test cases.
+- [plugins/](plugins/): Connect an agent to an Enforra Cloud account. Separate from the runtime, and the only place that may call a hosted service. Not part of the pnpm workspace.
 - [examples/](examples/): Runnable demos and code patterns only.
 - [docs/](docs/): User-facing documentation.
 

@@ -45,6 +45,8 @@ The OSS runtime is designed to work without a hosted service. It loads local pol
 
 Enforra Cloud is separate and optional. It is intended for team workflows such as hosted dashboards, centralized audit retention, approval workflows, rollout controls, analytics, and organization-level management.
 
+Do you want it? The [plugins](plugins/README.md) connect Claude Code, LangChain, CrewAI and OpenAI agents to an Enforra Cloud account, with one or two lines. They are the only part of this repository that calls a hosted service.
+
 ## Install
 
 ### Node.js SDK

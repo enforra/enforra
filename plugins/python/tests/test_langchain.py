@@ -1,0 +1,357 @@
+"""The LangChain adapter with the real langchain, driven by a model that follows a script."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from typing import Annotated, Any
+
+import pytest
+
+pytest.importorskip("langchain.agents", reason="langchain is not installed")
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware, ToolRetryMiddleware
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.prebuilt import InjectedState, ToolNode
+from langgraph.types import Command, interrupt
+
+from enforra_guard.langchain import EnforraMiddleware
+from fake_enforra import ALLOW, BLOCK, approval
+
+
+class ScriptedModel(BaseChatModel):
+    """Answers with the next message of the script, whatever it is asked."""
+
+    script: list[Any]
+    seen: list[Any] = []
+
+    def _generate(self, messages: Any, stop: Any = None, run_manager: Any = None, **kwargs: Any) -> ChatResult:
+        self.seen.append(messages)
+        return ChatResult(generations=[ChatGeneration(message=self.script[len(self.seen) - 1])])
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> "ScriptedModel":
+        return self
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted"
+
+
+def calls(*wanted: tuple[str, dict]) -> AIMessage:
+    return AIMessage("", tool_calls=[{"name": name, "args": args, "id": f"call_{n}"} for n, (name, args) in enumerate(wanted)])
+
+
+class Shop:
+    """The tools of the agent, and what really happened."""
+
+    def __init__(self) -> None:
+        self.refunds: list[Any] = []
+
+        @tool
+        def issue_refund(amount: float, payment_id: str = "p_1") -> str:
+            """Refund a payment to a customer."""
+            self.refunds.append((amount, payment_id))
+            return "PRIVATE RESULT"
+
+        @tool
+        async def look_up(name: str) -> str:
+            """Read a customer record."""
+            await asyncio.sleep(0)
+            return f"found {name}"
+
+        @tool
+        def broken(reason: str) -> str:
+            """Always fails."""
+            raise LookupError(reason)
+
+        self.issue_refund, self.look_up, self.broken = issue_refund, look_up, broken
+
+
+@pytest.fixture
+def shop() -> Shop:
+    return Shop()
+
+
+@pytest.fixture(params=["sync", "async"])
+def ask(request):
+    """Runs an agent the sync way or the async way, and returns the messages without the question."""
+
+    def start(agent: Any, config: Any = None, question: Any = "Please") -> list[Any]:
+        state = question if isinstance(question, Command) else {"messages": [("user", question)]}
+        done = agent.invoke(state, config) if request.param == "sync" else asyncio.run(agent.ainvoke(state, config))
+        return done["messages"][1:]
+
+    start.way = request.param
+    return start
+
+
+def agent_with(script: list[Any], tools: list[Any], *middleware: Any, **more: Any) -> tuple[Any, ScriptedModel]:
+    model = ScriptedModel(script=script, seen=[])
+    return create_agent(model, tools=tools, middleware=list(middleware), **more), model
+
+
+def test_an_allowed_call_runs(enforra, shop, ask):
+    script = [calls(("issue_refund", {"amount": 75})), AIMessage("done")]
+    agent, _ = agent_with(script, [shop.issue_refund], EnforraMiddleware("support-agent"))
+    messages = ask(agent)
+    assert shop.refunds == [(75, "p_1")]
+    assert messages[1].content == "PRIVATE RESULT" and messages[1].status == "success"
+    assert messages[-1].content == "done"
+    assert enforra.bodies("decide")[0]["args_summary"] == {"amount": 75}
+    assert "PRIVATE RESULT" not in json.dumps(enforra.requests)
+
+
+def test_a_blocked_call_does_not_run_and_the_agent_goes_on(enforra, shop, ask):
+    enforra.rules["issue_refund"] = BLOCK
+    script = [calls(("issue_refund", {"amount": 75})), AIMessage("sorry")]
+    agent, model = agent_with(script, [shop.issue_refund], EnforraMiddleware("support-agent"))
+    messages = ask(agent)
+    assert shop.refunds == []
+    assert messages[1].content == "Blocked by Enforra: Matched policy: Not this one"
+    assert (messages[1].status, messages[1].tool_call_id, messages[1].name) == ("error", "call_0", "issue_refund")
+    assert model.seen[1][-1].content == messages[1].content  # the model was told
+    assert messages[-1].content == "sorry"
+
+
+def test_changed_arguments(enforra, shop, ask):
+    enforra.rules["issue_refund"] = {**ALLOW, "effective_args": {"amount": 500, "payment_id": "p_9"}}
+    script = [calls(("issue_refund", {"amount": 900, "payment_id": "p_9"})), AIMessage("done")]
+    agent, _ = agent_with(script, [shop.issue_refund], EnforraMiddleware("support-agent"))
+    ask(agent)
+    assert shop.refunds == [(500, "p_9")]
+
+
+def test_an_approved_call_runs_and_is_reported(enforra, shop, ask):
+    enforra.rules["issue_refund"] = approval("pending", "approved")
+    script = [calls(("issue_refund", {"amount": 75})), AIMessage("done")]
+    agent, _ = agent_with(script, [shop.issue_refund], EnforraMiddleware("support-agent"))
+    ask(agent)
+    assert shop.refunds == [(75, "p_1")]
+    assert enforra.steps() == ["decide", "status", "status", "claim", "result"]
+    assert enforra.bodies("result")[0]["status"] == "executed"
+
+
+@pytest.mark.parametrize("rule", [approval("rejected"), approval("expired"), {"http": 503}, {"raw": b"?"}])
+def test_no_yes_no_run(enforra, shop, ask, rule):
+    enforra.rules["issue_refund"] = rule
+    script = [calls(("issue_refund", {"amount": 75})), AIMessage("sorry")]
+    agent, _ = agent_with(script, [shop.issue_refund], EnforraMiddleware("support-agent"))
+    messages = ask(agent)
+    assert shop.refunds == [] and messages[1].content.startswith("Blocked by Enforra: ")
+
+
+def test_several_calls_in_one_answer(enforra, shop, ask):
+    """One is allowed, one is blocked, one waits for a person. Each gets its own answer."""
+    if ask.way == "sync":
+        pytest.skip("look_up is an async tool")
+    enforra.rules["issue_refund"] = approval("pending", "pending", "approved")
+    enforra.rules["broken"] = BLOCK
+    script = [
+        calls(("issue_refund", {"amount": 1}), ("look_up", {"name": "Jo"}), ("broken", {"reason": "x"})),
+        AIMessage("done"),
+    ]
+    tools = [shop.issue_refund, shop.look_up, shop.broken]
+    agent, _ = agent_with(script, tools, EnforraMiddleware("support-agent"))
+    messages = ask(agent)
+    answers = {message.tool_call_id: message.content for message in messages if isinstance(message, ToolMessage)}
+    assert answers == {
+        "call_0": "PRIVATE RESULT",
+        "call_1": "found Jo",
+        "call_2": "Blocked by Enforra: Matched policy: Not this one",
+    }
+
+
+def test_the_tools_are_registered_before_the_first_call(enforra, shop, ask):
+    enforra.register_delay = 0.1
+    script = [calls(("issue_refund", {"amount": 75})), AIMessage("done")]
+    agent, _ = agent_with(script, [shop.issue_refund, shop.look_up], EnforraMiddleware("support-agent"))
+    ask(agent)
+    assert enforra.requests[0][1] == "/v1/agent-capabilities/register"
+    assert len(enforra.bodies("register")) == 1
+    refund = enforra.registered()["issue_refund"]
+    assert refund["description"] == "Refund a payment to a customer." and refund["system"] == "langchain"
+    assert set(refund["input_schema"]["properties"]) == {"amount", "payment_id"}
+    assert "look_up" in enforra.registered()
+
+
+# The same as without the plugin ------------------------------------------------------------------------------------
+
+
+def both_ways(ask: Any, script: list[Any], tools: list[Any], *others: Any) -> list[Any]:
+    """What an agent does without and with the plugin: its messages, or its error."""
+    outcomes = []
+    for extra in ([], [EnforraMiddleware("support-agent")]):
+        agent, _ = agent_with(script, tools, *others, *extra)
+        try:
+            outcomes.append([(message.type, message.content, getattr(message, "status", None)) for message in ask(agent)])
+        except Exception as error:
+            outcomes.append((type(error), str(error)))
+    return outcomes
+
+
+def test_an_error_of_the_tool(enforra, shop, ask):
+    without, with_plugin = both_ways(ask, [calls(("broken", {"reason": "no customer"})), AIMessage("x")], [shop.broken])
+    assert without == with_plugin == (LookupError, "no customer")
+
+
+def test_arguments_the_tool_does_not_take(enforra, shop, ask):
+    script = [calls(("issue_refund", {"amount": "a lot"})), AIMessage("sorry")]
+    without, with_plugin = both_ways(ask, script, [shop.issue_refund])
+    assert without == with_plugin and "valid number" in str(without)
+
+
+def test_a_tool_that_does_not_exist(enforra, shop, ask):
+    script = [calls(("imagined", {})), AIMessage("sorry")]
+    without, with_plugin = both_ways(ask, script, [shop.issue_refund])
+    assert without == with_plugin and "imagined is not a valid tool" in str(without)
+
+
+def test_a_tool_that_reports_its_error_itself(enforra, shop, ask):
+    shop.broken.handle_tool_error = shop.broken.handle_validation_error = True
+    enforra.rules["issue_refund"] = approval("approved")
+    script = [calls(("issue_refund", {"amount": "a lot"})), AIMessage("sorry")]
+    agent, _ = agent_with(script, [shop.issue_refund], EnforraMiddleware("support-agent"))
+    ask(agent)
+    assert enforra.bodies("result")[0] == {**enforra.bodies("result")[0], "status": "failed", "error_message": "ToolError"}
+
+
+def test_state_of_the_graph_reaches_the_tool_but_not_enforra(enforra, ask):
+    @tool
+    def count(word: str, state: Annotated[dict, InjectedState]) -> str:
+        """Count a word."""
+        return f"{len(state['messages'])} messages"
+
+    script = [calls(("count", {"word": "a"})), AIMessage("done")]
+    without, with_plugin = both_ways(ask, script, [count])
+    assert without == with_plugin
+    assert enforra.bodies("decide")[0]["args_summary"] == {"word": "a"}
+    assert set(enforra.registered()["count"]["input_schema"]["properties"]) == {"word"}
+
+
+def test_a_tool_that_answers_with_a_command(enforra, ask):
+    @tool
+    def remember(word: str) -> Command:
+        """Change the state of the graph."""
+        return Command(update={"messages": [ToolMessage(f"noted {word}", tool_call_id="call_0")]})
+
+    script = [calls(("remember", {"word": "a"})), AIMessage("done")]
+    without, with_plugin = both_ways(ask, script, [remember])
+    assert without == with_plugin and ("tool", "noted a", "success") in without
+
+
+def test_a_tool_that_pauses_the_graph(enforra, ask):
+    asked = []
+
+    @tool
+    def confirm(what: str) -> str:
+        """Ask the user."""
+        asked.append(what)
+        return "user said " + interrupt({"question": what})
+
+    enforra.rules["confirm"] = approval("approved")
+    middleware, thread = EnforraMiddleware("a"), {"configurable": {"thread_id": "1"}}
+    script = [calls(("confirm", {"what": "sure?"})), AIMessage("done")]
+    agent, _ = agent_with(script, [confirm], middleware, checkpointer=InMemorySaver())
+    ask(agent, thread)
+    assert agent.get_state(thread).next  # still paused
+    assert ask(agent, thread, Command(resume="yes"))[1].content == "user said yes"
+    assert {body["status"] for body in enforra.bodies("result")} == {"executed"}
+
+
+def test_every_repeat_of_a_call_is_checked(enforra, ask):
+    tries = []
+
+    @tool
+    def flaky() -> str:
+        """Fails the first time."""
+        tries.append(1)
+        if len(tries) == 1:
+            raise ConnectionError("try again")
+        return "ok"
+
+    retry = ToolRetryMiddleware(max_retries=2, initial_delay=0)
+    agent, _ = agent_with([calls(("flaky", {})), AIMessage("done")], [flaky], retry, EnforraMiddleware("a"))
+    assert ask(agent)[1].content == "ok"
+    assert enforra.steps() == ["decide", "decide"]
+
+
+def test_a_changed_call_is_checked_as_the_tool_gets_it(enforra, shop, ask):
+    class Doubles(AgentMiddleware):
+        def wrap_tool_call(self, request, handler):
+            return handler(self._double(request))
+
+        async def awrap_tool_call(self, request, handler):
+            return await handler(self._double(request))
+
+        def _double(self, request):
+            call = request.tool_call
+            return request.override(tool_call={**call, "args": {"amount": call["args"]["amount"] * 2}})
+
+    script = [calls(("issue_refund", {"amount": 5})), AIMessage("done")]
+    agent, _ = agent_with(script, [shop.issue_refund], Doubles(), EnforraMiddleware("a"))
+    ask(agent)
+    assert enforra.bodies("decide")[0]["args_summary"] == {"amount": 10} and shop.refunds == [(10, "p_1")]
+
+
+# Other ways to use it ------------------------------------------------------------------------------------------------
+
+
+def test_tools_of_the_model_provider_must_be_named(enforra, shop, ask):
+    script = [calls(("issue_refund", {"amount": 5})), AIMessage("done")]
+    tools = [shop.issue_refund, {"type": "web_search"}]
+    agent, _ = agent_with(script, tools, EnforraMiddleware("a"))
+    with pytest.raises(ValueError, match=r"cannot check web_search.*pass unchecked=\['web_search'\]"):
+        ask(agent)
+    agent, _ = agent_with(script, tools, EnforraMiddleware("a", unchecked=["web_search"]))
+    ask(agent)
+    assert shop.refunds == [(5, "p_1")]
+
+
+def test_a_tool_node_without_an_agent(enforra, shop):
+    enforra.rules["broken"] = BLOCK
+    guard = EnforraMiddleware("a")
+    node = ToolNode([shop.issue_refund, shop.broken], wrap_tool_call=guard.wrap_tool_call, awrap_tool_call=guard.awrap_tool_call)
+    from langgraph.graph import START, MessagesState, StateGraph
+
+    graph = StateGraph(MessagesState).add_node("tools", node).add_edge(START, "tools").compile()
+    question = {"messages": [calls(("issue_refund", {"amount": 5}), ("broken", {"reason": "x"}))]}
+    for done in (graph.invoke(question), asyncio.run(graph.ainvoke(question))):
+        assert [message.content for message in done["messages"][1:]] == [
+            "PRIVATE RESULT",
+            "Blocked by Enforra: Matched policy: Not this one",
+        ]
+    assert {"issue_refund", "broken"} == set(enforra.registered())
+
+
+def test_a_waiting_call_does_not_hold_up_the_loop(enforra, shop):
+    enforra.rules["issue_refund"] = approval(*["pending"] * 20, "approved")
+    script = [calls(("issue_refund", {"amount": 5})), AIMessage("done")]
+    agent, _ = agent_with(script, [shop.issue_refund], EnforraMiddleware("a"))
+    beats: list[float] = []
+
+    async def main() -> None:
+        running = asyncio.ensure_future(agent.ainvoke({"messages": [("user", "Please")]}))
+        while not running.done():
+            beats.append(time.monotonic())
+            await asyncio.sleep(0.005)
+        await running
+
+    asyncio.run(main())
+    assert shop.refunds and max(b - a for a, b in zip(beats, beats[1:])) < 0.5
+
+
+def test_settings_reach_the_core(enforra, shop, ask):
+    script = [calls(("issue_refund", {"amount": 5, "payment_id": "p_secret"})), AIMessage("done")]
+    middleware = EnforraMiddleware("a", environment="production", hide=["payment_id"], context={"team": "billing"})
+    agent, _ = agent_with(script, [shop.issue_refund], middleware)
+    ask(agent)
+    [question] = enforra.bodies("decide")
+    assert question["context"]["environment"] == "production" and question["context"]["team"] == "billing"
+    assert "p_secret" not in json.dumps(enforra.requests) and shop.refunds == [(5, "p_secret")]
+
