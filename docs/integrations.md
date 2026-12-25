@@ -53,6 +53,8 @@ The [plugins](../plugins/README.md) connect an agent to an Enforra Cloud account
 | [Python](../plugins/python/README.md): LangChain, CrewAI, OpenAI Agents SDK | `pip install enforra-guard`                                   |
 | [Node.js](../plugins/node/README.md): LangChain, OpenAI Agents SDK          | `npm install @enforra/guard`                                  |
 
+There is also a plugin for [Grok Bot](../plugins/grok-bot/README.md). It gives the Bot a rule to ask Enforra before risky steps. The Bot keeps to it because it was told to.
+
 ## Policy Testing
 
 You can validate policies locally using the CLI:

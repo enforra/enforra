@@ -18,6 +18,10 @@ The name and arguments of each tool call, and the names and descriptions of the 
 
 Without an answer from Enforra, a tool does not run. Only the plugin for Claude Code lets calls that only read go on, and says so.
 
+## Grok Bot
+
+The plugin for [Grok Bot](grok-bot/README.md) is different. Nothing of Enforra stands between the Bot and its tools there. Instead, the plugin gives the Bot a rule: ask Enforra before risky steps, and report afterwards. The Bot keeps to it because it was told to. Its README says how to add it and what Enforra sees.
+
 ## For contributors
 
 The plugins are not part of the pnpm workspace, because the frameworks they are tested with are large. A script takes the place of the model, and a small stand-in takes the place of Enforra, so no test needs a key.
@@ -26,6 +30,7 @@ The plugins are not part of the pnpm workspace, because the frameworks they are 
 (cd plugins/node && npm install --no-package-lock && npm run typecheck && npm test && npm run build)
 (cd plugins/python && python3 -m venv .venv && .venv/bin/pip install -q -e . pytest && .venv/bin/python -m pytest)
 (cd plugins/claude-code && node --test test/*.test.mjs)
+(cd plugins/grok-bot && node --test test/*.test.mjs)
 ```
 
 With `langchain`, `crewai` or `openai-agents` in the Python environment, their tests run as well. We test the plugins against the real API before each release and copy them here. Pull requests are welcome: we carry the change over and name you in the commit.
