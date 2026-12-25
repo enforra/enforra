@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import ssl
+import sys
 import threading
 import time
 
@@ -583,6 +585,32 @@ def test_wrong_settings_are_named_at_the_start(enforra, monkeypatch, name, value
     with pytest.raises(ValueError) as error:
         Guard()
     assert text in str(error.value) and "SECRET" not in str(error.value)
+
+
+class Certificates:
+    """Stands in for the certificates that Python found by itself."""
+
+    def __init__(self, count: int) -> None:
+        self.count = count
+        self.loaded: list[str] = []
+
+    def cert_store_stats(self) -> dict[str, int]:
+        return {"x509_ca": self.count}
+
+    def load_verify_locations(self, file: str) -> None:
+        self.loaded.append(file)
+
+
+@pytest.mark.parametrize(
+    ("platform", "count", "loaded"), [("darwin", 0, ["/etc/ssl/cert.pem"]), ("darwin", 128, []), ("linux", 0, [])]
+)
+def test_a_mac_whose_python_has_no_certificates_uses_those_of_macos(monkeypatch, platform, count, loaded):
+    found = Certificates(count)
+    monkeypatch.setattr(ssl, "create_default_context", lambda: found)
+    monkeypatch.setitem(sys.modules, "certifi", None)  # it only comes along with a framework
+    monkeypatch.setattr(sys, "platform", platform)
+    assert guard_module._certificates() is found
+    assert found.loaded == loaded
 
 
 def test_the_key_never_shows(enforra, monkeypatch, caplog):

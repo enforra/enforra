@@ -17,17 +17,18 @@ import math
 import os
 import re
 import ssl
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -562,4 +563,8 @@ def _certificates() -> ssl.SSLContext:
         context.load_verify_locations(certifi.where())
     except (ImportError, OSError):
         pass  # Then the certificates of the system have to be enough.
+    if sys.platform == "darwin" and not context.cert_store_stats()["x509_ca"]:
+        # Python from python.org comes without any. This is the list of macOS itself.
+        with suppress(OSError):
+            context.load_verify_locations("/etc/ssl/cert.pem")
     return context
