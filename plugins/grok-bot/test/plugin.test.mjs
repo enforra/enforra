@@ -74,7 +74,8 @@ test("rule and skill have the same text, and it names the tools the Bot has to c
 
 test("the README has the address, and its links lead to files", async () => {
   const readme = await read("README.md");
-  assert.ok(readme.includes(ADDRESS));
+  const addresses = [...readme.matchAll(/`(https:\/\/mcp\.[^`]+)`/gu)].map(([, address]) => address);
+  assert.deepEqual([...new Set(addresses)], [ADDRESS]);
   const links = [...readme.matchAll(/\]\((?!https:|#)([^)]+)\)/gu)].map(([, path]) => path);
   assert.ok(links.length > 0);
   for (const link of links) await access(resolve(PLUGIN, link));

@@ -58,6 +58,8 @@ Each question to Enforra counts as one action of your plan. Reports do not count
 
 In **Connect apps**, open Enforra and choose **Remove**. You can also end the connection in Enforra, under Connections, Grok Bot.
 
+If you asked your Bot to remember the rule, tell it to forget it. Otherwise it goes on asking you before risky steps, because Enforra is missing. An admin who set it as a Team Rule removes it there.
+
 ## For developers
 
 There is no program in this plugin:
