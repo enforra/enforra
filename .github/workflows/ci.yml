@@ -87,3 +87,7 @@ jobs:
       - name: Claude Code plugin
         working-directory: plugins/claude-code
         run: node --test test/*.test.mjs
+
+      - name: Grok Bot plugin
+        working-directory: plugins/grok-bot
+        run: node --test test/*.test.mjs

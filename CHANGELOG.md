@@ -5,6 +5,7 @@
 - `plugins/claude-code`: checks every tool call of Claude Code with Enforra Cloud
 - `plugins/python` (`enforra-guard`): the same for LangChain, CrewAI, the OpenAI Agents SDK and any other Python code
 - `plugins/node` (`@enforra/guard`): the same for LangChain, the OpenAI Agents SDK and any other Node.js code
+- `plugins/grok-bot`: adds Enforra to Grok Bot, with the rule that tells the Bot to ask before risky steps and to report what it did
 - `enforra-guard` 0.1.1: works on a Mac whose Python has no certificates of its own, as Python from python.org
 
 ## 0.1.0 — 2026-05-14

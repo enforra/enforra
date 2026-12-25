@@ -1,0 +1,12 @@
+{
+  "name": "enforra",
+  "owner": { "name": "Enforra", "email": "hello@enforra.com" },
+  "metadata": { "description": "Enforra for Grok Bot" },
+  "plugins": [
+    {
+      "name": "enforra",
+      "source": "./plugins/grok-bot",
+      "description": "Tells Grok Bot to ask Enforra before risky steps and to report what it did."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "enforra": {
+      "type": "http",
+      "url": "https://mcp.enforra.com/grok-bot"
+    }
+  }
+}

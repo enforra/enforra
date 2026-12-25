@@ -1,0 +1,13 @@
+{
+  "name": "enforra",
+  "displayName": "Enforra",
+  "version": "0.1.0",
+  "description": "Your company's rules and approvals for Grok Bot. Tells the Bot to ask Enforra before risky steps, such as sending a message, spending money or deleting data, to wait when a person has to say yes, and to report what it did. Needs an Enforra account.",
+  "author": { "name": "Enforra", "email": "hello@enforra.com" },
+  "homepage": "https://enforra.com",
+  "repository": "https://github.com/enforra/enforra",
+  "license": "Apache-2.0",
+  "keywords": ["approvals", "governance", "audit", "security", "mcp"],
+  "logo": "assets/logo.png",
+  "minClientVersions": { "cursor": "never" }
+}
