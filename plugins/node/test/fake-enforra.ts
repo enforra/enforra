@@ -17,6 +17,8 @@ export type Rule = {
   polls?: string[];
   statusDigest?: string;
   claimStatus?: number;
+  /** This answer to a claim, with status 200. */
+  claimAnswer?: Json;
   resultStatus?: number;
   /** Fails with this status. */
   http?: number;
@@ -140,7 +142,14 @@ export class FakeEnforra {
         ];
       }
       event.claimed = true;
-      return [200, { runtime_event_id: id, claimed: true, approval_binding_verified: true }];
+      return [
+        200,
+        event.rule.claimAnswer ?? {
+          runtime_event_id: id,
+          claimed: true,
+          approval_binding_verified: true
+        }
+      ];
     }
     if (event.rule.resultStatus) return [event.rule.resultStatus, { detail: "Not now" }];
     if (!event.claimed || digest !== event.digest)

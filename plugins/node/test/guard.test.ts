@@ -139,6 +139,9 @@ test("only the changed part is replaced", async () => {
 for (const answer of [
   { decision: "allow" },
   { decision: "allow", should_execute: false },
+  { decision: "allow", should_execute: "true" },
+  { decision: "block", should_execute: "false" },
+  { decision: "block", should_execute: 1 },
   { decision: "require_approval", should_execute: false, runtime_event_id: "1" },
   {}
 ]) {
@@ -259,6 +262,15 @@ test("a wrong digest is never claimed", async () => {
   await refund({});
   assert(!at.enforra.steps().includes("claim"));
 });
+
+for (const claimAnswer of [{}, { claimed: false }, { claimed: "true" }]) {
+  test(`an approved call does not run while its claim is not confirmed: ${JSON.stringify(claimAnswer)}`, async () => {
+    rule(approval(["approved"], { claimAnswer }));
+    const { calls, thrown } = await refund({});
+    assert(thrown instanceof Blocked);
+    assert.deepEqual(calls, []);
+  });
+}
 
 test("nobody answers in time", async () => {
   rule(approval(["pending"]));

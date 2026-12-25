@@ -561,5 +561,5 @@ def _certificates() -> ssl.SSLContext:
 
         context.load_verify_locations(certifi.where())
     except (ImportError, OSError):
-        pass
+        pass  # Then the certificates of the system have to be enough.
     return context

@@ -94,7 +94,8 @@ export class Enforra {
 
     const toolCallId = evaluation.tool_call_id || evaluation.toolCallId;
     const approvalId = evaluation.approval_id || evaluation.approvalId;
-    const shouldExecute = evaluation.should_execute ?? evaluation.shouldExecute;
+    // Only a clear yes counts. "false" as a text would be true for JavaScript.
+    const shouldExecute = (evaluation.should_execute ?? evaluation.shouldExecute) === true;
     const effectiveArgs = evaluation.effective_args || evaluation.effectiveArgs || args;
     const constraintVersion = evaluation.constraint_version || evaluation.constraintVersion;
     const constraintChanges = evaluation.constraint_changes || evaluation.constraintChanges || [];
@@ -299,7 +300,8 @@ export class Enforra {
       return {
         decision: response.decision,
         allow: response.should_execute === true,
-        shouldExecute: response.should_execute,
+        // Only a clear yes counts. "false" as a text would be true for JavaScript.
+        shouldExecute: response.should_execute === true,
         reason: response.reason,
         runtimeEventId,
         approvalId: response.approval_id,
@@ -639,12 +641,17 @@ export class Enforra {
     runtimeEventId: string,
     approvalBindingDigest: string
   ): Promise<void> {
-    await this.fetchAPI("/v1/decide/" + encodeURIComponent(runtimeEventId) + "/claim", {
-      method: "POST",
-      body: JSON.stringify({
-        approval_binding_digest: approvalBindingDigest
-      })
-    });
+    const answer = await this.fetchAPI<{ claimed?: unknown }>(
+      "/v1/decide/" + encodeURIComponent(runtimeEventId) + "/claim",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          approval_binding_digest: approvalBindingDigest
+        })
+      }
+    );
+    if (answer?.claimed !== true)
+      throw new Error("Enforra did not confirm that this action may run once.");
   }
 
   private async reportCloudDecisionResult(
