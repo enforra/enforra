@@ -16,7 +16,7 @@ import { ALLOW, approval, BLOCK, FakeEnforra, USED_UP_WATCHING } from "./fake-en
 import { ScriptedModel } from "./scripted-model.mjs";
 
 const { CLAUDE_BIN } = process.env;
-const MARKETPLACE = fileURLToPath(new URL("..", import.meta.url));
+const MARKETPLACE = fileURLToPath(new URL("../../..", import.meta.url));
 const options = { skip: CLAUDE_BIN ? false : "CLAUDE_BIN is not set", timeout: 120_000 };
 
 /** A computer with Claude Code and this plugin. */
