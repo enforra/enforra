@@ -613,6 +613,20 @@ def test_a_mac_whose_python_has_no_certificates_uses_those_of_macos(monkeypatch,
     assert found.loaded == loaded
 
 
+@pytest.mark.parametrize("error", [FileNotFoundError(), PermissionError(), ssl.SSLError("no certificate found")])
+def test_without_any_certificates_the_connection_is_still_checked(monkeypatch, error):
+    def fail(_file):
+        raise error
+
+    found = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # as Python makes it when it finds none
+    monkeypatch.setattr(found, "load_verify_locations", fail)
+    monkeypatch.setattr(ssl, "create_default_context", lambda: found)
+    monkeypatch.setitem(sys.modules, "certifi", None)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert guard_module._certificates() is found
+    assert found.verify_mode is ssl.CERT_REQUIRED and found.check_hostname
+
+
 def test_the_key_never_shows(enforra, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     monkeypatch.setenv("ENFORRA_API_KEY", API_KEY + "\n")
