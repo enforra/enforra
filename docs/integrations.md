@@ -45,6 +45,14 @@ All examples run locally without Enforra Cloud. They use local YAML policies and
 
 Enforra Cloud is optional and separate. It provides team workflows, dashboards, hosted audit retention, approvals, rollout controls, analytics, and organization-level management.
 
+The [plugins](../plugins/README.md) connect an agent to an Enforra Cloud account:
+
+| Plugin                                                                      | Install                                                       |
+| :-------------------------------------------------------------------------- | :------------------------------------------------------------ |
+| [Claude Code](../plugins/claude-code/README.md)                             | `/plugin install enforra-guard --marketplace enforra/enforra` |
+| [Python](../plugins/python/README.md): LangChain, CrewAI, OpenAI Agents SDK | `pip install enforra-guard`                                   |
+| [Node.js](../plugins/node/README.md): LangChain, OpenAI Agents SDK          | `npm install @enforra/guard`                                  |
+
 ## Policy Testing
 
 You can validate policies locally using the CLI:

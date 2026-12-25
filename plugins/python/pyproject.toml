@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "enforra-guard"
+description = "Checks every tool call of an AI agent with Enforra before it runs: allow, block, or ask a person."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "Enforra", email = "hello@enforra.com" }]
+keywords = ["ai-agents", "approvals", "crewai", "governance", "guardrails", "langchain", "openai-agents", "security"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+dynamic = ["version"]
+dependencies = []
+
+# Only a note of the versions this package works with. Each framework is imported when you import its adapter.
+[project.optional-dependencies]
+langchain = ["langchain>=1.0,<2"]
+crewai = ["crewai>=1.15.5,<2"]
+openai-agents = ["openai-agents>=0.10,<1"]
+
+[project.urls]
+Homepage = "https://enforra.com"
+Documentation = "https://enforra.com/docs"
+Repository = "https://github.com/enforra/enforra/tree/main/plugins/python"
+Issues = "https://github.com/enforra/enforra/issues"
+
+[tool.hatch.version]
+path = "src/enforra_guard/guard.py"
+pattern = 'VERSION = "(?P<version>[^"]+)"'
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]

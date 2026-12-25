@@ -1,0 +1,16 @@
+{
+  "name": "enforra",
+  "description": "Enforra for Claude Code",
+  "owner": {
+    "name": "Enforra",
+    "email": "hello@enforra.com"
+  },
+  "plugins": [
+    {
+      "name": "enforra-guard",
+      "source": "./plugins/claude-code/plugin",
+      "description": "Asks Enforra about every tool call before it runs: allowed, blocked, or a person has to approve it.",
+      "category": "security"
+    }
+  ]
+}

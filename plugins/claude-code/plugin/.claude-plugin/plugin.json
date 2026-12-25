@@ -1,0 +1,53 @@
+{
+  "name": "enforra-guard",
+  "displayName": "Enforra",
+  "version": "0.1.0",
+  "description": "Asks Enforra about every tool call before it runs: allowed, blocked, or a person has to approve it.",
+  "author": { "name": "Enforra", "email": "hello@enforra.com", "url": "https://enforra.com" },
+  "homepage": "https://enforra.com",
+  "repository": "https://github.com/enforra/enforra",
+  "license": "Apache-2.0",
+  "keywords": ["security", "governance", "approvals", "audit"],
+  "engines": { "claude-code": ">=2.1.332" },
+  "network": { "hosts": ["api.enforra.com"] },
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Enforra API key",
+      "description": "A project API key from Enforra, under API Keys. Kept in the credential store of Claude Code. ENFORRA_API_KEY in the environment works too.",
+      "sensitive": true,
+      "required": true
+    },
+    "agent_key": {
+      "type": "string",
+      "title": "Name in Enforra",
+      "description": "The name Claude Code has in Enforra. Letters, digits, - and _ only.",
+      "default": "claude-code"
+    },
+    "environment": {
+      "type": "string",
+      "title": "Environment",
+      "description": "Rules in Enforra can be made for one environment, such as development or production.",
+      "default": "development"
+    },
+    "check_reads": {
+      "type": "boolean",
+      "title": "Check calls that only read",
+      "description": "Reading a file or searching the web, for example. Without it, Enforra neither checks nor records these calls, and they cost no actions of your plan.",
+      "default": true
+    },
+    "approval_minutes": {
+      "type": "number",
+      "title": "Minutes to wait for an approval",
+      "description": "A call that nobody approves within this time does not run.",
+      "default": 5,
+      "min": 0,
+      "max": 60
+    },
+    "api_base": {
+      "type": "string",
+      "title": "Address of Enforra",
+      "description": "Only for Enforra in your own cloud. Otherwise leave it empty."
+    }
+  }
+}

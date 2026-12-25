@@ -52,3 +52,38 @@ jobs:
 
       - name: Run Python example (observe)
         run: python3 examples/quickstart/support-refund-python/example.py --observe
+
+  plugins:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Node.js plugin
+        working-directory: plugins/node
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Python plugin
+        working-directory: plugins/python
+        run: |
+          python3 -m pip install -e . pytest langchain==1.7.1 langgraph==1.3.6
+          python3 -m pytest
+
+      - name: Claude Code plugin
+        working-directory: plugins/claude-code
+        run: node --test test/*.test.mjs

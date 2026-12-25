@@ -1,0 +1,104 @@
+{
+  "name": "@enforra/guard",
+  "version": "0.1.0",
+  "description": "Checks every tool call of an AI agent with Enforra before it runs. For LangChain and the OpenAI Agents SDK.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Enforra",
+    "email": "hello@enforra.com",
+    "url": "https://enforra.com"
+  },
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "approvals",
+    "langchain",
+    "openai-agents"
+  ],
+  "homepage": "https://github.com/enforra/enforra/tree/main/plugins/node#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enforra/enforra.git",
+    "directory": "plugins/node"
+  },
+  "bugs": "https://github.com/enforra/enforra/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./langchain": {
+      "import": {
+        "types": "./dist/langchain.d.ts",
+        "default": "./dist/langchain.js"
+      },
+      "require": {
+        "types": "./dist/langchain.d.cts",
+        "default": "./dist/langchain.cjs"
+      }
+    },
+    "./openai-agents": {
+      "import": {
+        "types": "./dist/openai-agents.d.ts",
+        "default": "./dist/openai-agents.js"
+      },
+      "require": {
+        "types": "./dist/openai-agents.d.cts",
+        "default": "./dist/openai-agents.cjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "peerDependencies": {
+    "@langchain/core": "^1.0.1",
+    "@openai/agents": ">=0.14.0 <1",
+    "langchain": "^1.0.1"
+  },
+  "peerDependenciesMeta": {
+    "@langchain/core": {
+      "optional": true
+    },
+    "@openai/agents": {
+      "optional": true
+    },
+    "langchain": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@langchain/core": "1.5.7",
+    "@langchain/langgraph": "^1.8.2",
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@openai/agents": "0.25.0",
+    "@types/node": "^22.0.0",
+    "langchain": "1.6.14",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "zod": "^4.0.0"
+  }
+}
