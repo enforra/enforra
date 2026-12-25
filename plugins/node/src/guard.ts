@@ -127,10 +127,7 @@ export class Guard {
       );
     }
     this.environment = setting(options.environment, "ENFORRA_AGENT_ENVIRONMENT", "development");
-    this.apiBase = setting(options.apiBase, "ENFORRA_API_BASE", DEFAULT_API_BASE).replace(
-      /\/+$/u,
-      ""
-    );
+    this.apiBase = withoutSlash(setting(options.apiBase, "ENFORRA_API_BASE", DEFAULT_API_BASE));
     if (!/^https?:\/\//u.test(this.apiBase)) {
       throw new Error(`ENFORRA_API_BASE must be an address such as ${DEFAULT_API_BASE}.`);
     }
@@ -371,6 +368,12 @@ function restore(original: unknown, sent: unknown, effective: unknown): unknown 
 
 function isRecord(value: unknown): value is Args {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function withoutSlash(address: string): string {
+  let end = address.length;
+  while (address[end - 1] === "/") end -= 1;
+  return address.slice(0, end);
 }
 
 /** The name of a tool in the characters Enforra accepts. */

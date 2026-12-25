@@ -24,10 +24,9 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const option = (name, otherwise = "") =>
   (process.env[`CLAUDE_PLUGIN_OPTION_${name}`] || otherwise).trim();
 const API_KEY = option("API_KEY", process.env.ENFORRA_API_KEY);
-const API_BASE = option(
-  "API_BASE",
-  process.env.ENFORRA_API_BASE || "https://api.enforra.com"
-).replace(/\/+$/u, "");
+const API_BASE = withoutSlash(
+  option("API_BASE", process.env.ENFORRA_API_BASE || "https://api.enforra.com")
+);
 const AGENT_KEY = option("AGENT_KEY", "claude-code");
 const ENVIRONMENT = option("ENVIRONMENT", "development");
 const CHECK_READS = option("CHECK_READS", "true") !== "false";
@@ -298,8 +297,7 @@ function inputForClaude(tool, input, { targetSummary, ...changed }) {
 
 /** Lets a reviewer and Enforra tell two texts apart. Nobody can guess the text from it without the API key. */
 function fingerprint(text) {
-  const digest = createHmac("sha256", API_KEY).update(text).digest("hex").slice(0, 16);
-  return `[hidden: ${text.length} characters, fingerprint ${digest}]`;
+  return `[hidden: ${text.length} characters, fingerprint ${keyedHash(text)}]`;
 }
 
 function contextOf(event) {
@@ -428,10 +426,7 @@ async function introducedTools() {
 
 /** One list for each combination of address, key, agent and environment. */
 function toolsFile() {
-  return join(
-    NOTES,
-    `tools-${shortHash(JSON.stringify([API_BASE, API_KEY, AGENT_KEY, ENVIRONMENT]))}.json`
-  );
+  return join(NOTES, `tools-${keyedHash(JSON.stringify([API_BASE, AGENT_KEY, ENVIRONMENT]))}.json`);
 }
 
 /** An approved call is reported after it ran, by another process. This is what that one needs. */
@@ -484,6 +479,17 @@ async function writeJson(file, value) {
 
 function shortHash(text) {
   return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+/** Different for each API key, and without the key nobody can tell what it was made of. */
+function keyedHash(text) {
+  return createHmac("sha256", API_KEY).update(text).digest("hex").slice(0, 16);
+}
+
+function withoutSlash(address) {
+  let end = address.length;
+  while (address[end - 1] === "/") end -= 1;
+  return address.slice(0, end);
 }
 
 function oneLine(text) {
