@@ -9,7 +9,7 @@ It is for Grok Bot only. You need an account at Enforra. There is a free plan.
 1. In Grok Bot, open **Connect apps**, search for **Enforra** and add it. If it is not in the list, see [below](#enforra-is-not-in-the-list).
 2. Choose **Authorize** or **Authenticate**. Enforra opens in your browser. Sign in and press **Connect**.
 3. If Grok asks whether your Bot may use Enforra, choose **Always allow**.
-4. Try it in a new chat: ask your Bot to send a short email to a private address of yours. It says that it needs an approval first. In Enforra, open **Approvals** and press **Approve**. Then write "approved" in the chat.
+4. Try it in a new chat: ask your Bot to send a short email to a private address of yours. With **Ask first**, it says that it needs an approval. In Enforra, open **Approvals** and press **Approve**. Then write "approved" in the chat. With **Only watch**, it asks and goes on, and you see the question in Enforra, under Connections, Grok Bot.
 
 The first person of a company chooses in step 2 what happens before a risky step: **Ask first**, or **Only watch**, where the Bot asks and goes on. An owner or admin can change that in Enforra, under Connections, Grok Bot.
 
@@ -58,7 +58,7 @@ Each question to Enforra counts as one action of your plan. Reports do not count
 
 In **Connect apps**, open Enforra and choose **Remove**. You can also end the connection in Enforra, under Connections, Grok Bot.
 
-An admin who set the rule as a Team Rule removes it in Grok as well.
+The rule says to ask you when Enforra is missing. So if you pasted it into a chat, start a new one, and an admin who set it as a Team Rule removes it in Grok as well.
 
 ## For developers
 
