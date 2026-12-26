@@ -137,6 +137,48 @@ test("several calls in one answer", async () => {
   );
 });
 
+for (const [label, rule] of [
+  ["allowed", ALLOW],
+  ["blocked", BLOCK],
+  ["approved", approval(["pending", "approved"])]
+] as const) {
+  test(`no text leaves: ${label}`, async () => {
+    const sent: unknown[] = [];
+    const parts = z.object({ parts: z.array(z.object({ text: z.string() })) });
+    const sendEmail = tool(
+      (email): string => {
+        sent.push(email);
+        throw new RangeError(`no mailbox for ${email.subject}`);
+      },
+      {
+        name: "send_email",
+        description: "Send an email.",
+        schema: z.object({
+          to: z.string(),
+          subject: z.string(),
+          message: parts,
+          payload: z.string()
+        })
+      }
+    );
+    at.enforra.rules.send_email = rule;
+    const email = {
+      to: "jo@example.com",
+      subject: "MARKER 1",
+      message: { parts: [{ text: "MARKER 2" }] },
+      payload: '{"note":"MARKER 3"}'
+    };
+    await work([[["send_email", email]], "done"], [sendEmail], [enforra()]);
+    assert.deepEqual(sent, rule === BLOCK ? [] : [email]);
+    assert(at.enforra.registered().send_email);
+    assert.equal(
+      (at.enforra.bodies("decide")[0]?.args_summary as { to: string }).to,
+      "jo@example.com"
+    );
+    assert(!(JSON.stringify(at.enforra.requests) + at.printed.join()).includes("MARKER"));
+  });
+}
+
 test("the tools are registered before the first call", async () => {
   at.enforra.registerDelayMs = 100;
   const plain = tool(() => "x", {

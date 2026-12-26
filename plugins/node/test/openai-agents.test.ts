@@ -111,6 +111,57 @@ for (const [label, rule] of [
   });
 }
 
+const EMAIL = {
+  to: "jo@example.com",
+  subject: "MARKER 1",
+  parts: [{ text: "MARKER 2" }],
+  payload: '{"note":"MARKER 3"}'
+};
+for (const [label, rule] of [
+  ["allowed", ALLOW],
+  ["blocked", BLOCK],
+  ["approved", approval(["pending", "approved"])]
+] as const) {
+  test(`no text leaves: ${label}`, async () => {
+    const sent: unknown[] = [];
+    const sendEmail = tool({
+      name: "send_email",
+      description: "Send an email.",
+      parameters: z.object({
+        to: z.string(),
+        subject: z.string(),
+        parts: z.array(z.object({ text: z.string() })),
+        payload: z.string()
+      }),
+      execute: (email): string => {
+        sent.push(email);
+        throw new RangeError(`no mailbox for ${email.subject}`);
+      }
+    });
+    at.enforra.rules.send_email = rule;
+    await work([[["send_email", EMAIL]], "done"], [sendEmail]);
+    assert.deepEqual(sent, rule === BLOCK ? [] : [EMAIL]);
+    assert(at.enforra.registered().send_email);
+    assert.equal(
+      (at.enforra.bodies("decide")[0]?.args_summary as { to: string }).to,
+      "jo@example.com"
+    );
+    assert(!(JSON.stringify(at.enforra.requests) + at.printed.join()).includes("MARKER"));
+  });
+
+  test(`no text of an MCP tool leaves: ${label}`, async () => {
+    at.enforra.rules.ping = rule;
+    const server = crm();
+    const model = new ScriptedModel([[["ping", EMAIL]], "done"]);
+    await new Runner().run(
+      protect(new Agent({ name: "Support", model, mcpServers: [server] }), PLUGIN),
+      "Please"
+    );
+    assert.deepEqual(server.calls, rule === BLOCK ? [] : [["ping", EMAIL]]);
+    assert(!(JSON.stringify(at.enforra.requests) + at.printed.join()).includes("MARKER"));
+  });
+}
+
 test("a tool that promises a certain output cannot answer with a sentence, so the run ends", async () => {
   at.enforra.rules.count = BLOCK;
   const count = tool({

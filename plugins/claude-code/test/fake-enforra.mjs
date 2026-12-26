@@ -49,7 +49,12 @@ export class FakeEnforra {
       let text = "";
       for await (const chunk of request.setEncoding("utf8")) text += chunk;
       const body = text ? JSON.parse(text) : {};
-      this.requests.push({ path: request.url, body, headers: request.headers });
+      this.requests.push({
+        method: request.method,
+        path: request.url,
+        body,
+        headers: request.headers
+      });
       const [status, answer, headers] = await this.#answer(request.url, body);
       response.writeHead(status, { "content-type": "application/json", ...headers });
       response.end(typeof answer === "string" ? answer : JSON.stringify(answer));

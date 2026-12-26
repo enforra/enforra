@@ -38,14 +38,17 @@ If something must be impossible, your company needs Grok Enterprise. Enforra is 
 
 ## What Enforra sees
 
-- What your Bot wants to do and what it did, in its own words. That can include the app, who it affects, the amount, the command, and the text it wants to send or change.
+- What your Bot wants to do and what it did, in one sentence, with the app and who it affects.
+- The amount or the command, if there is one, because your rules look at it.
+- Whether a password, a card number or something private is in a message or file. The Bot looks and says so.
 - Whose Bot it is, the time, and the ids that Grok gives to the chat and to the call.
 
 Passwords and keys that Enforra recognises are taken out before anything is stored. Colleagues who can open the project in Enforra see what your Bot asked and did, under your email address.
 
 ## What Enforra does not see
 
-- Your chats, your files, and the accounts your Bot uses in other apps. Only what the Bot writes into a question or a report arrives.
+- The text of your emails, messages and files. There is no field for it, and the Bot is told to leave it out.
+- Your chats, and the accounts your Bot uses in other apps. Only what the Bot writes into a question or a report arrives.
 - What the Bot leaves out.
 
 The Bot cannot read anything in Enforra, change a rule or approve something there.

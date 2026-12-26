@@ -82,29 +82,91 @@ Every check is one request to Enforra and counts as one action of your plan. Whe
 
 ## What is sent to Enforra, and what is not
 
-Sent: the name and arguments of each tool call, the name of the agent, and the names, descriptions and parameters of its tools. For an approved call also whether it worked, and the type of the error if it did not.
+**Texts stay on your computer.** That is the body of an email, a message, a comment or the content of a file. Enforra gets one line in place of each text. Your tool gets everything, as before.
 
-Never sent: what a tool returned, the text of an error, your prompts and what the model says.
+| Your agent calls `send_email` with | Enforra gets                                           |
+| :--------------------------------- | :----------------------------------------------------- |
+| `to`: `jane@example.com`           | `jane@example.com`                                     |
+| `subject`: `Your order`            | `[text: 10 characters, fingerprint 2c1f0d6e8b3a4759]`  |
+| `body`: `Hi Jane, your order ...`  | `[text: 412 characters, fingerprint 9f86d081884c7d65]` |
 
-Some arguments should stay with you? Name them. Enforra then gets their length and a fingerprint instead of the value.
+The fingerprint shows whether two texts are the same.
+
+**Sent,** because your rules and the people who approve need it:
+
+- names, addresses, amounts, titles, file paths, web addresses, commands and search words
+- the name of the tool and of the agent, and the names, descriptions and parameters of its tools
+- what you pass as `context`
+- for an approved call: whether it worked, and the type of the error if it did not
+
+**Never sent:** what a tool returned, the text of an error, your prompts and what the model says. The texts in the arguments are only sent when you say so.
+
+### What counts as a text
+
+- Its name says so: `message`, `body`, `content`, `subject`, `comment`, `description`, `answer` and more. The last word of the name counts, so `email_body` is a text too.
+- Or it looks like one: it has more than 120 characters or more than one line.
+
+Some values are sent even when they are long, because rules have to read them: `command`, `query`, `url`, `path`, `to`, `address`, `email` when it is an address, and more. So a text inside a command or inside a web address is sent. [All lists are in one file](src/texts.ts).
+
+A short text with an unusual name is sent as well, because nobody can tell it from a title. An example is `greeting`: `Hi Jane`. Put such names into `hide`.
+
+### What this changes for approvals and rules
+
+- Somebody who approves an email in Enforra sees who gets it, what kind of action it is and how long the text is. They do not see the text.
+- The approval counts for exactly these texts and for one call.
+- **Look at your rules when you update.** In version 0.1, all texts were sent. Now a rule that would block or ask because of a word inside a text asks a person every time, because Enforra cannot look for the word.
+- If a rule has to read an argument, name it in `send`. Do this for short ones too, such as `table`: a value with any name counts as a text when it is long or has several lines.
+
+You decide what you send:
 
 ```ts
-enforraMiddleware({ agentKey: "support-agent", hide: ["message", "attachment"] });
+enforraMiddleware({ agentKey: "support-agent", send: ["body"], hide: ["customer_name"] });
 ```
+
+`send` names texts that are sent after all. Then reviewers can read them, and rules can look inside. `hide` names more that stays with you. It counts more than `send`.
+
+### A yes or a no about the texts
+
+The package looks through the texts on your computer. It tells Enforra only yes or no, never what it found or where:
+
+| Rules can ask for                        | Yes means                                                                          |
+| :--------------------------------------- | :--------------------------------------------------------------------------------- |
+| `context.content.contains_credentials`   | a password that is written as one, a private key, or a key of a well-known service |
+| `context.content.contains_payment_card`  | a valid card number                                                                |
+| `context.content.contains_bank_account`  | a valid IBAN                                                                       |
+| `context.content.contains_government_id` | a US social security number, such as 123-45-6789                                   |
+
+It knows the usual forms and can miss an unusual one. Under `context.message` are the same answers, because the rules for emails and chats in our Policy Library look there. `contains_secrets` always says the same as `contains_credentials`.
+
+### See for yourself
+
+```ts
+enforraMiddleware({ agentKey: "support-agent", sentLog: "enforra-sent.jsonl" });
+```
+
+Now each request adds a line to this file, with exactly what was sent. Look for a sentence from one of your emails:
+
+```bash
+grep -c "Hi Jane" enforra-sent.jsonl   # 0
+```
+
+`ENFORRA_SENT_LOG` does the same without a change in your code. The API key is not in the file.
 
 ## Settings
 
 Pass them to `enforraMiddleware`, `protect` or `new Guard`, or set the variable.
 
-|                          | Variable                        |                                                             |
-| :----------------------- | :------------------------------ | :---------------------------------------------------------- |
-| `agentKey`               | `ENFORRA_AGENT_KEY`             | the name of the agent                                       |
-| `apiKey`                 | `ENFORRA_API_KEY`               |                                                             |
-| `environment`            | `ENFORRA_AGENT_ENVIRONMENT`     | `development` unless you say otherwise                      |
-| `approvalTimeoutSeconds` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise |
-| `apiBase`                | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                          |
-| `context`                |                                 | facts your rules can look at, such as `{ team: 'billing' }` |
-| `hide`                   |                                 | arguments whose value stays with you                        |
+|                          | Variable                        |                                                                                        |
+| :----------------------- | :------------------------------ | :------------------------------------------------------------------------------------- |
+| `agentKey`               | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                  |
+| `apiKey`                 | `ENFORRA_API_KEY`               |                                                                                        |
+| `environment`            | `ENFORRA_AGENT_ENVIRONMENT`     | `development` unless you say otherwise                                                 |
+| `approvalTimeoutSeconds` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                            |
+| `apiBase`                | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                     |
+| `context`                |                                 | facts your rules can look at, such as `{ team: 'billing' }`. They are sent as they are |
+| `send`                   |                                 | texts that are sent after all, such as `['body']`                                      |
+| `hide`                   |                                 | more arguments whose value stays with you                                              |
+| `sentLog`                | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                            |
 
 What the package has to say goes to `console.warn`. Behind a company proxy, set `NODE_USE_ENV_PROXY=1` next to `HTTPS_PROXY`. Node.js 22.21 or 24 and newer understand it.
 
@@ -113,7 +175,7 @@ What the package has to say goes to `console.warn`. Behind a company proxy, set 
 - Tools that the model provider runs on its own servers, such as web search. An agent with such a tool does not start, until you remove it or say that you know: `unchecked: ['web_search']`.
 - OpenAI: the tools for a shell, a computer and patches, and `SandboxAgent`. The same rule applies. Realtime agents were not tested.
 - OpenAI: an agent you turned into a tool with `asTool()`. Its own tools are out of reach from outside, so call `protect` on that agent first, then name the tool in `unchecked` of the other one.
-- Arguments of more than about 120 KB. Such a call is blocked.
+- Arguments of more than about 120 KB. Such a call is blocked. Texts that stay with you do not count.
 
 LangChain only: errors of your tools go to the model as a message, as they do without middleware. If another middleware has to see the error itself, such as `toolRetryMiddleware`, set `throwToolErrors: true`.
 
@@ -131,6 +193,8 @@ A framework is only loaded when you import its adapter. `import` and `require` b
 Delete the lines you added, then `npm uninstall @enforra/guard`. Your tools were not changed.
 
 ## For developers
+
+[texts.ts](src/texts.ts) says what a text is, and [facts.ts](src/facts.ts) answers the questions about them. The plugins for Python and Claude Code do the same. [One file with examples](../test-vectors/texts.json) tests all three.
 
 The steps around a call come from the Enforra SDK. The parts it needs are in [sdk.ts](src/sdk.ts).
 

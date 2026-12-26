@@ -1,0 +1,658 @@
+{
+  "about": "What stays on the computer and what is sent. The tests of all three plugins read this file, so they do the same. A string that would look like a real key is cut into parts, which the tests join.",
+  "api_key": "only-for-tests",
+  "values": [
+    { "name": "title", "value": "Where is my order?", "becomes": "sent" },
+    { "name": "name", "value": "Jane Miller", "becomes": "sent" },
+    { "name": "amount", "value": 75, "becomes": "sent" },
+    { "name": "amount", "value": 12.5, "becomes": "sent" },
+    { "name": "dry_run", "value": false, "becomes": "sent" },
+    { "name": "reason", "value": "duplicate", "becomes": "sent" },
+    { "name": "status", "value": "open", "becomes": "sent" },
+    { "name": "body", "value": "", "becomes": "sent" },
+    { "name": "body", "value": null, "becomes": "sent" },
+    { "name": "comment", "value": 7, "becomes": "sent" },
+    { "name": "notes", "value": true, "becomes": "sent" },
+    { "name": "command", "value": "cat <<END > note.txt\nHello\nEND", "becomes": "sent" },
+    {
+      "name": "shellCommand",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    {
+      "name": "script",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    { "name": "code", "value": "a = 1\nprint(a)", "becomes": "sent" },
+    { "name": "sql", "value": "SELECT *\nFROM orders", "becomes": "sent" },
+    {
+      "name": "search_query",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    {
+      "name": "file_path",
+      "value": "/home/user/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "becomes": "sent"
+    },
+    {
+      "name": "file_paths",
+      "value": [
+        "/home/user/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "becomes": "sent"
+    },
+    {
+      "name": "filename",
+      "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "becomes": "sent"
+    },
+    {
+      "name": "image-url",
+      "value": "https://example.com/reports/2026/december?view=table&columns=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "becomes": "sent"
+    },
+    {
+      "name": "link",
+      "value": "https://example.com/reports/2026/december?view=table&columns=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "becomes": "sent"
+    },
+    {
+      "name": "body",
+      "value": "https://example.com/reports/2026/december?view=table&columns=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "becomes": "sent"
+    },
+    { "name": "content", "value": "https://example.com", "becomes": "sent" },
+    {
+      "name": "to",
+      "value": "person1@example.com, person2@example.com, person3@example.com, person4@example.com, person5@example.com, person6@example.com, person7@example.com, person8@example.com",
+      "becomes": "sent"
+    },
+    {
+      "name": "cc",
+      "value": [
+        "person1@example.com, person2@example.com, person3@example.com, person4@example.com, person5@example.com, person6@example.com, person7@example.com, person8@example.com"
+      ],
+      "becomes": "sent"
+    },
+    {
+      "name": "recipients",
+      "value": "person1@example.com, person2@example.com, person3@example.com, person4@example.com, person5@example.com, person6@example.com, person7@example.com, person8@example.com",
+      "becomes": "sent"
+    },
+    { "name": "customerEmail", "value": "jane@example.com", "becomes": "sent" },
+    {
+      "name": "emails",
+      "value": "person1@example.com, person2@example.com, person3@example.com, person4@example.com, person5@example.com, person6@example.com, person7@example.com, person8@example.com",
+      "becomes": "sent"
+    },
+    { "name": "email", "value": "jane@example.com,\njoe@example.com", "becomes": "sent" },
+    {
+      "name": "email",
+      "value": "\"Miller, Jane\" <jane@example.com>,\n\"Miller, Joe\" <joe@example.com>",
+      "becomes": "sent"
+    },
+    { "name": "address", "value": "Example Street 7\n12345 Example City", "becomes": "sent" },
+    { "name": "phone", "value": "+1 555 0100", "becomes": "sent" },
+    {
+      "name": "message_id",
+      "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "becomes": "sent"
+    },
+    {
+      "name": "user_ids",
+      "value": [
+        "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      ],
+      "becomes": "sent"
+    },
+    {
+      "name": "emails",
+      "value": "person1@example.com person2@example.com person3@example.com person4@example.com person5@example.com person6@example.com person7@example.com person8@example.com",
+      "becomes": "sent"
+    },
+    { "name": "e-mail", "value": "Jane van der Berg <jane@example.com>", "becomes": "sent" },
+    { "name": "mail", "value": "jane@example.com", "becomes": "sent" },
+    {
+      "name": "command_line",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    {
+      "name": "address_line_2",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    {
+      "name": "url_en",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    {
+      "name": "sql_template",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "sent"
+    },
+    { "name": "content_type", "value": "text/html", "becomes": "sent" },
+    { "name": "text_color", "value": "red", "becomes": "sent" },
+    { "name": "message_count", "value": "3", "becomes": "sent" },
+    { "name": "new", "value": "yes", "becomes": "sent" },
+    { "name": "data", "value": "7", "becomes": "sent" },
+    { "name": "production_line", "value": "B", "becomes": "sent" },
+    {
+      "name": "title",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "becomes": "sent"
+    },
+    {
+      "name": "title",
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "becomes": "sent"
+    },
+    {
+      "name": "title",
+      "value": "\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \n",
+      "becomes": "sent"
+    },
+    { "name": "table", "value": "customers\n", "becomes": "sent" },
+    { "name": "table", "value": "\r\n customers\u2028", "becomes": "sent" },
+    {
+      "name": "table",
+      "value": "customers                                                                                                                        ",
+      "becomes": "sent"
+    },
+    { "name": "table", "value": "customers\n\u200b", "becomes": "sent" },
+    { "name": "table", "value": "cust\u00adomers\u2060\n\ufeff", "becomes": "sent" },
+    { "name": "message", "value": "Hi", "becomes": "text" },
+    { "name": "text", "value": "Hi", "becomes": "text" },
+    { "name": "body", "value": "Hi", "becomes": "text" },
+    { "name": "content", "value": "Hi", "becomes": "text" },
+    { "name": "html", "value": "<p>Hi</p>", "becomes": "text" },
+    { "name": "subject", "value": "Hi", "becomes": "text" },
+    { "name": "comment", "value": "Hi", "becomes": "text" },
+    { "name": "note", "value": "Hi", "becomes": "text" },
+    { "name": "description", "value": "Hi", "becomes": "text" },
+    { "name": "prompt", "value": "Hi", "becomes": "text" },
+    { "name": "instructions", "value": "Hi", "becomes": "text" },
+    { "name": "feedback", "value": "Hi", "becomes": "text" },
+    { "name": "tweet", "value": "Hi", "becomes": "text" },
+    { "name": "signature", "value": "Hi", "becomes": "text" },
+    { "name": "paragraphs", "value": ["Hi"], "becomes": "text" },
+    { "name": "emailBody", "value": "Hi", "becomes": "text" },
+    { "name": "email-body", "value": "Hi", "becomes": "text" },
+    { "name": "EMAIL_BODY", "value": "Hi", "becomes": "text" },
+    { "name": "Email Body", "value": "Hi", "becomes": "text" },
+    { "name": "HTMLBody", "value": "Hi", "becomes": "text" },
+    { "name": "bodyHTML", "value": "Hi", "becomes": "text" },
+    { "name": "commit_msg", "value": "Hi", "becomes": "text" },
+    { "name": "chat_messages", "value": ["Hi", "Ho"], "becomes": "text" },
+    { "name": "comment_2", "value": "Hi", "becomes": "text" },
+    { "name": "cover_letter", "value": "Hi", "becomes": "text" },
+    { "name": "body-plain", "value": "Hi", "becomes": "text" },
+    { "name": "description_en", "value": "Hi", "becomes": "text" },
+    { "name": "message_pt_br", "value": "Hi", "becomes": "text" },
+    { "name": "subjectLine", "value": "Hi", "becomes": "text" },
+    { "name": "text_template", "value": "Hi", "becomes": "text" },
+    { "name": "note_en_2", "value": "Hi", "becomes": "text" },
+    { "name": "question", "value": "Hi", "becomes": "text" },
+    { "name": "answers", "value": ["Hi", "Ho"], "becomes": "text" },
+    { "name": "old_string", "value": "a", "becomes": "text" },
+    { "name": "newStr", "value": "b", "becomes": "text" },
+    { "name": "lines", "value": ["a", "b"], "becomes": "text" },
+    { "name": "body", "value": "{\"diagnosis\": \"flu\"}", "becomes": "text" },
+    { "name": "content", "value": "[1, 2]", "becomes": "text" },
+    { "name": "body", "value": "Go to https://example.com", "becomes": "text" },
+    { "name": "body", "value": " ", "becomes": "text" },
+    {
+      "name": "title",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "becomes": "text"
+    },
+    {
+      "name": "title",
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "becomes": "text"
+    },
+    { "name": "title", "value": "Two\nlines", "becomes": "text" },
+    { "name": "title", "value": "Two\rlines", "becomes": "text" },
+    { "name": "title", "value": "Two\u2028lines", "becomes": "text" },
+    {
+      "name": "title",
+      "value": "\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \n",
+      "becomes": "text"
+    },
+    { "name": "table", "value": "customers\n\u200bsalaries", "becomes": "text" },
+    {
+      "name": "anything",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "text"
+    },
+    {
+      "name": "data",
+      "value": [
+        "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him."
+      ],
+      "becomes": "text"
+    },
+    {
+      "name": "email",
+      "value": "Dear Jane,\n\nyour order is on its way. Write to help@example.com.",
+      "becomes": "text"
+    },
+    {
+      "name": "draft_email",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+      "becomes": "text"
+    },
+    { "name": "email", "value": "Hi Jane, thanks!", "becomes": "text" },
+    { "name": "e-mail", "value": "Write to help@example.com soon", "becomes": "text" },
+    {
+      "name": "email",
+      "value": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him help@example.com",
+      "becomes": "text"
+    }
+  ],
+  "calls": [
+    {
+      "about": "a short email, and an emoji is one character",
+      "args": { "to": ["jane@example.com"], "subject": "Your order", "body": "On its way 🚚 😀" },
+      "sent": {
+        "to": ["jane@example.com"],
+        "subject": "[text: 10 characters, fingerprint 35e146acf79eae89]",
+        "body": "[text: 14 characters, fingerprint 03b0bc30e431d328]"
+      }
+    },
+    {
+      "about": "a flag, a family and a letter with an accent of its own, counted as Unicode does",
+      "args": { "text": "🇩🇪👨\u200d👩\u200d👧é" },
+      "sent": { "text": "[text: 8 characters, fingerprint d33aac5801b5cd71]" }
+    },
+    {
+      "about": "objects and lists at any depth",
+      "args": {
+        "messages": [
+          { "role": "user", "content": "Hi" },
+          { "role": "assistant", "content": [{ "type": "text", "text": "Ho" }] }
+        ],
+        "options": {
+          "retry": 3,
+          "footer": {
+            "note": "Bye",
+            "links": [
+              "https://example.com/reports/2026/december?view=table&columns=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "sent": {
+        "messages": [
+          { "role": "user", "content": "[text: 2 characters, fingerprint cf7fed1f90bdadcd]" },
+          {
+            "role": "assistant",
+            "content": [
+              { "type": "text", "text": "[text: 2 characters, fingerprint 5025ac07734f7328]" }
+            ]
+          }
+        ],
+        "options": {
+          "retry": 3,
+          "footer": {
+            "note": "[text: 3 characters, fingerprint e97d00bbaeff4469]",
+            "links": [
+              "https://example.com/reports/2026/december?view=table&columns=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "about": "a name that says nothing takes the name of its object",
+      "args": {
+        "content": { "raw": "Hi", "format": "plain" },
+        "body": { "data": "SGk", "size": 2 },
+        "description": { "en": "Hello", "pt-BR": "Olá" },
+        "message": { "parts": ["Hi", "Ho"] },
+        "comments": { "1": "Yes", "_": "No" },
+        "price": { "value": "7 EUR" },
+        "command": {
+          "raw": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him."
+        }
+      },
+      "sent": {
+        "content": {
+          "raw": "[text: 2 characters, fingerprint cf7fed1f90bdadcd]",
+          "format": "plain"
+        },
+        "body": { "data": "[text: 3 characters, fingerprint f72b244ae454c7ac]", "size": 2 },
+        "description": {
+          "en": "[text: 5 characters, fingerprint c0497c2046c173a6]",
+          "pt-BR": "[text: 3 characters, fingerprint 9e536674de8c359a]"
+        },
+        "message": {
+          "parts": [
+            "[text: 2 characters, fingerprint cf7fed1f90bdadcd]",
+            "[text: 2 characters, fingerprint 5025ac07734f7328]"
+          ]
+        },
+        "comments": {
+          "1": "[text: 3 characters, fingerprint 4299839f20670142]",
+          "_": "[text: 2 characters, fingerprint 92d5f685b99e7c96]"
+        },
+        "price": { "value": "7 EUR" },
+        "command": {
+          "raw": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him."
+        }
+      }
+    },
+    {
+      "about": "hide and send reach a name that says nothing",
+      "hide": ["de"],
+      "send": ["en"],
+      "args": { "description": { "de": "Hallo", "en": "Hello", "fr": "Salut" } },
+      "sent": {
+        "description": {
+          "de": "[hidden: 5 characters, fingerprint 994213e1d71c3924]",
+          "en": "Hello",
+          "fr": "[text: 5 characters, fingerprint 8f381202f186f20a]"
+        }
+      }
+    },
+    {
+      "about": "a string that holds an object or a list",
+      "args": {
+        "payload": "{ \"amount\": 75, \"note\": \"Hi\", \"to\": [\"jane@example.com\"] }",
+        "events": "[\"started\", \"done\"]",
+        "filter": "[a-z]+",
+        "wrapped_twice": "\"{\\\"body\\\":\\\"Hi\\\"}\""
+      },
+      "sent": {
+        "payload": "{\"amount\":75,\"note\":\"[text: 2 characters, fingerprint cf7fed1f90bdadcd]\",\"to\":[\"jane@example.com\"]}",
+        "events": "[\"started\",\"done\"]",
+        "filter": "[a-z]+",
+        "wrapped_twice": "\"{\\\"body\\\":\\\"[text: 2 characters, fingerprint cf7fed1f90bdadcd]\\\"}\""
+      }
+    },
+    {
+      "about": "a string in a string in a string",
+      "args": { "data": "{\"inner\":\"{\\\"message\\\":\\\"Hi\\\",\\\"id\\\":7}\"}" },
+      "sent": {
+        "data": "{\"inner\":\"{\\\"message\\\":\\\"[text: 2 characters, fingerprint cf7fed1f90bdadcd]\\\",\\\"id\\\":7}\"}"
+      }
+    },
+    {
+      "about": "a number in a string, exactly or as text",
+      "args": {
+        "payload": "{\"a\": 9007199254740991, \"b\": 12345678901234567890, \"c\": -12345678901234567890, \"d\": 0.1234567890123456789, \"e\": \"see [1234567890123456789]\"}"
+      },
+      "sent": {
+        "payload": "{\"a\":9007199254740991,\"b\":\"12345678901234567890\",\"c\":\"-12345678901234567890\",\"d\":0.12345678901234568,\"e\":\"see [1234567890123456789]\"}"
+      }
+    },
+    {
+      "about": "a sentence as a name",
+      "args": {
+        "translations": {
+          "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.": "yes",
+          "Hello": "yes"
+        }
+      },
+      "sent": {
+        "translations": {
+          "[text: 130 characters, fingerprint f218cc4f2212aac9]": "yes",
+          "Hello": "yes"
+        }
+      }
+    },
+    {
+      "about": "hide, at any depth and in any spelling",
+      "hide": ["customerName", "card"],
+      "args": {
+        "customer_name": "Jane",
+        "order": { "customer-name": "Jane", "card": { "number": 7, "owner": "é" } },
+        "title": "Jane"
+      },
+      "sent": {
+        "customer_name": "[hidden: 4 characters, fingerprint 370fc583d69efd0d]",
+        "order": {
+          "customer-name": "[hidden: 4 characters, fingerprint 370fc583d69efd0d]",
+          "card": "[hidden: 24 characters, fingerprint b9737d759b395a39]"
+        },
+        "title": "Jane"
+      }
+    },
+    {
+      "about": "hide keeps an empty value too, and what rules would read",
+      "hide": ["note", "command"],
+      "args": { "note": "", "command": "ls" },
+      "sent": {
+        "note": "[hidden: 0 characters, fingerprint ed551b9563fc6a26]",
+        "command": "[hidden: 2 characters, fingerprint 16a619a7931df771]"
+      }
+    },
+    {
+      "about": "send",
+      "send": ["body"],
+      "args": {
+        "subject": "Hi",
+        "body": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+        "emailBody": "Hi"
+      },
+      "sent": {
+        "subject": "[text: 2 characters, fingerprint cf7fed1f90bdadcd]",
+        "body": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him.",
+        "emailBody": "[text: 2 characters, fingerprint cf7fed1f90bdadcd]"
+      }
+    },
+    {
+      "about": "send opens a whole object, and a string stays as it is",
+      "send": ["message", "payload"],
+      "args": {
+        "message": {
+          "text": "Hi",
+          "greeting": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him."
+        },
+        "payload": "{ \"note\": \"Hi\" }",
+        "note": "Hi"
+      },
+      "sent": {
+        "message": {
+          "text": "Hi",
+          "greeting": "The order from Monday is still open and the customer asks a third time where it is, so please look at it before noon and tell him."
+        },
+        "payload": "{ \"note\": \"Hi\" }",
+        "note": "[text: 2 characters, fingerprint cf7fed1f90bdadcd]"
+      }
+    },
+    {
+      "about": "hide wins over send, also inside",
+      "hide": ["ssn"],
+      "send": ["message", "payload", "ssn"],
+      "args": {
+        "ssn": "7",
+        "message": { "text": "Hi", "ssn": "7" },
+        "payload": "{\"note\":\"Hi\",\"ssn\":\"7\"}"
+      },
+      "sent": {
+        "ssn": "[hidden: 1 characters, fingerprint 7b96fc7bab9cf550]",
+        "message": { "text": "Hi", "ssn": "[hidden: 1 characters, fingerprint 7b96fc7bab9cf550]" },
+        "payload": "{\"note\":\"Hi\",\"ssn\":\"[hidden: 1 characters, fingerprint 7b96fc7bab9cf550]\"}"
+      }
+    }
+  ],
+  "texts": [
+    { "contains": "credentials", "text": ["-----", "BEGIN PRIVATE KEY", "-----\nMIIEvQ"] },
+    { "contains": "credentials", "text": ["-----", "BEGIN RSA PRIVATE KEY", "-----"] },
+    { "contains": "credentials", "text": ["-----", "BEGIN OPENSSH PRIVATE KEY", "-----"] },
+    { "contains": "credentials", "text": ["-----", "BEGIN PGP PRIVATE KEY BLOCK", "-----"] },
+    { "contains": "credentials", "text": ["The key is ", "AKIA", "0123456789ABCDEF", "."] },
+    { "contains": "credentials", "text": ["ASIA", "0123456789ABCDEF"] },
+    { "contains": "credentials", "text": ["ghp", "_", "0123456789abcdefghijABCDEFGHIJ012345"] },
+    { "contains": "credentials", "text": ["gho", "_", "0123456789abcdefghijABCDEFGHIJ012345"] },
+    { "contains": "credentials", "text": ["ghs", "_", "0123456789abcdefghijABCDEFGHIJ012345"] },
+    {
+      "contains": "credentials",
+      "text": ["github", "_pat_", "0123456789abcdefghijABCDEFGHIJ012345"]
+    },
+    { "contains": "credentials", "text": ["glpat", "-", "0123456789abcdefghij"] },
+    { "contains": "credentials", "text": ["xoxb", "-", "0123456789-abcdef"] },
+    { "contains": "credentials", "text": ["AIza", "0123456789abcdefghijABCDEFGHIJ01234"] },
+    { "contains": "credentials", "text": ["sk", "-proj-", "0123456789abcdefghijABCDEFGHIJ"] },
+    { "contains": "credentials", "text": ["sk", "-ant-api03-", "abcdefghijABCDEFGHIJ"] },
+    { "contains": "credentials", "text": ["sk", "_live_", "0123456789abcdefghij"] },
+    { "contains": "credentials", "text": ["rk", "_live_", "0123456789abcdefghij"] },
+    { "contains": "credentials", "text": ["npm", "_", "0123456789abcdefghijABCDEFGHIJ012345"] },
+    {
+      "contains": "credentials",
+      "text": ["pypi", "-", "0123456789abcdefghijABCDEFGHIJ0123456789abcdefghijABCDEFGHIJ"]
+    },
+    {
+      "contains": "credentials",
+      "text": ["SG", ".", "0123456789abcdefghij", ".", "0123456789abcdefghijABCDEFGHIJ"]
+    },
+    {
+      "contains": "credentials",
+      "text": ["enf", "_cloud_", "0123456789abcdef", "_", "0123456789abcdef"]
+    },
+    {
+      "contains": "credentials",
+      "text": [
+        "eyJ",
+        "hbGciOiJIUzI1NiJ9",
+        ".",
+        "eyJ",
+        "zdWIiOiIxMjM0In0",
+        ".",
+        "0123456789abcdefghij"
+      ]
+    },
+    { "contains": "credentials", "text": ["password: ", "hunter2"] },
+    { "contains": "credentials", "text": ["Password: ", "x"] },
+    { "contains": "credentials", "text": ["Passwort: ", "Sommer2024!"] },
+    { "contains": "credentials", "text": ["pwd=", "geheim"] },
+    { "contains": "credentials", "text": ["DB_PASSWORD=", "abc123"] },
+    { "contains": "credentials", "text": ["Kennwort: ", "Sommer24"] },
+    { "contains": "credentials", "text": ["passcode: ", "4821"] },
+    {
+      "contains": "credentials",
+      "text": ["{\"user\": \"jane\", \"password\": \"", "swordfish", "\"}"]
+    },
+    { "contains": "credentials", "text": ["<p><b>Password:</b> ", "hunter2", "</p>"] },
+    { "contains": "credentials", "text": ["**Password:** ", "hunter2"] },
+    { "contains": "credentials", "text": ["Server=db;Uid=app;Pwd=", "geheim", ";Database=shop"] },
+    { "contains": "credentials", "text": ["user=jane&password=", "geheim", "&remember=1"] },
+    {
+      "contains": "credentials",
+      "text": ["Your new password is ", "Xk29pq", ". Please change it."]
+    },
+    { "contains": "credentials", "text": ["Das Passwort ist ", "Sommer2024"] },
+    {
+      "contains": "credentials",
+      "text": ["User: jane\nPassword: ", "swordfish", "\n\nBest regards"]
+    },
+    { "contains": "credentials", "text": ["api_key = ", "0123456789abcdef"] },
+    { "contains": "credentials", "text": ["\"clientSecret\": \"", "abcdefgh01234567", "\""] },
+    { "contains": "credentials", "text": ["Authorization: Bearer ", "0123456789abcdefghij"] },
+    { "contains": "credentials", "text": ["postgres://app:", "hunter2", "@db.example.com/shop"] },
+    { "contains": "payment_card", "text": "Card 4111 1111 1111 1111" },
+    { "contains": "payment_card", "text": "4111-1111-1111-1111" },
+    { "contains": "payment_card", "text": "4111111111111111" },
+    { "contains": "payment_card", "text": "5555 5555 5555 4444" },
+    { "contains": "payment_card", "text": "2223 0031 2200 3222" },
+    { "contains": "payment_card", "text": "3782 822463 10005" },
+    { "contains": "payment_card", "text": "378282246310005" },
+    { "contains": "payment_card", "text": "6011 1111 1111 1117" },
+    { "contains": "payment_card", "text": "3530 1113 3330 0000" },
+    { "contains": "payment_card", "text": "3056 930902 5904" },
+    { "contains": "payment_card", "text": "4222222222222" },
+    { "contains": "payment_card", "text": "6200 0000 0000 0000 109" },
+    { "contains": "payment_card", "text": "4111 1111 1111 1111, valid until 12/27, 123" },
+    { "contains": "payment_card", "text": "4111 1111 1111 1111 123" },
+    { "contains": "payment_card", "text": "No. 0000 4111 1111 1111 1111" },
+    { "contains": "payment_card", "text": "4111 1111 1111 1111" },
+    { "contains": "payment_card", "text": "{\"number\":\"4111111111111111\"}" },
+    { "contains": "bank_account", "text": "DE89 3704 0044 0532 0130 00" },
+    { "contains": "bank_account", "text": "DE89370400440532013000" },
+    { "contains": "bank_account", "text": "IBAN: GB82 WEST 1234 5698 7654 32." },
+    { "contains": "bank_account", "text": "at61 1904 3002 3457 3201 BIC" },
+    { "contains": "bank_account", "text": "CH93 0076 2011 6238 5295 7" },
+    { "contains": "bank_account", "text": "FR14 2004 1010 0505 0001 3M02 606" },
+    { "contains": "bank_account", "text": "NL91ABNA0417164300, thank you" },
+    { "contains": "bank_account", "text": "DE89 3704 0044 0532 0130 00 Invoice 12 from May" },
+    { "contains": "government_id", "text": "123-45-6789" },
+    { "contains": "government_id", "text": "SSN: 219-09-9999." },
+    { "contains": "government_id", "text": "SSN-123-45-6789" },
+    { "contains": null, "text": "" },
+    { "contains": null, "text": "Thank you for your order." },
+    { "contains": null, "text": "Please reset your password" },
+    {
+      "contains": null,
+      "text": "To reset your password, open https://app.example.com/reset?id=81"
+    },
+    { "contains": null, "text": "Passwords are never sent by email." },
+    { "contains": null, "text": "password:" },
+    { "contains": null, "text": "Password:\nUser: jane" },
+    { "contains": null, "text": "Password: ********" },
+    { "contains": null, "text": "Password: <your password>" },
+    { "contains": null, "text": "password: [hidden]" },
+    { "contains": null, "text": "password=${DB_PASSWORD}" },
+    { "contains": null, "text": "password: {{ password }}" },
+    { "contains": null, "text": "Password: see the wiki" },
+    { "contains": null, "text": "password: the one from last week" },
+    { "contains": null, "text": "Password: required" },
+    { "contains": null, "text": "Password must be at least 8 characters" },
+    { "contains": null, "text": "Password: 8 characters or more" },
+    { "contains": null, "text": "The password is expired" },
+    { "contains": null, "text": "Your password is about to expire" },
+    { "contains": null, "text": "Passwort: vergessen?" },
+    { "contains": null, "text": "Passwort: siehe Wiki" },
+    { "contains": null, "text": "password: string;" },
+    { "contains": null, "text": "password: str = Field(...)" },
+    { "contains": null, "text": "password: hashedPassword," },
+    { "contains": null, "text": "login(user=user, password=password)" },
+    { "contains": null, "text": "password = hash_password(raw)" },
+    { "contains": null, "text": "password = sha256(raw)" },
+    { "contains": null, "text": "password = os.environ[\"DB1\"]" },
+    { "contains": null, "text": "if (password === confirmation) {" },
+    { "contains": null, "text": "self.password = password" },
+    { "contains": null, "text": "\"password\": {\"type\": \"string\"}" },
+    { "contains": null, "text": "\"password\": \"Your new password\"" },
+    { "contains": null, "text": "pwd=$(pwd)" },
+    { "contains": null, "text": "PWD=/home/user/shop" },
+    { "contains": null, "text": "apiKey: string" },
+    { "contains": null, "text": "apiKey: process.env.OPENAI_API_KEY_2" },
+    { "contains": null, "text": "private_key: /etc/ssl/private/key1.pem" },
+    { "contains": null, "text": "The API key is missing" },
+    { "contains": null, "text": "sk-learn and risk-adjusted-returns-for-2024" },
+    { "contains": null, "text": "xoxo-hugs-and-kisses" },
+    { "contains": null, "text": "enf_cloud_..." },
+    { "contains": null, "text": "npm_config_registry" },
+    { "contains": null, "text": "http://example.com:8080/@jane" },
+    { "contains": null, "text": ["-----", "BEGIN PUBLIC KEY", "-----"] },
+    { "contains": null, "text": ["-----", "BEGIN CERTIFICATE", "-----"] },
+    { "contains": null, "text": "4111 1111 1111 1112" },
+    { "contains": null, "text": "Order 4539148803436468" },
+    { "contains": null, "text": "Order 1234 5678 9012 3456" },
+    { "contains": null, "text": "+49 151 23456789" },
+    { "contains": null, "text": "+4915123456789" },
+    { "contains": null, "text": "Call 0151 2345 6789 0123" },
+    { "contains": null, "text": "0.4111111111111111" },
+    { "contains": null, "text": "1735200000000" },
+    { "contains": null, "text": "41111111111111111111" },
+    { "contains": null, "text": "550e8400-e29b-41d4-a716-446655440000" },
+    { "contains": null, "text": "2026-12-26 12:00:00" },
+    { "contains": null, "text": "DE89 3704 0044 0532 0130 01" },
+    { "contains": null, "text": "DE893704004405320130001" },
+    { "contains": null, "text": "XX89 3704 0044 0532 0130 00" },
+    { "contains": null, "text": "GB82 WEST 1234 5698 7654 33" },
+    { "contains": null, "text": "Room AB12 is free" },
+    { "contains": null, "text": "000-45-6789" },
+    { "contains": null, "text": "666-45-6789" },
+    { "contains": null, "text": "900-45-6789" },
+    { "contains": null, "text": "123-00-6789" },
+    { "contains": null, "text": "123-45-0000" },
+    { "contains": null, "text": "123-45-67890" },
+    { "contains": null, "text": "123 45 6789" },
+    { "contains": null, "text": "555-123-45-6789-1" }
+  ]
+}

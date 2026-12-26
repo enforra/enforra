@@ -48,8 +48,8 @@ def approval(*polls: str, **more: object) -> dict:
 class FakeEnforra:
     """`rules` says what to answer for each tool. A tool without a rule is allowed.
 
-    A rule may also have: "effective_args" (dict), "http" (a status to fail with), "raw" (a body as it is),
-    "delay" (seconds), "status_digest", "claim_http", "claim_body", "result_http".
+    A rule may also have: "effective_args" (dict, or a function that makes it from the request), "http" (a status to fail
+    with), "raw" (a body as it is), "delay" (seconds), "status_digest", "claim_http", "claim_body", "result_http".
     """
 
     def __init__(self) -> None:
@@ -126,6 +126,8 @@ class FakeEnforra:
             return rule["http"], {"detail": rule.get("detail", "Something went wrong"), "location": rule.get("location")}
         event_id, decision = str(uuid.uuid4()), rule["decision"]
         effective = rule.get("effective_args")
+        if callable(effective):
+            effective = effective(body)
         answer = {
             "decision": decision,
             "should_execute": decision in ("allow", "log_only"),

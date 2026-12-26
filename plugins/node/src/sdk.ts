@@ -24,7 +24,8 @@ export class Enforra {
     this.timeoutMs = config.timeoutMs || 10000;
   }
 
-  private async fetchAPI<T>(path: string, options: RequestInit): Promise<T> {
+  /** Every request goes through here. The plugins look at what is sent before it goes out. */
+  protected async fetchAPI<T>(path: string, options: RequestInit): Promise<T> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 

@@ -329,8 +329,14 @@ def test_a_redirect_does_not_get_the_key(enforra, run, status):
 def test_arguments_that_are_too_large(enforra, run):
     tool = Tool()
     with pytest.raises(NoDecision, match="too large to check"):
-        run(Guard("a"), "write_file", {"content": "x" * 140_000}, tool)
+        run(Guard("a"), "run_command", {"command": "x" * 140_000}, tool)
     assert tool.calls == [] and enforra.requests == []
+
+
+def test_a_long_text_is_not_too_large_because_it_is_not_sent(enforra, run):
+    tool = Tool()
+    run(Guard("a"), "write_file", {"content": "x" * 140_000}, tool)
+    assert tool.calls == [{"content": "x" * 140_000}]
 
 
 # The tool itself -----------------------------------------------------------------------------------------------------
