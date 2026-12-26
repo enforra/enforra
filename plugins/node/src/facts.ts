@@ -80,7 +80,7 @@ export function hasCredentials(text: string): boolean {
 function isPassword({
   groups: { join = "", quote = "", value = "", rest = "" } = {}
 }: RegExpMatchArray): boolean {
-  const word = value.replace(/[.:!?]+$/u, "").toLowerCase();
+  const word = value.replace(/(?<![.:!?])[.:!?]+$/u, "").toLowerCase();
   if (NO_PASSWORD.has(word)) return false;
   // hunter2, but not sha256(...)
   if (/\p{L}/u.test(word) && /[0-9!#$%*+?@^~]/u.test(word))

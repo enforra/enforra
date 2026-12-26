@@ -491,7 +491,7 @@ function fromJson(text) {
     if (!/[0-9]{16}/u.test(text)) return value;
     // A number that would be rounded goes on as text.
     return JSON.parse(
-      text.replace(/"(?:[^"\\]|\\.)*"|(?<![\w.+-])-?[0-9]{16,}(?![0-9.eE])/gu, (part) =>
+      text.replace(/"(?:[^"\\]|\\.?)*(?:"|$)|(?<![\w.+-])-?[0-9]{16,}(?![0-9.eE])/gu, (part) =>
         part.startsWith('"') || Number.isSafeInteger(Number(part)) ? part : `"${part}"`
       )
     );
@@ -617,7 +617,7 @@ function isPassword({ groups: { join: joined, quote, value, rest } }) {
     empty true false yes no on off ok n/a required optional missing invalid incorrect wrong expired changed unchanged updated
     reset hidden redacted masked secret token key value input data user encrypted pw here below above xxx xxxx xxxxxxxx
     erforderlich falsch geändert`);
-  const word = value.replace(/[.:!?]+$/u, "").toLowerCase();
+  const word = value.replace(/(?<![.:!?])[.:!?]+$/u, "").toLowerCase();
   if (none.has(word)) return false;
   // hunter2, but not sha256(...)
   if (/\p{L}/u.test(word) && /[0-9!#$%*+?@^~]/u.test(word))
