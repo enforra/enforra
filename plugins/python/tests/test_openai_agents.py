@@ -178,6 +178,26 @@ def test_other_ways_to_run(enforra, way):
     assert model.told() == ["PRIVATE RESULT", "Blocked by Enforra: Matched policy: Not this one"]
 
 
+TEXTS = {"to": "jo@example.com", "subject": "MARKER 1", "parts": [{"text": "MARKER 2"}], "payload": '{"note":"MARKER 3"}'}
+
+
+@pytest.mark.parametrize("rule", [ALLOW, BLOCK, approval("pending", "approved")])
+def test_no_text_leaves(enforra, rule, caplog):
+    sent = []
+
+    @function_tool(strict_mode=False)
+    def send_email(to: str, subject: str, parts: list[dict], payload: str) -> str:
+        """Send an email."""
+        sent.append({"to": to, "subject": subject, "parts": parts, "payload": payload})
+        raise LookupError(f"no mailbox for {subject}")
+
+    enforra.rules["send_email"] = rule
+    start(ScriptedModel([("send_email", TEXTS)], "done"), send_email)
+    assert sent == ([] if rule is BLOCK else [TEXTS])
+    assert enforra.registered() and enforra.bodies("decide")[0]["args_summary"]["to"] == "jo@example.com"
+    assert "MARKER" not in json.dumps([enforra.requests, enforra.headers]) + caplog.text
+
+
 def test_the_time_of_a_person_is_not_the_time_of_the_tool(enforra):
     """The tool may take 0.3 seconds. The approval takes longer, and the tool still runs, with its own limit."""
     waits = []
@@ -473,6 +493,15 @@ def test_mcp_tools_with_changed_arguments_and_approval(enforra):
     run(protect(Agent(name="Support", model=model, mcp_servers=[crm]), "support-agent"))
     assert crm.calls == [("delete_customer", {"id": "7", "limit": 1}), ("fails", {})]
     assert [body["status"] for body in enforra.bodies("result")] == ["executed", "failed"]
+
+
+@pytest.mark.parametrize("rule", [ALLOW, BLOCK, approval("approved")])
+def test_no_text_of_an_mcp_tool_leaves(enforra, rule, caplog):
+    enforra.rules["fails"] = rule
+    crm = Crm()
+    run(protect(Agent(name="Support", model=ScriptedModel([("fails", TEXTS)], "done"), mcp_servers=[crm]), "support-agent"))
+    assert crm.calls == ([] if rule is BLOCK else [("fails", TEXTS)])
+    assert "MARKER" not in json.dumps([enforra.requests, enforra.headers]) + caplog.text
 
 
 def test_an_mcp_tool_without_arguments_still_gets_none(enforra):

@@ -181,6 +181,26 @@ def test_an_error_of_the_tool_is_the_same_as_without_the_plugin(enforra, work):
     assert without == with_plugin and len(refunds) == times
 
 
+@pytest.mark.parametrize("rule", [ALLOW, BLOCK, approval("pending", "approved")])
+def test_no_text_leaves(enforra, work, rule, caplog):
+    sent = []
+
+    @tool("Send Email")
+    def send_email(to: str, subject: str, parts: list, payload: str) -> str:
+        """Send an email."""
+        sent.append((subject, parts, payload))
+        raise LookupError(f"no mailbox for {subject}")
+
+    enforra.rules["send_email"] = rule
+    protect("support-crew")
+    parts = [{"text": "MARKER 2"}]
+    email = {"to": "jo@example.com", "subject": "MARKER 1", "parts": parts, "payload": '{"note":"MARKER 3"}'}
+    work([[("send_email", email)], "sorry"], [send_email])
+    assert set(map(str, sent)) == (set() if rule is BLOCK else {str(("MARKER 1", parts, '{"note":"MARKER 3"}'))})
+    assert enforra.registered() and enforra.bodies("decide")[0]["args_summary"]["to"] == "jo@example.com"
+    assert "MARKER" not in json.dumps([enforra.requests, enforra.headers])
+
+
 def test_the_tools_are_registered_before_the_first_call(enforra, work):
     enforra.register_delay = 0.1
     protect("support-crew", environment="staging")

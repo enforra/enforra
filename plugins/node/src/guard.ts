@@ -2,10 +2,17 @@
  * Runs a tool call only when Enforra allows it.
  *
  * The steps around a call (decide, wait for a person, compare, claim, run, report) are those of the Enforra SDK. This
- * file adds what a plugin needs on top: settings from the environment, short messages, and values that stay private.
+ * file adds what a plugin needs on top: settings from the environment, short messages, and texts that stay private.
+ *
+ * Texts, such as the body of an email, are not sent. What counts as one is in texts.ts.
  */
-import { createHash, createHmac } from "node:crypto";
+import { isUtf8 } from "node:buffer";
+import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
+import { factsAbout } from "./facts.js";
+import { Keeper, placeholdersIn, sameName } from "./texts.js";
 
 export type Args = Record<string, unknown>;
 
@@ -20,10 +27,14 @@ export type GuardOptions = {
   apiBase?: string;
   /** How long a call waits for a person. Otherwise ENFORRA_APPROVAL_WAIT_SECONDS, or 600. */
   approvalTimeoutSeconds?: number;
-  /** Facts about every call that your rules look at, such as { team: 'billing' }. */
+  /** Facts about every call that your rules look at, such as { team: 'billing' }. They are sent as they are. */
   context?: Args;
-  /** Names of arguments whose value never leaves this process. */
+  /** Names of arguments whose value never leaves this process, besides the texts. */
   hide?: readonly string[];
+  /** Names of arguments that are sent as they are, although they are texts. */
+  send?: readonly string[];
+  /** A file on this computer that gets a line for each request, with everything that was sent. Otherwise ENFORRA_SENT_LOG. */
+  sentLog?: string;
 };
 
 export type RunOptions<Result> = {
@@ -31,7 +42,10 @@ export type RunOptions<Result> = {
   context?: Args;
   /** Stops waiting for a person when the run is cancelled. */
   signal?: AbortSignal;
-  /** For tools that return their errors: a short name for what went wrong, or undefined. Thrown errors need nothing. */
+  /**
+   * For tools that return their errors: a short name for what went wrong, such as "NotFound", or undefined. Enforra gets
+   * that name. Thrown errors need nothing.
+   */
   failure?: (result: Result) => string | undefined;
 };
 
@@ -75,8 +89,21 @@ type WaitOptions = NonNullable<Parameters<Enforra["waitForDecision"]>[1]> & {
   onWaiting?: () => void;
 };
 
-/** The SDK, with a wait that stops when the run is cancelled. guardCloud() passes its options on to it. */
+/** The SDK, with a wait that stops when the run is cancelled, and with the sent log. */
 class Client extends Enforra {
+  constructor(
+    config: ConstructorParameters<typeof Enforra>[0],
+    readonly sentLog: string
+  ) {
+    super(config);
+  }
+
+  protected override fetchAPI<Answer>(path: string, options: RequestInit): Promise<Answer> {
+    if (this.sentLog) writeDown(this.sentLog, path, options);
+    return super.fetchAPI<Answer>(path, options);
+  }
+
+  /** guardCloud() passes its options on to this. */
   override async waitForDecision(
     eventId: string,
     options: WaitOptions = {}
@@ -105,6 +132,7 @@ export class Guard {
   readonly #apiKey: string;
   readonly #context: Args;
   readonly #hide: ReadonlySet<string>;
+  readonly #send: ReadonlySet<string>;
   readonly #registered = new Set<string>();
   #registration: Promise<void> = Promise.resolve();
   /** Tools that Enforra could not be told about. */
@@ -138,12 +166,13 @@ export class Guard {
       throw new Error("ENFORRA_APPROVAL_WAIT_SECONDS must be a number of seconds.");
     }
     this.#context = options.context ?? {};
-    this.#hide = new Set(options.hide);
-    this.#enforra = new Client({
-      apiKey: this.#apiKey,
-      agentKey: this.agentKey,
-      baseUrl: this.apiBase
-    });
+    this.#hide = namesOf(options.hide);
+    this.#send = namesOf(options.send);
+    const sentLog = setting(options.sentLog, "ENFORRA_SENT_LOG").replace(/^~(?=[/\\])/u, homedir());
+    this.#enforra = new Client(
+      { apiKey: this.#apiKey, agentKey: this.agentKey, baseUrl: this.apiBase },
+      sentLog
+    );
   }
 
   /** Runs execute(args) once Enforra allows it and returns its result. Throws Blocked when it does not. */
@@ -167,7 +196,8 @@ export class Guard {
     execute: (args: Args) => Result | Promise<Result>,
     { context, signal, failure }: RunOptions<Result>
   ): Promise<Result> {
-    const sent = this.#sent(args);
+    const keeper = new Keeper(this.#apiKey, this.#hide, this.#send);
+    const sent = keeper.sent(plain(args)) as Args;
     if (new TextEncoder().encode(JSON.stringify(sent)).length > MAX_ARGUMENT_BYTES) {
       throw new NoDecision("The arguments are too large to check, Enforra reads up to 128 KB.");
     }
@@ -198,19 +228,24 @@ export class Guard {
       {
         action: toolId(toolName),
         input: sent,
-        context: { ...this.#context, ...context, environment: this.environment }
+        context: {
+          ...withFacts({ ...this.#context, ...context }, keeper.kept),
+          environment: this.environment
+        }
       },
       async (effective): Promise<void> => {
         signal?.throwIfAborted();
         try {
-          ran = { result: await execute(restore(args, sent, effective) as Args) };
+          const given = restore(args, sent, effective, keeper.names) as Args;
+          stopWithoutTexts(given, args);
+          ran = { result: await execute(given) };
         } catch (error) {
           ran = { error };
           // This is what Enforra is told. The kind of error is enough, its text may hold private data.
-          throw new Error(error instanceof Error ? error.name : "Error");
+          throw new Error(shortName(error instanceof Error ? error.name : "Error"));
         }
         const problem = failure?.(ran.result);
-        if (problem) throw new Error(problem);
+        if (problem) throw new Error(shortName(problem));
       },
       wait
     );
@@ -292,25 +327,6 @@ export class Guard {
       }
     });
   }
-
-  /** The arguments as Enforra gets them: plain JSON, and a fingerprint in place of what is hidden. */
-  #sent(args: Args): Args {
-    const visible = Object.entries(args).map(
-      ([name, value]) => [name, this.#hide.has(name) ? this.#fingerprint(value) : value] as const
-    );
-    return JSON.parse(
-      JSON.stringify(Object.fromEntries(visible), (_, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value
-      )
-    ) as Args;
-  }
-
-  /** Lets a reviewer and Enforra tell two hidden values apart. Nobody can guess the value from it without the key. */
-  #fingerprint(value: unknown): string {
-    const text = typeof value === "string" ? value : (JSON.stringify(value) ?? "");
-    const digest = createHmac("sha256", this.#apiKey).update(text).digest("hex").slice(0, 16);
-    return `[hidden: ${text.length} characters, fingerprint ${digest}]`;
-  }
 }
 
 /**
@@ -325,12 +341,31 @@ function wasNotChecked(outcome: CloudGuardResult): boolean {
 
 const told = new Set<string>();
 
-/** True once a month for each API key, however many guards and calls there are. */
-function isFirstThisMonth(apiKey: string): boolean {
-  const month = `${new Date().toISOString().slice(0, 7)} ${apiKey}`;
-  if (told.has(month)) return false;
-  told.add(month);
+/** True once for each thing to tell, however many guards and calls there are. */
+function isFirst(what: string): boolean {
+  if (told.has(what)) return false;
+  told.add(what);
   return true;
+}
+
+const isFirstThisMonth = (apiKey: string): boolean =>
+  isFirst(`${new Date().toISOString().slice(0, 7)} ${apiKey}`);
+
+/** For people who want to see for themselves: exactly what is sent, without the API key. Never throws. */
+function writeDown(file: string, path: string, { method = "GET", body }: RequestInit): void {
+  const start = JSON.stringify({
+    time: `${new Date().toISOString().slice(0, 19)}Z`,
+    method,
+    path
+  }).slice(0, -1);
+  try {
+    appendFileSync(file, `${start},"body":${typeof body === "string" ? body : "null"}}\n`, {
+      mode: 0o600
+    });
+  } catch (problem) {
+    if (isFirst(`sent log ${file}`))
+      console.warn(`What is sent to Enforra cannot be written to ${file}. ${String(problem)}`);
+  }
 }
 
 /** For the adapters: a tool that Enforra never sees may only be used when somebody said so. */
@@ -344,8 +379,28 @@ export function refuseUnchecked(names: Iterable<string>, unchecked: readonly str
   }
 }
 
-/** What the tool gets: the original value wherever Enforra left it as it was, and Enforra's value elsewhere. */
-function restore(original: unknown, sent: unknown, effective: unknown): unknown {
+/** The arguments as JSON carries them. A number that would be rounded on the way goes as text. */
+function plain(args: Args): unknown {
+  return JSON.parse(
+    JSON.stringify(args, function replace(this: Args, name: string, value: unknown) {
+      const given = this[name]; // a Buffer has already turned itself into a list of numbers
+      if (given instanceof Uint8Array)
+        return Buffer.from(given).toString(isUtf8(given) ? "utf8" : "latin1");
+      return typeof value === "bigint" ? value.toString() : value;
+    })
+  );
+}
+
+/**
+ * What the tool gets: the original value wherever Enforra left it as it was, and Enforra's value elsewhere. `names` are
+ * those that were sent as a text.
+ */
+function restore(
+  original: unknown,
+  sent: unknown,
+  effective: unknown,
+  names: ReadonlyMap<string, string>
+): unknown {
   if (JSON.stringify(sent) === JSON.stringify(effective)) return original;
   if (
     Array.isArray(original) &&
@@ -353,18 +408,70 @@ function restore(original: unknown, sent: unknown, effective: unknown): unknown 
     Array.isArray(effective) &&
     effective.length <= sent.length
   ) {
-    return effective.map((value, index) => restore(original[index], sent[index], value));
+    return effective.map((value, index) => restore(original[index], sent[index], value, names));
   }
   if (isRecord(original) && isRecord(sent) && isRecord(effective)) {
     return Object.fromEntries(
-      Object.entries(effective).map(([name, value]) => [
-        name,
-        name in sent ? restore(original[name], sent[name], value) : value
-      ])
+      Object.entries(effective).map(([name, value]) => {
+        const own = names.get(name) ?? name;
+        return [
+          own,
+          Object.hasOwn(sent, name) ? restore(original[own], sent[name], value, names) : value
+        ];
+      })
     );
   }
   return effective;
 }
+
+/** A tool never runs with "[text: 412 characters, ...]" in place of a text, whatever Enforra sent back. */
+function stopWithoutTexts(given: Args, args: Args): void {
+  if (given === args) return;
+  for (const [name, value] of Object.entries(given)) {
+    const before = placeholdersIn(plain({ [name]: args[name] }));
+    if (
+      [...placeholdersIn(plain({ [name]: value }))].some((placeholder) => !before.has(placeholder))
+    ) {
+      throw new Blocked(
+        `a rule changed the arguments, and the text in "${name}" could not be put back.`
+      );
+    }
+  }
+}
+
+/** Adds what the rules may know about the texts. A yes from the developer stays a yes. */
+function withFacts(context: Args, texts: readonly string[]): Args {
+  if (texts.length === 0) return context;
+  const facts = Object.entries(factsAbout(texts));
+  const more = ["content", "message"].flatMap((group) => {
+    // rules about emails and chats look under "message"
+    const given = context[group] === undefined ? {} : context[group];
+    if (!isRecord(given)) return [];
+    return [
+      [
+        group,
+        {
+          ...given,
+          ...Object.fromEntries(facts.map(([name, found]) => [name, found || given[name] || false]))
+        }
+      ]
+    ];
+  });
+  return { ...context, ...(Object.fromEntries(more) as Args) };
+}
+
+/** JavaScript lets somebody write hide: 'customer_name, iban' instead of a list. */
+const namesOf = (names: readonly string[] = []): ReadonlySet<string> =>
+  new Set(
+    [names]
+      .flat()
+      .flatMap((name) => name.split(","))
+      .map(sameName)
+      .filter(Boolean)
+  );
+
+/** A name, and never a sentence: that could be a text the tool works with. */
+const shortName = (name: string): string => (/^[\w.:-]{1,64}$/u.test(name) ? name : "ToolError");
 
 function isRecord(value: unknown): value is Args {
   return typeof value === "object" && value !== null && !Array.isArray(value);

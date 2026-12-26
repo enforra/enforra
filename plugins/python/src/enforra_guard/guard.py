@@ -2,13 +2,14 @@
 
 Nothing runs without a clear yes from Enforra. Everything else stops the call: a rule, no connection, an answer that
 cannot be read, an approval that belongs to another action. Only the standard library is used.
+
+Texts, such as the body of an email, are not sent. What counts as one is in texts.py.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
-import hmac
 import http.client
 import inspect
 import json
@@ -24,11 +25,14 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
-VERSION = "0.1.1"
+from .facts import facts_about
+from .texts import Keeper, placeholders, same_name
+
+VERSION = "0.2.0"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -72,13 +76,15 @@ class Guard:
     """Asks Enforra about the tool calls of one agent.
 
     What is not given here is read from the environment: ENFORRA_API_KEY, ENFORRA_AGENT_KEY,
-    ENFORRA_AGENT_ENVIRONMENT, ENFORRA_API_BASE and ENFORRA_APPROVAL_WAIT_SECONDS.
+    ENFORRA_AGENT_ENVIRONMENT, ENFORRA_API_BASE, ENFORRA_APPROVAL_WAIT_SECONDS and ENFORRA_SENT_LOG.
 
     agent_key         a fixed name for this agent, such as "support-agent"
     environment       "development" unless you say otherwise
     approval_timeout  how many seconds a call waits for a person, 600 unless you say otherwise
-    context           facts about every call that your rules look at, such as {"team": "billing"}
-    hide              names of arguments whose value never leaves this process
+    context           facts about every call that your rules look at, such as {"team": "billing"}. Sent as they are
+    hide              names of arguments whose value never leaves this process, besides the texts
+    send              names of arguments that are sent as they are, although they are texts
+    sent_log          a file on this computer that gets a line for each request, with everything that was sent
     """
 
     poll_seconds = 2.0
@@ -93,6 +99,8 @@ class Guard:
         approval_timeout: float | None = None,
         context: Mapping[str, Any] | None = None,
         hide: Iterable[str] = (),
+        send: Iterable[str] = (),
+        sent_log: str | os.PathLike[str] | None = None,
     ) -> None:
         self.agent_key = _setting(agent_key, "ENFORRA_AGENT_KEY")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", self.agent_key):
@@ -112,7 +120,8 @@ class Guard:
         except ValueError:
             raise ValueError("ENFORRA_APPROVAL_WAIT_SECONDS must be a number of seconds.") from None
         self.context = _plain(context or {})
-        self.hide = frozenset(hide)
+        self.hide, self.send = _names(hide), _names(send)
+        self.sent_log = os.path.expanduser(_setting(sent_log, "ENFORRA_SENT_LOG"))
 
         self._http = urllib.request.build_opener(
             urllib.request.HTTPSHandler(context=_certificates()), _NoRedirects()
@@ -138,7 +147,7 @@ class Guard:
         """Runs execute(args) once Enforra allows it and returns its result. Raises Blocked when it does not.
 
         `failure` is for tools that return their errors: it gets the result and returns a short name for what went
-        wrong, or None. Errors that are raised need nothing.
+        wrong, such as "NotFound", or None. Enforra gets that name. Errors that are raised need nothing.
         """
         return self.use(self.ask(tool_name, args, context), execute, failure)
 
@@ -159,8 +168,9 @@ class Guard:
     def ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
         """Returns once the call may run. Raises Blocked when it may not."""
         with _logged(tool_name):
-            sent = self._sent(args)
-            permit = _read_decision(self._decide(tool_name, sent, context), args, sent)
+            sent, keeper = self._without_texts(args)
+            decision = self._decide(tool_name, sent, keeper.kept, context)
+            permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
                 while not _is_approved(status := self._status(permit), permit):
@@ -172,8 +182,9 @@ class Guard:
     async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
         """The same as ask() for async code."""
         with _logged(tool_name):
-            sent = self._sent(args)
-            permit = _read_decision(await asyncio.to_thread(self._decide, tool_name, sent, context), args, sent)
+            sent, keeper = self._without_texts(args)
+            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context)
+            permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
                 while not _is_approved(status := await asyncio.to_thread(self._status, permit), permit):
@@ -221,8 +232,8 @@ class Guard:
         if not permit.binding:
             return
         body = {"status": "failed" if error else "executed", "approval_binding_digest": permit.binding}
-        if error:
-            body["error_message"] = error[:200]
+        if error:  # a name, and never a sentence: that could be a text the tool works with
+            body["error_message"] = error if re.fullmatch(r"[\w.:-]{1,64}", error) else "ToolError"
         try:
             self._call("POST", _event_path(permit, "result"), body)
         except _Problem as problem:
@@ -295,28 +306,21 @@ class Guard:
 
     # Requests to Enforra --------------------------------------------------------------------------------------------
 
-    def _sent(self, args: Mapping[str, Any]) -> dict[str, Any]:
-        """The arguments as Enforra gets them: plain JSON, and a fingerprint in place of what is hidden."""
-        return {
-            str(name): self._fingerprint(value) if name in self.hide else _plain(value)
-            for name, value in args.items()
-        }
+    def _without_texts(self, args: Mapping[str, Any]) -> tuple[dict[str, Any], Keeper]:
+        """The arguments as Enforra gets them, and who has the texts."""
+        keeper = Keeper(self._api_key, self.hide, self.send)
+        return keeper.sent(_plain(args)), keeper
 
-    def _fingerprint(self, value: Any) -> str:
-        """Lets a reviewer and Enforra tell two hidden values apart. Nobody can guess the value from it without the key."""
-        text = value if isinstance(value, str) else json.dumps(_plain(value), sort_keys=True)
-        digest = hmac.new(self._api_key.encode(), text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
-        return f"[hidden: {len(text)} characters, fingerprint {digest[:16]}]"
-
-    def _decide(self, tool_name: str, sent: dict[str, Any], context: Mapping[str, Any] | None) -> dict[str, Any]:
+    def _decide(
+        self, tool_name: str, sent: dict[str, Any], texts: list[str], context: Mapping[str, Any] | None
+    ) -> dict[str, Any]:
         self._wait_for_registration()
         body = {
             "agent_key": self.agent_key,
             "tool_name": _tool_id(tool_name),
             "args_summary": sent,
             "context": {
-                **self.context,
-                **_plain(context or {}),
+                **_with_facts({**self.context, **_plain(context or {})}, texts),
                 "environment": self.environment,
                 "enforra_guard": {"version": 1, "placement": "execution_boundary"},
             },
@@ -366,6 +370,7 @@ class Guard:
         data = None if body is None else json.dumps(body).encode()
         if data and len(data) > MAX_BODY:
             raise _Problem("The arguments are too large to check, Enforra reads up to 128 KB.")
+        self._write_down(method, path, data)
         request = urllib.request.Request(
             self.api_base + path,
             data,
@@ -393,15 +398,33 @@ class Guard:
             raise _Problem("Enforra sent an answer that could not be read.")
         return answer
 
+    def _write_down(self, method: str, path: str, data: bytes | None) -> None:
+        """For people who want to see for themselves: exactly what is sent, without the API key. Never raises."""
+        if not self.sent_log:
+            return
+        start = json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "method": method, "path": path})
+        try:
+            file = os.open(self.sent_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            with open(file, "ab", buffering=0) as log:  # one write for one line, because several calls run at once
+                log.write(start[:-1].encode() + b', "body": ' + (data or b"null") + b"}\n")
+        except OSError as problem:
+            if _is_first(self.sent_log):
+                logger.warning("What is sent to Enforra cannot be written to %s. %s", self.sent_log, problem)
+
 
 # What Enforra answered ----------------------------------------------------------------------------------------------
 
 
-def _read_decision(decision: Mapping[str, Any], args: Mapping[str, Any], sent: dict[str, Any]) -> Permit:
+def _read_decision(
+    decision: Mapping[str, Any], args: Mapping[str, Any], sent: dict[str, Any], names: Mapping[str, str]
+) -> Permit:
     effective = decision.get("effective_args", sent)
     if not isinstance(effective, dict):
         raise NoDecision("no decision, so the call did not run. Enforra sent an answer that could not be read.")
-    permit = Permit(_restore(dict(args), sent, effective))
+    given = _restore(dict(args), sent, effective, names)
+    if effective != sent:
+        _stop_without_texts(given, args)
+    permit = Permit(given)
     if decision.get("should_execute") is True:
         return permit
     event_id, binding = decision.get("runtime_event_id"), decision.get("approval_binding_digest")
@@ -447,34 +470,84 @@ def _refusal(error: urllib.error.HTTPError) -> str:
 # Values -------------------------------------------------------------------------------------------------------------
 
 
-def _restore(original: Any, sent: Any, effective: Any) -> Any:
+def _restore(original: Any, sent: Any, effective: Any, names: Mapping[str, str]) -> Any:
     """What the tool gets: the original value wherever Enforra left it as it was, and Enforra's value elsewhere."""
     if effective == sent:
         return original
     if isinstance(original, Mapping) and isinstance(sent, dict) and isinstance(effective, dict):
-        return {
-            name: _restore(original[name], sent[name], value) if name in original and name in sent else value
-            for name, value in effective.items()
-        }
+        restored, own_names = {}, {str(name): name for name in original}
+        for name, value in effective.items():
+            own = own_names.get(names.get(name, name), name)
+            restored[own] = _restore(original[own], sent[name], value, names) if name in sent else value
+        return restored
     if isinstance(original, (list, tuple)) and isinstance(sent, list) and isinstance(effective, list):
         if len(effective) <= len(sent):
-            return [_restore(*values) for values in zip(original, sent, effective)]
+            return [_restore(*values, names) for values in zip(original, sent, effective)]
+    if not isinstance(original, Mapping) and _fields_of(original) is not None:
+        raise Blocked("a rule changed something inside an object, and only plain arguments can be changed.")
     return effective
+
+
+def _stop_without_texts(given: Mapping[str, Any], args: Mapping[str, Any]) -> None:
+    """A tool never runs with "[text: 412 characters, ...]" in place of a text, whatever Enforra sent back."""
+    for name, value in given.items():
+        if placeholders(_plain({name: value})) - placeholders(_plain({name: args.get(name)})):
+            raise Blocked(f'a rule changed the arguments, and the text in "{name}" could not be put back.')
+
+
+def _with_facts(context: dict[str, Any], texts: list[str]) -> dict[str, Any]:
+    """Adds what the rules may know about the texts. A yes from the developer stays a yes."""
+    if not texts:
+        return context
+    facts, more = facts_about(texts), {}
+    for group in ("content", "message"):  # rules about emails and chats look for the same facts under "message"
+        given = context.get(group, {})
+        if isinstance(given, dict):
+            more[group] = {**given, **{name: found or given.get(name) or False for name, found in facts.items()}}
+    return {**context, **more}
+
+
+def _names(given: Iterable[str]) -> frozenset[str]:
+    """Somebody may write hide="customer_name, iban" instead of a list. Taken letter by letter, that would hide nothing."""
+    return frozenset(map(same_name, given.split(",") if isinstance(given, str) else given)) - {""}
 
 
 def _plain(value: Any) -> Any:
     """The value as JSON carries it. A number that would be rounded on the way is sent as text."""
     if value is None or isinstance(value, (bool, str)):
         return value
+    if isinstance(value, (bytes, bytearray)):
+        return _decoded(bytes(value))
     if isinstance(value, int):
         return int(value) if abs(value) < 2**53 else str(value)
     if isinstance(value, float):
         return float(value) if math.isfinite(value) else str(value)
-    if isinstance(value, Mapping):
-        return {str(name): _plain(item) for name, item in value.items()}
+    named = value if isinstance(value, Mapping) else _fields_of(value)
+    if named is not None:
+        return {str(name): _plain(item) for name, item in named.items()}
     if isinstance(value, (list, tuple, set, frozenset)):
         return [_plain(item) for item in value]
     return str(value)
+
+
+def _fields_of(value: Any) -> Mapping[str, Any] | None:
+    """In one string, such as "Email(to='jo@example.com', body='Hi')", nobody could tell the text from the address."""
+    if isinstance(value, type):
+        return None
+    if is_dataclass(value):
+        return {field.name: getattr(value, field.name) for field in fields(value)}
+    if isinstance(value, tuple) and hasattr(value, "_asdict"):  # a named tuple
+        return value._asdict()
+    dump = getattr(value, "model_dump", None)  # a model of pydantic
+    named = dump() if callable(dump) else None
+    return named if isinstance(named, Mapping) else None
+
+
+def _decoded(value: bytes) -> str:
+    try:
+        return value.decode()
+    except UnicodeDecodeError:
+        return value.decode("latin-1")  # no text, so one character for each byte
 
 
 def _tool_id(name: str) -> str:
@@ -492,17 +565,20 @@ def _duration(seconds: float) -> str:
 
 # Small helpers ------------------------------------------------------------------------------------------------------
 
-_told: set[tuple[str, str]] = set()
+_told: set[tuple[str, ...]] = set()
 _told_lock = threading.Lock()
 
 
-def _is_first_this_month(api_key: str) -> bool:
-    """True once a month for each API key, however many guards and calls there are."""
-    month = (api_key, time.strftime("%Y-%m", time.gmtime()))
+def _is_first(*what: str) -> bool:
+    """True once for each thing to tell, however many guards and calls there are."""
     with _told_lock:
-        first = month not in _told
-        _told.add(month)
+        first = what not in _told
+        _told.add(what)
         return first
+
+
+def _is_first_this_month(api_key: str) -> bool:
+    return _is_first(api_key, time.strftime("%Y-%m", time.gmtime()))
 
 
 def refuse_unchecked(names: Iterable[str], unchecked: Iterable[str]) -> None:

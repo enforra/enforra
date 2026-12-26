@@ -14,7 +14,9 @@ Then use the runtime in [packages](../packages). It works on your own computer, 
 
 ## What is sent
 
-The name and arguments of each tool call, and the names and descriptions of the agent's tools. Never what a tool returned, the text of your files, your prompts or what the model says. Each README has the whole list, and how to keep single arguments to yourself.
+**Texts stay on your computer:** the body of an email, a message, a comment, the content of a file. In their place goes one line with the length and a fingerprint. Your tools get everything, as before.
+
+Sent are the name of each tool and the arguments your rules have to read, such as names, addresses, amounts, paths and commands, and also the names and descriptions of the agent's tools. Never what a tool returned, your prompts or what the model says. Each README has the whole list, how to keep more to yourself, and how to see everything that was sent.
 
 Without an answer from Enforra, a tool does not run. Only the plugin for Claude Code lets calls that only read go on, and says so.
 

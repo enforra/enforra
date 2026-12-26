@@ -12,7 +12,8 @@ type Json = Record<string, unknown>;
 export type Rule = {
   decision: string;
   reason?: string;
-  effectiveArgs?: Json;
+  /** The arguments that come back, or a function that makes them from those that were sent. */
+  effectiveArgs?: Json | ((sent: any) => Json); // eslint-disable-line @typescript-eslint/no-explicit-any -- each test knows
   /** Answers to the status requests, the last one stays: pending, approved, rejected, expired or error. */
   polls?: string[];
   statusDigest?: string;
@@ -66,7 +67,7 @@ type Event = { rule: Rule; digest: string; polls: string[]; state: string; claim
 
 export class FakeEnforra {
   rules: Record<string, Rule> = {};
-  requests: { path: string; body: Json; headers: IncomingHttpHeaders }[] = [];
+  requests: { method: string; path: string; body: Json; headers: IncomingHttpHeaders }[] = [];
   registerDelayMs = 0;
   registerStatus = 200;
   url = "";
@@ -79,7 +80,7 @@ export class FakeEnforra {
       for await (const chunk of request) text += String(chunk);
       const body = (text ? JSON.parse(text) : {}) as Json;
       const path = request.url ?? "";
-      this.requests.push({ path, body, headers: request.headers });
+      this.requests.push({ method: request.method ?? "", path, body, headers: request.headers });
       const [status, answer, headers] = await this.#answer(path, body);
       response.writeHead(status, { "content-type": "application/json", ...headers });
       response.end(typeof answer === "string" ? answer : JSON.stringify(answer));
@@ -169,12 +170,16 @@ export class FakeEnforra {
       ];
     }
     const id = randomUUID();
+    const effective =
+      typeof rule.effectiveArgs === "function"
+        ? rule.effectiveArgs(body.args_summary)
+        : rule.effectiveArgs;
     const answer: Json = {
       decision: rule.decision,
       should_execute: rule.decision === "allow" || rule.decision === "log_only",
       reason: rule.reason,
       runtime_event_id: id,
-      ...(rule.effectiveArgs ? { effective_args: rule.effectiveArgs } : {})
+      ...(effective ? { effective_args: effective } : {})
     };
     if (rule.decision === "require_approval") {
       const digest = createHash("sha256")
@@ -182,7 +187,7 @@ export class FakeEnforra {
         .digest("hex");
       Object.assign(answer, {
         approval_binding_digest: digest,
-        effective_args: rule.effectiveArgs ?? body.args_summary
+        effective_args: effective ?? body.args_summary
       });
       this.#events.set(id, {
         rule,

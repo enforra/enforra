@@ -167,6 +167,30 @@ def test_several_calls_in_one_answer(enforra, shop, ask):
     }
 
 
+@pytest.mark.parametrize("rule", [ALLOW, BLOCK, approval("pending", "approved")])
+def test_no_text_leaves(enforra, ask, rule, caplog):
+    sent = []
+
+    @tool
+    def send_email(to: str, subject: str, message: dict, payload: str) -> str:
+        """Send an email."""
+        sent.append((subject, message, payload))
+        raise LookupError(f"no mailbox for {subject}")
+
+    enforra.rules["send_email"] = rule
+    message = {"parts": [{"text": "MARKER 2"}, {"text": "MARKER 3"}]}
+    email = {"to": "jo@example.com", "subject": "MARKER 1", "message": message, "payload": '{"note":"MARKER 4"}'}
+    agent, _ = agent_with([calls(("send_email", email)), AIMessage("done")], [send_email], EnforraMiddleware("a"))
+    if rule is BLOCK:
+        ask(agent)
+    else:
+        with pytest.raises(LookupError, match="MARKER 1"):
+            ask(agent)
+    assert sent == ([] if rule is BLOCK else [("MARKER 1", message, '{"note":"MARKER 4"}')])
+    assert enforra.registered() and enforra.bodies("decide")[0]["args_summary"]["to"] == "jo@example.com"
+    assert "MARKER" not in json.dumps([enforra.requests, enforra.headers]) + caplog.text
+
+
 def test_the_tools_are_registered_before_the_first_call(enforra, shop, ask):
     enforra.register_delay = 0.1
     script = [calls(("issue_refund", {"amount": 75})), AIMessage("done")]

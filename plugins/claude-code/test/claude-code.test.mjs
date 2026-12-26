@@ -172,7 +172,7 @@ test(
         ],
         [["Bash", { command: "touch from-subagent.txt" }]],
         "I tried.",
-        [["mcp__notes__add", { text: "hello" }]],
+        [["mcp__notes__add", { text: "a note of the company" }]],
         [["Skill", { skill: "report" }]]
       ],
       ({ tool_name: tool, args_summary: { command = "" } }) =>
@@ -228,7 +228,7 @@ test(
     );
     assert.equal(of("Bash", "echo inside-the-skill").skill, "report");
     assert.equal(of("Bash", "touch from-skill.txt").skill, "report");
-    assert(!/long instructions/u.test(JSON.stringify(checks)));
+    assert(!/long instructions|note of the company/u.test(JSON.stringify(checks)));
     assert.match(
       Object.values(model.told).join("\n"),
       /Blocked by Enforra: Matched policy: Not this one/u

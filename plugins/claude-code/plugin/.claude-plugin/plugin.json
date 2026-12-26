@@ -1,7 +1,7 @@
 {
   "name": "enforra-guard",
   "displayName": "Enforra",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Asks Enforra about every tool call before it runs: allowed, blocked, or a person has to approve it.",
   "author": { "name": "Enforra", "email": "hello@enforra.com", "url": "https://enforra.com" },
   "homepage": "https://enforra.com",
@@ -43,6 +43,21 @@
       "default": 5,
       "min": 0,
       "max": 60
+    },
+    "send": {
+      "type": "string",
+      "title": "Texts to send",
+      "description": "Texts stay on your computer. If a rule has to look into some of them, enter the names of their arguments here, separated by commas, such as: body, comment. The text of your files is never sent."
+    },
+    "hide": {
+      "type": "string",
+      "title": "More that stays here",
+      "description": "Names of arguments, separated by commas, whose value Enforra never gets, although it is not a text. For example: customer_name, iban."
+    },
+    "sent_log": {
+      "type": "string",
+      "title": "File that shows what was sent",
+      "description": "For each request, the plugin adds a line to this file with everything that Enforra got. Enter a full path, or one that begins with ~/."
     },
     "api_base": {
       "type": "string",

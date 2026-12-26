@@ -347,10 +347,15 @@ test("a redirect does not get the key", async () => {
 });
 
 test("arguments that are too large", async () => {
-  const { calls, thrown } = await refund({ content: "x".repeat(140_000) });
+  const { calls, thrown } = await refund({ command: "x".repeat(140_000) });
   assert(thrown instanceof NoDecision && thrown.message.includes("too large to check"));
   assert.deepEqual(calls, []);
   assert.deepEqual(at.enforra.requests, []);
+});
+
+test("a long text is not too large, because it is not sent", async () => {
+  const content = "x".repeat(140_000);
+  assert.deepEqual((await refund({ content })).calls, [{ content }]);
 });
 
 // The tool itself ----------------------------------------------------------------------------------------------------

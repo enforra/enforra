@@ -39,7 +39,7 @@ If every call stops with `Executable not found in $PATH: "node"`, Claude Code ca
 
 ## Rules
 
-Rules look at the name of the tool and at its arguments. The most useful ones are `args.command` of `Bash`, `args.file_path` of `Edit` and `Write`, and `args.url` of `WebFetch`. `context.permission_mode` and `context.environment` work too. Rules cannot look at the text of a file, because Enforra never gets it.
+Rules look at the name of the tool and at its arguments. The most useful ones are `args.command` of `Bash`, `args.file_path` of `Edit` and `Write`, and `args.url` of `WebFetch`. `context.permission_mode` and `context.environment` work too. Rules cannot look at the text of a file, because Enforra never gets it. But they can ask whether there is a password in it: see [A yes or a no about the texts](#a-yes-or-a-no-about-the-texts).
 
 In Enforce mode, a call without a matching rule is blocked. A rule with the name of the tool is enough. When two rules match, the stricter one counts. A first set of rules could be:
 
@@ -56,21 +56,61 @@ Three things to know:
 - Every tool of an MCP server needs its own rule, with its full name, such as `mcp__github__create_issue`.
 - Rules that count the recipients or attachments of a message do not match for tools of MCP servers. Claude Code does not tell a hook the parameters of those tools.
 
-## What is sent to Enforra
+## What is sent to Enforra, and what is not
 
-- The name of the tool and its arguments: commands, file names, web addresses, search words. Arguments of MCP tools are sent in full.
-- The folder you work in, the permission mode, the id of the session, and the name of the subagent, skill or MCP server that is at work.
-- For an approved call, whether it worked. Of an error only the exit code.
+**Texts stay on your computer.** That is the content of a file, a message, a comment or the body of an email. Enforra gets one line in place of each text, such as `[text: 412 characters, fingerprint 9f86d081884c7d65]`. The fingerprint shows whether two texts are the same. The tool gets everything, as before.
 
-## What is not sent
+**Sent,** because your rules and the people who approve need it:
 
-- The text of your files. For `Write`, `Edit` and `NotebookEdit`, Enforra gets how long the text is and a fingerprint of it.
-- What Claude writes to its subagents. Enforra gets a fingerprint of that too.
-- What a tool returned, and your conversation with Claude.
+- the name of the tool, and its commands, file names, web addresses and search words
+- from the arguments of MCP tools: names, addresses, amounts, titles and ids
+- the few words with which Claude says what a command or a subagent is for
+- the folder you work in, the permission mode, the id of the session, and the name of the subagent, skill or MCP server that is at work
+- for an approved call: whether it worked. Of an error only the exit code
 
-Commands are sent as they are. Enforra hides values that look like a password or a token before it stores them. Still, a secret does not belong in a command.
+**Never sent:** the text of your files, what Claude writes to its subagents, what a tool returned, and your conversation with Claude. Other texts in the arguments are only sent when you say so.
 
-The API key is kept by Claude Code: in the Keychain on a Mac, in `~/.claude/.credentials.json` on other systems. With this key somebody can ask Enforra for decisions. They cannot see or approve anything in your project.
+Commands are sent as they are. When Claude writes a file with a command, that text is sent too. Enforra hides values that look like a password or a token before it stores them. Still, a secret does not belong in a command.
+
+### What counts as a text
+
+- Its name says so: `message`, `body`, `content`, `subject`, `comment`, `description`, `answer` and more. The last word of the name counts, so `email_body` is a text too.
+- Or it looks like one: it has more than 120 characters or more than one line.
+
+Some values are sent even when they are long, because rules have to read them: `command`, `query`, `url`, `path`, `to`, `address`, `email` when it is an address, and more. All lists are at the top of [enforra.mjs](plugin/hooks/enforra.mjs).
+
+A short text with an unusual name is sent as well, because nobody can tell it from a title. An example is `greeting`: `Hi Jane`. Under `/plugin configure enforra-guard@enforra` you can enter such names, and also the names of texts you do want to send. Then reviewers can read those texts, and rules can look inside. The text of your files is never sent.
+
+**Look at your rules when you update.** In version 0.1, the texts of MCP tools were sent. Now a rule that would block or ask because of a word inside a text asks a person every time, because Enforra cannot look for the word. If a rule has to read an argument, enter it under the names to send. Do this for short ones too, such as `table`: a value with any name counts as a text when it is long or has several lines.
+
+Somebody who approves a call in Enforra sees which tool it is, which file or address it is about and how long the texts are, but not the texts.
+
+### A yes or a no about the texts
+
+The plugin looks through the texts on your computer. It tells Enforra only yes or no, never what it found or where:
+
+| Rules can ask for                        | Yes means                                                                          |
+| :--------------------------------------- | :--------------------------------------------------------------------------------- |
+| `context.content.contains_credentials`   | a password that is written as one, a private key, or a key of a well-known service |
+| `context.content.contains_payment_card`  | a valid card number                                                                |
+| `context.content.contains_bank_account`  | a valid IBAN                                                                       |
+| `context.content.contains_government_id` | a US social security number, such as 123-45-6789                                   |
+
+It knows the usual forms and can miss an unusual one. Under `context.message` are the same answers, because the rules for emails and chats in our Policy Library look there. `contains_secrets` always says the same as `contains_credentials`.
+
+### See for yourself
+
+Enter a file under "File that shows what was sent", or set `ENFORRA_SENT_LOG`. Now each request adds a line to it, with exactly what was sent. Look for a sentence from one of your files:
+
+```bash
+grep -c "a sentence from your file" ~/enforra-sent.jsonl   # 0
+```
+
+The API key is not in the file.
+
+### The API key
+
+It is kept by Claude Code: in the Keychain on a Mac, in `~/.claude/.credentials.json` on other systems. With this key somebody can ask Enforra for decisions. They cannot see or approve anything in your project.
 
 ## What is not checked
 
@@ -103,6 +143,9 @@ Every developer then enters the key once, with `/plugin configure enforra-guard@
 | Environment                     | `development` unless you change it.                                                                                                                                                    |
 | Check calls that only read      | On unless you change it. Off, Enforra neither checks nor records `Read`, `Glob`, `Grep`, `LSP`, `WebSearch` and the reading of MCP resources. Rules about these tools then do nothing. |
 | Minutes to wait for an approval | 5 unless you change it, 60 at most.                                                                                                                                                    |
+| Texts to send                   | Names of arguments, such as `body, comment`. These texts are sent after all.                                                                                                           |
+| More that stays here            | Names of arguments, such as `customer_name, iban`. It counts more than the setting above.                                                                                              |
+| File that shows what was sent   | A full path, or one that begins with `~/`. Without it, `ENFORRA_SENT_LOG` is used.                                                                                                     |
 | Address of Enforra              | Only for Enforra in your own cloud. Without it, `ENFORRA_API_BASE` is used.                                                                                                            |
 
 Every check is one request to Enforra and counts as one action of your plan. To save actions, turn off "Check calls that only read". On a Mac and on Linux, Claude Code also searches with `find` and `grep` in `Bash`. Those calls are still checked.

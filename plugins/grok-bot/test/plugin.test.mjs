@@ -32,7 +32,7 @@ test("the marketplace file in the root of the repository leads to this plugin", 
   const { name } = await readJson(".cursor-plugin/plugin.json");
   assert.deepEqual(
     plugins.map((entry) => [entry.name, resolve(REPOSITORY, entry.source)]),
-    [[name, PLUGIN]]
+    [[name, resolve(REPOSITORY, "plugins/grok-bot")]]
   );
 });
 

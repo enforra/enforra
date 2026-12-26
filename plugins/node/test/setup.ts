@@ -17,12 +17,8 @@ beforeEach(async () => {
     at.printed.push(values.map(String).join(" "));
   };
   Guard.pollMs = 10;
-  for (const name of [
-    "ENFORRA_AGENT_KEY",
-    "ENFORRA_AGENT_ENVIRONMENT",
-    "ENFORRA_APPROVAL_WAIT_SECONDS"
-  ])
-    delete process.env[name];
+  for (const name of ["AGENT_KEY", "AGENT_ENVIRONMENT", "APPROVAL_WAIT_SECONDS", "SENT_LOG"])
+    delete process.env[`ENFORRA_${name}`];
   process.env.ENFORRA_API_KEY = API_KEY;
   process.env.ENFORRA_API_BASE = at.enforra.url;
 });
