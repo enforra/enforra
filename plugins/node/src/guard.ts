@@ -237,7 +237,7 @@ export class Guard {
         signal?.throwIfAborted();
         try {
           const given = restore(args, sent, effective, keeper.names) as Args;
-          stopWithoutTexts(given, args);
+          stopWithoutTexts(given, args, keeper.names);
           ran = { result: await execute(given) };
         } catch (error) {
           ran = { error };
@@ -425,15 +425,16 @@ function restore(
 }
 
 /** A tool never runs with "[text: 412 characters, ...]" in place of a text, whatever Enforra sent back. */
-function stopWithoutTexts(given: Args, args: Args): void {
+function stopWithoutTexts(given: Args, args: Args, names: ReadonlyMap<string, string>): void {
   if (given === args) return;
   for (const [name, value] of Object.entries(given)) {
     const before = placeholdersIn(plain({ [name]: args[name] }));
     if (
       [...placeholdersIn(plain({ [name]: value }))].some((placeholder) => !before.has(placeholder))
     ) {
+      const where = [...names.values()].includes(name) ? "an argument" : `"${name}"`; // the name can be a text itself
       throw new Blocked(
-        `a rule changed the arguments, and the text in "${name}" could not be put back.`
+        `a rule changed the arguments, and the text in ${where} could not be put back.`
       );
     }
   }

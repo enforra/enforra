@@ -244,8 +244,10 @@ async function check(event) {
     ? undefined
     : restore(input, sent, effective, names);
   const lost = changed && nameOfLostText(changed, input);
-  if (lost !== undefined)
-    return deny(`a rule changed the arguments, and the text in "${lost}" could not be put back.`);
+  if (lost !== undefined) {
+    const where = [...names.values()].includes(lost) ? "an argument" : `"${lost}"`; // the name can be a text itself
+    return deny(`a rule changed the arguments, and the text in ${where} could not be put back.`);
+  }
 
   const { runtime_event_id: eventId, approval_binding_digest: binding } = decision;
   if (decision.should_execute !== true) {
@@ -491,8 +493,9 @@ function fromJson(text) {
     if (!/[0-9]{16}/u.test(text)) return value;
     // A number that would be rounded goes on as text.
     return JSON.parse(
-      text.replace(/"(?:[^"\\]|\\.?)*(?:"|$)|(?<![\w.+-])-?[0-9]{16,}(?![0-9.eE])/gu, (part) =>
-        part.startsWith('"') || Number.isSafeInteger(Number(part)) ? part : `"${part}"`
+      text.replace(
+        /"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)|(?<![\w.+-])-?[0-9]{16,}(?![0-9.eE])/gu,
+        (part) => (part.startsWith('"') || Number.isSafeInteger(Number(part)) ? part : `"${part}"`)
       )
     );
   } catch {

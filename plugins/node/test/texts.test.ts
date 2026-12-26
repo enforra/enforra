@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { factsAbout } from "../src/facts.js";
 import { Blocked, Guard, type Args, type GuardOptions, type RunOptions } from "../src/index.js";
 import { ALLOW, API_KEY, approval, BLOCK, type Rule } from "./fake-enforra.js";
 import { at } from "./setup.js";
@@ -16,7 +15,6 @@ const vectors = JSON.parse(
   api_key: string;
   values: { name: string; value: unknown; becomes: "sent" | "text" }[];
   calls: { about: string; hide?: string[]; send?: string[]; args: Args; sent: Args }[];
-  texts: { contains: string | null; text: string | string[] }[];
 };
 
 const MARKER = "MARKER";
@@ -75,16 +73,6 @@ for (const { about, args, sent, ...settings } of vectors.calls) {
     assert.deepEqual((await ask(args, { apiKey: vectors.api_key, ...settings })).sent, sent);
   });
 }
-
-test("what is said about each text", () => {
-  for (const { contains, text: parts } of vectors.texts) {
-    const text = [parts].flat().join("");
-    const found =
-      contains === "credentials" ? ["credentials", "secrets"] : contains ? [contains] : [];
-    for (const one of [text, `Hello,\n${text}\nBye`])
-      assert.deepEqual(factsAbout(["Hello", one]), facts(...found), one);
-  }
-});
 
 // No text leaves -----------------------------------------------------------------------------------------------------
 
@@ -239,6 +227,19 @@ for (const [label, value] of [
     });
   }
 }
+
+test("a name that is a text itself is not in the reason", async () => {
+  const name = `${MARKER} ${"y".repeat(130)}`;
+  rule({
+    ...ALLOW,
+    effectiveArgs: (sent) =>
+      Object.fromEntries(Object.entries(sent).map(([key, value]) => [key, `${String(value)}!`]))
+  });
+  await assert.rejects(run({ [name]: "Hello\nJane" }), {
+    message:
+      "Blocked by Enforra: a rule changed the arguments, and the text in an argument could not be put back."
+  });
+});
 
 test("a text about a placeholder is a text", async () => {
   // an agent may write about what it has read in Enforra

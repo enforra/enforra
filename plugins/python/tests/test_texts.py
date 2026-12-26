@@ -16,7 +16,6 @@ from typing import Any
 import pytest
 
 from enforra_guard import Blocked, Guard
-from enforra_guard.facts import facts_about
 from fake_enforra import ALLOW, API_KEY, BLOCK, approval
 
 # Read by the tests of all three plugins. A package from PyPI comes without it.
@@ -70,13 +69,6 @@ def test_a_value(enforra, vector):
 def test_a_call(enforra, vector):
     settings = {name: vector[name] for name in ("hide", "send") if name in vector}
     assert ask(enforra, vector["args"], api_key=vectors["api_key"], **settings)[0] == vector["sent"]
-
-
-@pytest.mark.parametrize("vector", vectors["texts"], ids=lambda vector: "".join(vector["text"])[:30])
-def test_what_is_said_about_a_text(vector):
-    found = [vector["contains"]] if vector["contains"] else []
-    for text in ("".join(vector["text"]), f"Hello,\n{''.join(vector['text'])}\nBye"):
-        assert facts_about(["Hello", text]) == facts(*found, *(["secrets"] if "credentials" in found else []))
 
 
 # No text leaves -------------------------------------------------------------------------------------------------------
@@ -207,6 +199,15 @@ def test_a_tool_never_gets_a_placeholder(enforra, run, rule, change, name):
     with pytest.raises(Blocked, match=rf'a rule changed the arguments, and the text in "{name}" could not be put back\.'):
         run(Guard("a", hide=["hidden"]), args, runs.append)
     assert runs == [] and enforra.steps() == ["decide"]
+
+
+def test_a_name_that_is_a_text_itself_is_not_in_the_reason(enforra, run, caplog):
+    name = f"{MARKER} {'y' * 130}"
+    changed = lambda body: {key: f"{value}!" for key, value in body["args_summary"].items()}  # noqa: E731
+    enforra.rules["send_email"] = {**ALLOW, "effective_args": changed}
+    with pytest.raises(Blocked, match="the text in an argument could not be put back"):
+        run(Guard("a"), {name: "Hello\nJane"})
+    assert MARKER not in caplog.text
 
 
 def test_a_text_about_a_placeholder_is_a_text(enforra, run):

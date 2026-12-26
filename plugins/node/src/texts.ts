@@ -187,8 +187,9 @@ function fromJson(text: string): unknown {
     if (!/[0-9]{16}/u.test(text)) return value;
     // A number that would be rounded goes on as text.
     return JSON.parse(
-      text.replace(/"(?:[^"\\]|\\.?)*(?:"|$)|(?<![\w.+-])-?[0-9]{16,}(?![0-9.eE])/gu, (part) =>
-        part.startsWith('"') || Number.isSafeInteger(Number(part)) ? part : `"${part}"`
+      text.replace(
+        /"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)|(?<![\w.+-])-?[0-9]{16,}(?![0-9.eE])/gu,
+        (part) => (part.startsWith('"') || Number.isSafeInteger(Number(part)) ? part : `"${part}"`)
       )
     );
   } catch {

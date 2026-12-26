@@ -403,9 +403,8 @@ class Guard:
         if not self.sent_log:
             return
         start = json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "method": method, "path": path})
-        try:
-            file = os.open(self.sent_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-            with open(file, "ab", buffering=0) as log:  # one write for one line, because several calls run at once
+        try:  # one write for one line, because several calls run at once
+            with open(self.sent_log, "ab", buffering=0, opener=lambda file, flags: os.open(file, flags, 0o600)) as log:
                 log.write(start[:-1].encode() + b', "body": ' + (data or b"null") + b"}\n")
         except OSError as problem:
             if _is_first(self.sent_log):
@@ -423,7 +422,7 @@ def _read_decision(
         raise NoDecision("no decision, so the call did not run. Enforra sent an answer that could not be read.")
     given = _restore(dict(args), sent, effective, names)
     if effective != sent:
-        _stop_without_texts(given, args)
+        _stop_without_texts(given, args, names)
     permit = Permit(given)
     if decision.get("should_execute") is True:
         return permit
@@ -488,11 +487,12 @@ def _restore(original: Any, sent: Any, effective: Any, names: Mapping[str, str])
     return effective
 
 
-def _stop_without_texts(given: Mapping[str, Any], args: Mapping[str, Any]) -> None:
+def _stop_without_texts(given: Mapping[str, Any], args: Mapping[str, Any], names: Mapping[str, str]) -> None:
     """A tool never runs with "[text: 412 characters, ...]" in place of a text, whatever Enforra sent back."""
     for name, value in given.items():
         if placeholders(_plain({name: value})) - placeholders(_plain({name: args.get(name)})):
-            raise Blocked(f'a rule changed the arguments, and the text in "{name}" could not be put back.')
+            where = "an argument" if name in names.values() else f'"{name}"'  # the name can be a text itself
+            raise Blocked(f"a rule changed the arguments, and the text in {where} could not be put back.")
 
 
 def _with_facts(context: dict[str, Any], texts: list[str]) -> dict[str, Any]:

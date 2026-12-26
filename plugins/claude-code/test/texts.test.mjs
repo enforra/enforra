@@ -312,6 +312,18 @@ describe("what Claude Code gets back", { concurrency: true }, () => {
     });
   }
 
+  test("a name that is a text itself is not in the reason", async (t) => {
+    const name = `MARKER ${"y".repeat(130)}`;
+    const { hook } = await setUp(t, ({ args_summary: sent }) => ({
+      ...ALLOW,
+      change: Object.fromEntries(Object.entries(sent).map(([key, value]) => [key, `${value}!`]))
+    }));
+    denied(
+      await hook(mcp({ [name]: "Hello\nJane" })),
+      "a rule changed the arguments, and the text in an argument could not be put back."
+    );
+  });
+
   test("a text about a placeholder is a text", async (t) => {
     // Claude may write about what it has read in Enforra
     const { hook } = await setUp(t, { ...ALLOW, change: { amount: 5 } });
