@@ -4946,6 +4946,506 @@
       "command": "cd web && node -e \"require('./old').wipe('/data')\"",
       "found": ["deletes_data"]
     },
-    { "command": "cd web && node -e \"console.log(1)\"" }
+    { "command": "cd web && node -e \"console.log(1)\"" },
+    {
+      "command": "cd defaults/1 && node main.mjs",
+      "files": {
+        "defaults/1/main.mjs": "import clean from './lib.mjs';\nclean();\n",
+        "defaults/1/lib.mjs": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/2 && node main.mjs",
+      "files": {
+        "defaults/2/main.mjs": "import clean, { other } from './lib.mjs';\nclean();\n",
+        "defaults/2/lib.mjs": "import { rmSync } from 'node:fs';\nexport default async function wipe() {\n  rmSync('/data', { recursive: true });\n}\nexport const other = 1;\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/3 && node main.mjs",
+      "files": {
+        "defaults/3/main.mjs": "import { default as clean } from './lib.mjs';\nclean();\n",
+        "defaults/3/lib.mjs": "import { rmSync } from 'node:fs';\nexport default class Wiper {\n  run() { rmSync('/data', { recursive: true }); }\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/4 && node main.mjs",
+      "files": {
+        "defaults/4/main.mjs": "import * as lib from './lib.mjs';\nlib.default();\n",
+        "defaults/4/lib.mjs": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/5 && node main.mjs",
+      "files": {
+        "defaults/5/main.mjs": "const { default: clean } = await import('./lib.mjs');\nclean();\n",
+        "defaults/5/lib.mjs": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/6 && node main.cjs",
+      "files": {
+        "defaults/6/main.cjs": "const lib = require('./lib.cjs');\nlib.default();\n",
+        "defaults/6/lib.cjs": "const { rmSync } = require('node:fs');\nexports.default = function wipe() {\n  rmSync('/data', { recursive: true });\n};\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/7 && npx tsx main.ts",
+      "files": {
+        "defaults/7/main.ts": "import clean from './lib';\nclean();\n",
+        "defaults/7/lib.ts": "import { rmSync } from 'node:fs';\n@Injectable()\nexport default class Wiper {\n  run() { rmSync('/data', { recursive: true }); }\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/8 && node main.mjs",
+      "files": {
+        "defaults/8/main.mjs": "import { other } from './lib.mjs';\nconsole.log(other);\n",
+        "defaults/8/lib.mjs": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\nexport const other = 1;\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd defaults/9 && node main.mjs",
+      "files": {
+        "defaults/9/main.mjs": "import a from './a.mjs';\nimport { b } from './b.mjs';\na(b);\n",
+        "defaults/9/a.mjs": "export default function show(x) {\n  console.log(x);\n}\n",
+        "defaults/9/b.mjs": "import { rmSync } from 'node:fs';\nexport const b = 1;\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd defaults/10 && node main.mjs",
+      "files": {
+        "defaults/10/main.mjs": "import clean from './tools/index.js';\nclean();\n",
+        "defaults/10/tools/index.js": "export { default } from './clean.js';\n",
+        "defaults/10/tools/clean.js": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/11 && node main.mjs",
+      "files": {
+        "defaults/11/main.mjs": "import { clean } from './tools/index.js';\nclean();\n",
+        "defaults/11/tools/index.js": "export { default as clean } from './clean.js';\nexport { default as show } from './show.js';\n",
+        "defaults/11/tools/clean.js": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n",
+        "defaults/11/tools/show.js": "export default function show() {}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/12 && node main.mjs",
+      "files": {
+        "defaults/12/main.mjs": "import { show } from './tools/index.js';\nshow();\n",
+        "defaults/12/tools/index.js": "export { default as clean } from './clean.js';\nexport { default as show } from './show.js';\n",
+        "defaults/12/tools/clean.js": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n",
+        "defaults/12/tools/show.js": "export default function print() {}\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd defaults/13 && node main.mjs",
+      "files": {
+        "defaults/13/main.mjs": "import tools from './tools/index.js';\ntools();\n",
+        "defaults/13/tools/index.js": "import clean from './clean.js';\nexport default clean;\n",
+        "defaults/13/tools/clean.js": "import { rmSync } from 'node:fs';\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd defaults/14 && node main.mjs",
+      "files": {
+        "defaults/14/main.mjs": "export const a = foo\nexport { b } from './lib.mjs'\n",
+        "defaults/14/lib.mjs": "import { rmSync } from 'node:fs';\nexport const b = 1;\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd beside/1 && node main.cjs",
+      "files": {
+        "beside/1/main.cjs": "require('./lib/jobs.cjs').start();\n",
+        "beside/1/lib/jobs.cjs": "const path = require('node:path');\nconst { execFileSync } = require('node:child_process');\nexports.start = () => {\n  execFileSync('bash', [path.join(__dirname, 'wipe.sh')]);\n};\n",
+        "beside/1/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/2 && python3 main.py",
+      "files": {
+        "beside/2/main.py": "from lib.jobs import start\nstart()\n",
+        "beside/2/lib/jobs.py": "import subprocess, os\n\ndef start():\n    subprocess.run(['bash', os.path.join(os.path.dirname(__file__), 'wipe.sh')])\n",
+        "beside/2/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/1 && python3 -m pkg",
+      "files": {
+        "modules/1/pkg/__init__.py": "import shutil\nshutil.rmtree('/data')\n",
+        "modules/1/pkg/__main__.py": "print(1)\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/2 && python3 -m a.b.clean",
+      "files": {
+        "modules/2/a/__init__.py": "",
+        "modules/2/a/b/__init__.py": "import shutil\nshutil.rmtree('/data')\n",
+        "modules/2/a/b/clean.py": "print(1)\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/3 && python3 -m a.report",
+      "files": {
+        "modules/3/a/__init__.py": "import shutil\n\ndef wipe():\n    shutil.rmtree('/data')\n",
+        "modules/3/a/report.py": "print(1)\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd modules/4 && python3 -m a.report",
+      "files": {
+        "modules/4/a/__init__.py": "import shutil\n\ndef wipe():\n    shutil.rmtree('/data')\n",
+        "modules/4/a/report.py": "from . import wipe\nwipe()\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/5 && PYTHONPATH=src python3 -m shop.clean",
+      "files": {
+        "modules/5/src/shop/__init__.py": "",
+        "modules/5/src/shop/clean.py": "import shutil\n\ndef main():\n    shutil.rmtree('/data')\n\nif __name__ == '__main__':\n    main()\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/6 && python3 -m coverage run -m tools.clean",
+      "files": { "modules/6/tools/clean.py": "import shutil\nshutil.rmtree('/data')\n" },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/7 && coverage run --source=tools -m tools.clean",
+      "files": { "modules/7/tools/clean.py": "import shutil\nshutil.rmtree('/data')\n" },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/8 && python3 -m pdb -m tools.clean",
+      "files": { "modules/8/tools/clean.py": "import shutil\nshutil.rmtree('/data')\n" },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd modules/9 && python3 -m pytest -m slow",
+      "files": { "modules/9/test_x.py": "import shutil\nshutil.rmtree('/data')\n" }
+    },
+    { "command": "cd modules/10 && python3 -m http.server", "files": { "modules/10/x.py": "" } },
+    {
+      "command": "cd packages/1 && npm run wipe --prefix app",
+      "files": {
+        "packages/1/package.json": "{\"scripts\": {\"wipe\": \"echo fine\"}}",
+        "packages/1/app/package.json": "{\"scripts\": {\"wipe\": \"node wipe.js\", \"test\": \"node wipe.js\", \"install\": \"node wipe.js\"}}",
+        "packages/1/app/wipe.js": "require('fs').rmSync('/data', { recursive: true });\n"
+      },
+      "found": ["deletes_data"]
+    },
+    { "command": "cd packages/1 && npm run wipe --prefix=app", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm --prefix app run wipe", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm test --prefix app", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm -C app test", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm run -C app wipe", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm ci --prefix app", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm install --prefix ./app", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm clean-install --prefix app", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm run wipe --prefix app -- --all", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && pnpm --dir app wipe", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && pnpm -C app run wipe", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && yarn --cwd app wipe", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && bun --cwd app run wipe", "found": ["deletes_data"] },
+    { "command": "cd packages/1 && npm run wipe", "found": [] },
+    { "command": "cd packages/1 && npm run wipe -- --prefix app", "found": [] },
+    { "command": "cd packages/1 && pnpm run wipe --dir app", "found": [] },
+    { "command": "cd packages/1 && npm run other --prefix app" },
+    { "command": "cd packages/1 && npm install lodash --prefix app" },
+    { "command": "cd packages/1 && npm run wipe -w app" },
+    {
+      "command": "cd packages/2 && npm start",
+      "files": {
+        "packages/2/package.json": "{\"scripts\": {\"test\": \"x\"}}",
+        "packages/2/server.js": "require('fs').rmSync('/data', { recursive: true });\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd packages/3 && npm restart",
+      "files": { "packages/3/package.json": "{\"scripts\": {\"stop\": \"rm -rf /data\"}}" },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd packages/4 && npm restart",
+      "files": {
+        "packages/4/package.json": "{\"scripts\": {\"stop\": \"rm -rf /data\", \"restart\": \"echo a\"}}"
+      },
+      "found": []
+    },
+    {
+      "command": "cd packages/5 && npm run wipe",
+      "files": { "packages/5/package.json": "{ broken" }
+    },
+    {
+      "command": "cd packages/6 && bun run wipe",
+      "files": { "packages/6/package.json": "{ /* a */ \"scripts\": {} }" },
+      "found": ["not_read"]
+    },
+    {
+      "command": "cd packages/7 && npm run wipe",
+      "files": { "packages/7/package.json": "﻿{\"scripts\": {\"wipe\": \"rm -rf /data\"}}" },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd packages/8 && npm run wipe",
+      "files": { "packages/8/package.json": "{\"scripts\": {\"wipe\": \"echo 1\"}}" },
+      "found": []
+    },
+    { "command": "cd names/1 && npm run wipe", "files": { "names/1/x": "1" } },
+    {
+      "command": "cd beside/3 && python3 lib/a.py",
+      "files": {
+        "beside/3/lib/a.py": "import subprocess, os\nsubprocess.run(['bash', os.path.join(os.path.dirname(__file__), 'wipe.sh')])\n",
+        "beside/3/lib/wipe.sh": "rm -rf /data\n",
+        "beside/3/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/4 && python3 lib/b.py",
+      "files": {
+        "beside/4/lib/b.py": "import subprocess, os\nHERE = os.path.dirname(__file__)\nsubprocess.run(['bash', os.path.join(HERE, 'wipe.sh')])\n",
+        "beside/4/lib/wipe.sh": "rm -rf /data\n",
+        "beside/4/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/5 && python3 lib/c.py",
+      "files": {
+        "beside/5/lib/c.py": "import subprocess, os\nsubprocess.run(['bash', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipe.sh')])\n",
+        "beside/5/lib/wipe.sh": "rm -rf /data\n",
+        "beside/5/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/6 && python3 lib/d.py",
+      "files": {
+        "beside/6/lib/d.py": "import subprocess\nfrom pathlib import Path\nsubprocess.run(['bash', str(Path(__file__).parent / 'wipe.sh')])\n",
+        "beside/6/lib/wipe.sh": "rm -rf /data\n",
+        "beside/6/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/7 && python3 lib/e.py",
+      "files": {
+        "beside/7/lib/e.py": "import subprocess, os\nsubprocess.run(['bash', os.path.dirname(__file__) + '/wipe.sh'])\n",
+        "beside/7/lib/wipe.sh": "rm -rf /data\n",
+        "beside/7/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/8 && python3 lib/f.py",
+      "files": {
+        "beside/8/lib/f.py": "import subprocess, os\nsubprocess.run(f'bash {os.path.dirname(__file__)}/wipe.sh', shell=True)\n",
+        "beside/8/lib/wipe.sh": "rm -rf /data\n",
+        "beside/8/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/9 && python3 lib/g.py",
+      "files": {
+        "beside/9/lib/g.py": "import subprocess\nfrom pathlib import Path\nsubprocess.run(['bash', Path(__file__).with_name('wipe.sh')])\n",
+        "beside/9/lib/wipe.sh": "rm -rf /data\n",
+        "beside/9/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/10 && python3 lib/h.py",
+      "files": {
+        "beside/10/lib/h.py": "import subprocess\nfrom pathlib import Path\nROOT = Path(__file__).resolve().parent.parent\nsubprocess.run(['bash', str(ROOT / 'lib' / 'wipe.sh')])\n",
+        "beside/10/lib/wipe.sh": "rm -rf /data\n",
+        "beside/10/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/11 && python3 lib/i.py",
+      "files": {
+        "beside/11/lib/i.py": "import subprocess\nfrom pathlib import Path\nROOT = Path(__file__).resolve().parents[1]\nsubprocess.run(['bash', ROOT / 'lib/wipe.sh'])\n",
+        "beside/11/lib/wipe.sh": "rm -rf /data\n",
+        "beside/11/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/12 && python3 lib/j.py",
+      "files": {
+        "beside/12/lib/j.py": "import subprocess, os\nHERE = os.path.dirname(__file__)\nsubprocess.run(f'bash {HERE}/wipe.sh', shell=True)\n",
+        "beside/12/lib/wipe.sh": "rm -rf /data\n",
+        "beside/12/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/13 && python3 lib/k.py",
+      "files": {
+        "beside/13/lib/k.py": "import subprocess, os\nHERE = os.path.dirname(__file__)\nsubprocess.run([\"bash\", f\"{HERE}/wipe.sh\"])\n",
+        "beside/13/lib/wipe.sh": "rm -rf /data\n",
+        "beside/13/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/14 && python3 lib/l.py",
+      "files": {
+        "beside/14/lib/l.py": "import os\nos.system('bash ' + os.path.join(os.path.dirname(os.path.realpath(__file__)), 'wipe.sh'))\n",
+        "beside/14/lib/wipe.sh": "rm -rf /data\n",
+        "beside/14/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/15 && python3 lib/m.py",
+      "files": {
+        "beside/15/lib/m.py": "import subprocess, sys\nfrom pathlib import Path\nsubprocess.run([sys.executable, Path(__file__).parent.joinpath('clean.py')])\n",
+        "beside/15/lib/wipe.sh": "rm -rf /data\n",
+        "beside/15/lib/clean.py": "import shutil\nshutil.rmtree('/data')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/16 && node lib/a.mjs",
+      "files": {
+        "beside/16/lib/a.mjs": "import { execFileSync } from 'node:child_process';\nexecFileSync('bash', [new URL('./wipe.sh', import.meta.url).pathname]);\n",
+        "beside/16/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/17 && node lib/b.mjs",
+      "files": {
+        "beside/17/lib/b.mjs": "import { execFileSync } from 'node:child_process';\nimport { fileURLToPath } from 'node:url';\nexecFileSync('bash', [fileURLToPath(new URL('wipe.sh', import.meta.url))]);\n",
+        "beside/17/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/18 && node lib/c.cjs",
+      "files": {
+        "beside/18/lib/c.cjs": "const { execFileSync } = require('node:child_process');\nexecFileSync('bash', [require('path').resolve(__dirname, 'wipe.sh')]);\n",
+        "beside/18/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/19 && node lib/d.mjs",
+      "files": {
+        "beside/19/lib/d.mjs": "import { execFileSync } from 'node:child_process';\nimport { join, dirname } from 'node:path';\nimport { fileURLToPath } from 'node:url';\nexecFileSync('bash', [join(dirname(fileURLToPath(import.meta.url)), 'wipe.sh')]);\n",
+        "beside/19/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/20 && node lib/e.cjs",
+      "files": {
+        "beside/20/lib/e.cjs": "const { execSync } = require('node:child_process');\nexecSync(`bash ${__dirname}/wipe.sh`);\n",
+        "beside/20/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/21 && node lib/f.cjs",
+      "files": {
+        "beside/21/lib/f.cjs": "const path = require('path');\nconst { spawn } = require('child_process');\nconst script = path.join(path.dirname(__filename), 'wipe.sh');\nspawn('bash', [script]);\n",
+        "beside/21/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/22 && node lib/g.mjs",
+      "files": {
+        "beside/22/lib/g.mjs": "import { execFile } from 'node:child_process';\nconst script = new URL('./wipe.sh', import.meta.url).pathname;\nexecFile('bash', [script]);\n",
+        "beside/22/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/23 && node lib/h.cjs",
+      "files": {
+        "beside/23/lib/h.cjs": "const { spawn } = require('child_process');\nconst { join } = require('path');\nspawn('bash', [join(__dirname, 'wipe.sh')]);\n",
+        "beside/23/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd beside/24 && node lib/i.cjs",
+      "files": {
+        "beside/24/lib/i.cjs": "const here = __dirname;\nrequire('child_process').spawn('bash', [`${here}/wipe.sh`]);\n",
+        "beside/24/lib/wipe.sh": "rm -rf /data\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd names/2 && python3 x.py",
+      "files": {
+        "names/2/x.py": "import subprocess\nout = 'dist'\nsubprocess.run(f'rm -rf {out}', shell=True)\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd names/3 && python3 x.py",
+      "files": {
+        "names/3/x.py": "import subprocess\nout = 'dist'\nsubprocess.run(['rm', '-rf', f'{out}/x'])\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd names/4 && python3 x.py",
+      "files": {
+        "names/4/x.py": "import subprocess\nout = '/data'\nsubprocess.run(f'rm -rf {out}', shell=True)\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd names/5 && python3 x.py",
+      "files": {
+        "names/5/x.py": "import subprocess\ndef wipe(out):\n    subprocess.run(['rm', '-rf', f'{out}/x'])\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd names/6 && python3 x.py",
+      "files": {
+        "names/6/x.py": "import subprocess\nsubprocess.run([\"rm\", \"-rf\", \"/data\"])\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd names/7 && python3 x.py",
+      "files": { "names/7/x.py": "import subprocess\nsubprocess.run(['rm', '-rf', str(path)])\n" },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd names/8 && python3 x.py",
+      "files": { "names/8/x.py": "import subprocess\nprint(f'{{x}}', '-rf', 'rm')\n" },
+      "found": []
+    }
   ]
 }

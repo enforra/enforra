@@ -153,7 +153,15 @@ const MANAGES_PACKAGES = /^(?:npm|pnpm|yarn|bun)$/u;
 const IN_A_FOLDER = /^(?:-C|--(?:prefix|dir|cwd))(?:=([\s\S]*))?$/u;
 /** `pnpm --filter shop build`: nobody can tell here where that package lies. */
 const OF_OTHER_PACKAGES = /^(?:-[rwF]|-ws|--(?:recursive|workspaces?|filter))(?:=|$)/u;
-const SHORT_FOR = new Map(Object.entries({ t: "test", tst: "test", i: "install", ci: "install" }));
+const SHORT_FOR = new Map(
+  Object.entries({
+    t: "test",
+    tst: "test",
+    i: "install",
+    ci: "install",
+    "clean-install": "install"
+  })
+);
 /** `a() {`, `function a` */
 const DEFINES_A_FUNCTION = /^[ \t]*(?:function[ \t]+[\w:.-]+|[\w:.-]+[ \t]*\(\))/mu;
 const IS_SCRIPT = /\.(?:sh|bash|zsh|ksh|pyw?|[cm]?[jt]sx?|rb|pl|php|lua|ps1)$/iu;
@@ -349,11 +357,12 @@ async function readScripts({ command, folder, isPowerShell = false }) {
       loaded.add(same);
       seen.push([path, text ?? state]);
       size += part.length;
+      const around = [...new Set([...folders, dirname(path)])];
       if (text === undefined || size > MAX_BYTES) facts.not_read = true;
       else
         open.push({
-          scripts: lookInto(part, kind, folders, facts, { ...given, isLoaded: true }),
-          folders,
+          scripts: lookInto(part, kind, around, facts, { ...given, isLoaded: true }),
+          folders: around,
           isOwn: false,
           isCaught: true
         });
@@ -511,6 +520,10 @@ const DEFINES = new RegExp(
     "|^(?:module\\.)?exports\\.(\\w+)\\s*=\\s*(?:async\\b\\s*)?(?:function\\b|\\([^\\n]*(?:=>|[({,]\\s*$)|\\w+\\s*=>)",
   "u"
 );
+/** `export default function wipe() {`: whoever imports it gives it a name of their own. */
+const IS_DEFAULT = /^(?:export\s+default\b|(?:module\.)?exports\.default\s*=)/u;
+/** `clean`, `clean, { a }`, `{ default as clean }` */
+const TAKES_DEFAULT = /^\s*[^\s{}*,]+\s*(?:,|$)|\bdefault\b/u;
 /** `if __name__ == "__main__":` runs only when the file is started itself. */
 const ONLY_WHEN_STARTED =
   /^if\s*\(?\s*(?:__name__\s*==|require\.main\s*===|import\.meta\.(?:main|url)\b)/u;
@@ -527,10 +540,10 @@ async function loadedBy({ path, text }, kind, folders) {
   const names = new Set(wordsIn(text.replace(IMPORTS, " $1 "))); // without the name of the file
   const open = [{ path, text }];
   for (let file = open.shift(); file; file = open.shift()) {
-    for (const found of await importedBy(file, kind, folders, namesIn)) {
+    for (const [found, isDefault] of await importedBy(file, kind, folders, namesIn, names)) {
       if (found === path || all.has(found) || all.size >= MAX_LOADED) continue;
       const [read = {}] = await filesAt([found]);
-      const one = { ...read, path: found, part: partThatRuns(read.text ?? "", names) };
+      const one = { ...read, path: found, part: partThatRuns(read.text ?? "", names, isDefault) };
       all.set(found, one);
       const next = HANDS_ON.test(basename(found))
         ? one.part
@@ -540,7 +553,11 @@ async function loadedBy({ path, text }, kind, folders) {
         .replace(IMPORTS, " ")
         .replace(IMPORTS_IN_PYTHON, " ")
         .replace(/(["'])[\w.]{0,99}\1/gu, " "); // __all__ = ["a", "b"] lists every name
-      open.push({ path: found, text: next, wanted: new Set([...names, ...wordsIn(own)]) });
+      open.push({
+        path: found,
+        text: next,
+        wanted: new Set([...names, ...wordsIn(own), ...(isDefault ? ["default"] : [])])
+      });
     }
   }
   return [...all.values()];
@@ -562,8 +579,8 @@ function listsOfFolders() {
   };
 }
 
-/** With `wanted`, only the files that one of these names comes from. */
-async function importedBy({ path, text, wanted }, kind, folders, namesIn) {
+/** The files, and whether their default export is used. With `wanted`, only those that one of these names comes from. */
+async function importedBy({ path, text, wanted }, kind, folders, namesIn, used) {
   const code = withoutComments(text, kind);
   const isWanted = (names) =>
     !wanted ||
@@ -571,11 +588,18 @@ async function importedBy({ path, text, wanted }, kind, folders, namesIn) {
     names.includes("*") ||
     wordsIn(names).some((name) => wanted.has(name));
   if (kind === "python") return modulesOf(code, path, folders, namesIn, isWanted);
-  const targets = new Set();
-  for (const [, names, to] of code.replace(IMPORTS_A_TYPE, " ").matchAll(IMPORTS))
-    if (isWanted(names)) targets.add(resolve(dirname(path), to));
-  const found = new Set();
-  for (const target of [...targets].slice(0, MAX_PLACES)) {
+  const targets = new Map();
+  for (const [, names, to] of code.replace(IMPORTS_A_TYPE, " ").matchAll(IMPORTS)) {
+    if (!isWanted(names)) continue;
+    const target = resolve(dirname(path), to);
+    const isDefault =
+      names === undefined || names.includes("*")
+        ? (wanted ?? used).has("default")
+        : TAKES_DEFAULT.test(names); // `lib.default()`
+    targets.set(target, targets.get(target) || isDefault);
+  }
+  const found = new Map();
+  for (const [target, isDefault] of [...targets].slice(0, MAX_PLACES)) {
     const name = basename(target);
     const near = await namesIn(dirname(target));
     // './x.js' can be x.ts, and './x' can be x.js, x.ts or x/index.js.
@@ -585,11 +609,11 @@ async function importedBy({ path, text, wanted }, kind, folders, namesIn) {
       ...ENDINGS.map((end) => `${name}.${end}`)
     ];
     const file = files.find((one) => IS_JAVASCRIPT.test(one) && near.has(one));
-    if (file) found.add(join(dirname(target), file));
+    if (file) found.set(join(dirname(target), file), isDefault);
     else {
       const inside = near.has(name) ? await namesIn(target) : new Set();
       const index = ENDINGS.map((end) => `index.${end}`).find((one) => inside.has(one));
-      if (index) found.add(join(target, index));
+      if (index) found.set(join(target, index), isDefault);
     }
   }
   return found;
@@ -619,16 +643,19 @@ async function modulesOf(code, path, folders, namesIn, isWanted) {
         modules.set(`${dots}${module}`, start);
     }
   }
-  const found = new Set();
+  const found = new Map();
   for (const [module, places] of [...modules].slice(0, MAX_PLACES)) {
     for (const place of places) {
       let folder = place;
+      if (module.startsWith(".") && (await namesIn(folder)).has("__init__.py"))
+        found.set(join(folder, "__init__.py"), false); // from . import wipe
       for (const name of module.split(".").filter(Boolean)) {
         const near = await namesIn(folder);
-        if (near.has(`${name}.py`)) found.add(join(folder, `${name}.py`));
+        if (near.has(`${name}.py`)) found.set(join(folder, `${name}.py`), false);
         if (!near.has(name)) break;
         folder = join(folder, name);
-        if ((await namesIn(folder)).has("__init__.py")) found.add(join(folder, "__init__.py"));
+        if ((await namesIn(folder)).has("__init__.py"))
+          found.set(join(folder, "__init__.py"), false);
       }
     }
   }
@@ -639,7 +666,7 @@ async function modulesOf(code, path, folders, namesIn, isWanted) {
  * Everything on the first level of a file, and the functions and classes there with one of these names. One of them can use the
  * next one.
  */
-function partThatRuns(text, names) {
+function partThatRuns(text, names, isDefaultUsed) {
   const blocks = blocksOf(text);
   const byName = new Map();
   for (const block of blocks) {
@@ -647,7 +674,9 @@ function partThatRuns(text, names) {
     if (byName.has(block.name)) byName.get(block.name).push(block);
     else byName.set(block.name, [block]);
   }
-  const open = blocks.filter(({ name }) => name === undefined);
+  const open = blocks.filter(
+    ({ name, isDefault }) => name === undefined || (isDefault && isDefaultUsed)
+  );
   const used = new Set(open);
   const use = (name) => {
     for (const block of byName.get(name) ?? []) {
@@ -672,15 +701,18 @@ function blocksOf(text) {
   for (const line of text.split("\n")) {
     if (blocks.length > 0 && GOES_ON.test(line)) blocks.at(-1).lines.push(line);
     else {
-      const name = DEFINES.exec(line)?.slice(1).find(Boolean);
-      if (isDecorated) Object.assign(blocks.at(-1), { name, isDecorated: false }).lines.push(line);
-      else blocks.push({ name, lines: [line] });
+      const own = {
+        name: DEFINES.exec(line)?.slice(1).find(Boolean),
+        isDefault: IS_DEFAULT.test(line)
+      };
+      if (isDecorated) Object.assign(blocks.at(-1), own).lines.push(line);
+      else blocks.push({ ...own, lines: [line] });
       isDecorated = line.startsWith("@");
     }
   }
   return blocks
     .filter(({ lines: [first] }) => !ONLY_WHEN_STARTED.test(first))
-    .map(({ name, lines }) => ({ name, text: lines.join("\n") }));
+    .map(({ lines, ...own }) => ({ ...own, text: lines.join("\n") }));
 }
 
 // What a file is written in --------------------------------------------------------------------------------------------
@@ -861,18 +893,19 @@ function startedIn(all, folders, { isPowerShell = false, isStrict = true, depth 
     for (const one of files) add(file(one, kind), isMaybe);
     return files.length > 0;
   };
+  const addImportsOf = (code, kind) =>
+    add(
+      { kind, paths: where.map((folder) => join(folder, "code")), text: code, isInline: true },
+      true
+    );
   /** `-c '...'` stands in the command and is sent with it, so Enforra reads it there. Here it is about the files that it runs. */
   const lookIntoInline = ({ code, isOpen }, kind) => {
     if (isStrict && isOpen && IS_PUT_IN.test(code)) add({ isUnseen: true }); // python3 -c "$(cat x.py)"
     codes.push(code);
-    if (kind === "python" || kind === "node")
-      add(
-        { kind, paths: where.map((folder) => join(folder, "code")), text: code, isInline: true },
-        true
-      ); // what it imports
+    if (kind === "python" || kind === "node") addImportsOf(code, kind);
     for (const line of linesIn(code, kind)) inside(line, true);
   };
-  const lookAtModule = (module, rest, isMaybe) => {
+  const lookAtModule = (module, rest, isMaybe, turn = 0) => {
     const sources = sourcesOf({ name: module.text, args: rest }); // python3 -m papermill x.ipynb
     if (sources.length > 0) {
       for (const word of sources) add(file(word), isMaybe || word.isMaybe);
@@ -887,20 +920,30 @@ function startedIn(all, folders, { isPowerShell = false, isStrict = true, depth 
       add(file(script, "python"), isMaybe);
       return;
     }
+    const next = isRunner ? rest.findIndex(({ text: arg }) => arg === "-m") + 1 : 0;
+    if (next > 0 && rest[next]) {
+      // python3 -m coverage run -m tools.clean
+      if (turn < MAX_NESTED) lookAtModule(rest[next], rest.slice(next + 1), isMaybe, turn + 1);
+      else add({ isUnseen: true });
+      return;
+    }
     const path = module.text.replaceAll(".", "/");
-    const [alone, inFolder] = [`${path}.py`, `${path}/__main__.py`].map((one) =>
-      file({ ...module, text: one }, "python")
+    const [alone, ...others] = [path, `src/${path}`]
+      .flatMap((one) => [`${one}.py`, `${one}/__main__.py`])
+      .map((one) => file({ ...module, text: one }, "python"));
+    if (alone.isUnseen) {
+      add(alone, isMaybe);
+      return;
+    }
+    add(
+      {
+        ...alone,
+        paths: [alone, ...others].flatMap(({ paths = [] }) => paths),
+        isNew: !isRunner && !INSTALLED_MODULES.has(path.split("/")[0])
+      },
+      true
     );
-    if (alone.isUnseen) add(alone, isMaybe);
-    else
-      add(
-        {
-          ...alone,
-          paths: [...alone.paths, ...(inFolder.paths ?? [])],
-          isNew: !isRunner && !INSTALLED_MODULES.has(path.split("/")[0])
-        },
-        true
-      );
+    addImportsOf(`import ${module.text}`, "python"); // tools/__init__.py runs before tools/clean.py
   };
   /** BASH_ENV=x.sh, NODE_OPTIONS='--require ./x.js', PAGER='sh x.sh': the program that comes then starts it. */
   const lookAtSetting = ({ text: word, isOpen }) => {
@@ -1134,47 +1177,46 @@ function filesPutIn({ text, by = [] }) {
 /** The names in package.json of what this starts, its folder, and the words that npm hands on: `npm run build`, `pnpm -C app build`, `npm ci`. */
 function lineOfAPackage({ name: manager, args }) {
   if (!MANAGES_PACKAGES.test(manager ?? "")) return undefined;
-  // npm takes its options wherever they stand: `npm run build -w web`. The others hand them on behind the name.
-  const own = args.slice(0, args.findIndex(({ text }) => text === "--") >>> 0);
-  if (manager === "npm" && own.some(({ text }) => OF_OTHER_PACKAGES.test(text))) return undefined;
+  const isNpm = manager === "npm";
   let folder = { text: "." };
-  let isRun = false;
+  let [isRun, isEnd] = [false, false];
+  let name;
+  const words = []; // behind the name
   for (let at = 0; at < args.length; at += 1) {
     const { text } = args[at];
-    const option = IN_A_FOLDER.exec(text);
-    if (OF_OTHER_PACKAGES.test(text)) return undefined;
+    // npm takes its options wherever they stand: `npm run build --prefix app`. The others hand them on behind the name.
+    const isOption = name === undefined || (isNpm && !isEnd);
+    const option = isOption ? IN_A_FOLDER.exec(text) : undefined;
+    if (isOption && OF_OTHER_PACKAGES.test(text)) return undefined;
     if (option) {
       if (option[1] === undefined) at += 1;
       folder = option[1] === undefined ? args[at] : { ...args[at], text: option[1] };
       if (!folder || folder.isOpen || isOnTheNetwork(folder.text)) return undefined;
-    } else if (!isRun && /^run(?:-script)?$/u.test(text)) isRun = true;
-    else if (!text.startsWith("-")) {
-      const name = isRun ? text : (SHORT_FOR.get(text) ?? text);
-      const words = args.slice(at + 1).filter((word) => word.text !== "--");
-      if (!isRun && manager === "npm" && !/^(?:test|start|stop|restart|install)$/u.test(name))
-        return undefined;
-      if (!isRun && name === "install" && words.some((word) => !word.text.startsWith("-")))
-        return undefined; // npm install lodash
-      if (manager === "bun" && /[./\\]/u.test(name)) return undefined; // bun x.ts
-      const handedOn = words
-        .map((word) =>
-          word.isOpen ? ` "${word.text}"` : ` '${word.text.replaceAll("'", "'\\''")}'`
-        )
-        .join("");
-      return {
-        names: !isRun && name === "install" ? ["install", "prepare"] : [name],
-        folder: folder.text,
-        handedOn: name === "install" ? "" : handedOn
-      };
-    }
+    } else if (text === "--") isEnd = true;
+    else if (name !== undefined) words.push(args[at]);
+    else if (!isRun && /^run(?:-script)?$/u.test(text)) isRun = true;
+    else if (!text.startsWith("-")) name = isRun ? text : (SHORT_FOR.get(text) ?? text);
   }
-  return manager === "yarn" && !isRun
-    ? { names: ["install", "prepare"], folder: folder.text, handedOn: "" }
-    : undefined;
+  if (name === undefined && manager === "yarn" && !isRun) name = "install";
+  if (name === undefined || (manager === "bun" && /[./\\]/u.test(name))) return undefined; // bun x.ts
+  if (isRun || name !== "install") {
+    if (!isRun && isNpm && !/^(?:test|start|stop|restart)$/u.test(name)) return undefined;
+    const handedOn = words
+      .map((word) => (word.isOpen ? ` "${word.text}"` : ` '${word.text.replaceAll("'", "'\\''")}'`))
+      .join("");
+    return { names: [name], folder: folder.text, handedOn, isBun: manager === "bun" };
+  }
+  if (words.some(({ text }) => !text.startsWith("-"))) return undefined; // npm install lodash
+  return {
+    names: ["install", "prepare"],
+    folder: folder.text,
+    handedOn: "",
+    isBun: manager === "bun"
+  };
 }
 
 /** These lines, from the next package.json. `text` is there when the command itself writes that file. */
-async function linesOfPackages(paths, { names, handedOn }, text) {
+async function linesOfPackages(paths, { names, handedOn, isBun }, text) {
   const found = await Promise.all(
     paths.map(async (path) => {
       if (text !== undefined) return { path, text };
@@ -1185,28 +1227,44 @@ async function linesOfPackages(paths, { names, handedOn }, text) {
       return undefined;
     })
   );
-  return found.flatMap((file) => {
-    const all = linesInJson(file?.text);
-    const lines = names
+  return found.filter(Boolean).flatMap((file) => {
+    const all = file.text === undefined ? undefined : linesInJson(file.text);
+    // Nobody can say here what it starts. The others stop at a mistake in it, but bun reads one with comments.
+    if (!all)
+      return file.text === undefined || isBun
+        ? [{ path: file.path, state: file.state ?? file.text, isNoFile: file.isNoFile }]
+        : [];
+    const [first] = names;
+    // Without a line of their own, `npm start` runs server.js, and `npm restart` runs the lines for stop and start.
+    const instead = first === "start" ? "node server.js" : undefined;
+    const lineOf = (name) =>
+      typeof all[name] === "string" ? all[name] : name === first ? instead : undefined;
+    const those =
+      first === "restart" && lineOf(first) === undefined ? ["restart", "stop", "start"] : names;
+    const lines = those
       .flatMap((name) => [`pre${name}`, name, `post${name}`])
-      .filter((name) => typeof all[name] === "string")
-      .map((name) => (name === names[0] ? all[name] + handedOn : all[name]));
+      .filter((name) => lineOf(name) !== undefined)
+      .map((name) => (name === first ? lineOf(name) + handedOn : lineOf(name)));
     return lines.length === 0
       ? []
       : [
           {
-            path: join(dirname(file.path), `package.json ${names[0].replace(/[/\\]/gu, " ")}`),
+            path: join(dirname(file.path), `package.json ${first.replace(/[/\\]/gu, " ")}`),
             text: lines.join("\n")
           }
         ];
   });
 }
 
+/** Undefined when it cannot be read. */
 function linesInJson(text) {
   try {
-    return JSON.parse(text).scripts ?? {};
+    const { scripts } = JSON.parse(text.replace(/^\uFEFF/u, "")) ?? {};
+    return typeof scripts === "object" && scripts !== null && !Array.isArray(scripts)
+      ? scripts
+      : {};
   } catch {
-    return {};
+    return undefined;
   }
 }
 
@@ -1626,12 +1684,33 @@ function readingsOf(text, isPowerShell = false) {
       isDifferent: false
     };
     readShell(text, all);
+    if (isPowerShell) for (const command of all.commands) command.words = withoutValue(command);
     readings.push(all.commands);
     if (!all.isDifferent) break;
   }
   // A shell for which the text ends too early is not the one that it was written for. It still runs what comes before that.
   const isFor = readings.some((commands) => !commands.some((one) => one.isCut));
   return isFor ? readings.map((commands) => commands.filter((one) => !one.isUnfinished)) : readings;
+}
+
+/**
+ * The words of a command in PowerShell. `$x = python x.py` runs what stands behind the `=`. `$x.Length -gt 1`, "text" and @(1, 2)
+ * are values, and only `& $x` starts a program.
+ */
+function withoutValue({ words, isCalled, isCut }) {
+  let rest = words;
+  for (let turn = 0; !isCalled && !isCut && rest.length > 0 && turn < MAX_NESTED; turn += 1) {
+    const [first, sign] = rest;
+    const isGiven = /^[$[]/u.test(first.text);
+    const at = isGiven ? first.text.indexOf("=") + 1 : 0;
+    if (isGiven && /^(?:[-+*/%]|\?\?)?=$/u.test(sign?.text)) rest = rest.slice(2);
+    else if (at > 0 && at < first.text.length) {
+      // $x=python x.py
+      const text = first.text.slice(at);
+      rest = [{ ...first, text, isOpen: /[$*?[]/u.test(text) }, ...rest.slice(1)];
+    } else return first.isQuoted || /^[$[@\d-]/u.test(first.text) ? [] : rest;
+  }
+  return rest;
 }
 
 /** `$(pwd)` and `$(cd "$(dirname "$0")" && pwd)`: the folder it is in, or the one of the script. Both are looked into. */
@@ -2212,6 +2291,7 @@ function readShell(text, all, start = 0, isDocument = false) {
         const closed = found === ")" && !isPattern ? groups.pop() : undefined;
         at += found.length;
         endCommand(found, isPattern);
+        if (found === "&" && isPowerShell) command.isCalled = true;
         if (closed?.isInWord) goOn(closed);
         if (closed?.isUnclear) unclearAt = at; // !(a)#
         if (found === "\n") readDocuments(waiting, depth, end === ")");
@@ -2223,11 +2303,14 @@ function readShell(text, all, start = 0, isDocument = false) {
       ) {
         put(home);
         at += 1;
+      } else if (isPowerShell && (char === "{" || char === "}")) {
+        // ForEach-Object { .\x.ps1 $_ }
+        endCommand(";");
+        at += 1;
       } else if (
         char === "}" &&
         word?.text &&
         !word.braces &&
-        !isPowerShell &&
         /^(?:[\s;&|()<>]|$)/u.test(text[at + 1] ?? "") &&
         only("zsh")
       ) {
@@ -2240,7 +2323,6 @@ function readShell(text, all, start = 0, isDocument = false) {
         char === "{" &&
         !word &&
         isStart &&
-        !isPowerShell &&
         /[^\s}]/u.test(text[at + 1] ?? "") &&
         only("zsh")
       ) {
@@ -2709,7 +2791,7 @@ const STILL_THE_PATH =
   /\.(?:(?:resolve|absolute|expanduser|as_posix|toString|normalize|toAbsolutePath|getAbsolutePath|toPath|toFile|to_path_buf|Name)\(\)|(?:to_s|pathname|name)\b(?!\())/gu;
 const FOLDERS_IN_CODE = [
   [
-    /\b(?:process\.cwd|os\.getcwd|(?:pathlib\.)?Path\.cwd|os\.Getwd)\(\)|\bDir\.pwd\b|\bimport\.meta\.(?:url|dirname)\b|\b(?:__dirname|__file__|__FILE__|__DIR__|__dir__)\b/gu,
+    /\b(?:process\.cwd|os\.getcwd|(?:pathlib\.)?Path\.cwd|os\.Getwd)\(\)|\bDir\.pwd\b|\bimport\.meta\.(?:url|dirname)\b|\b__(?:dirname|filename|file__|FILE__|DIR__|dir__)\b/gu,
     "PWD"
   ],
   [
@@ -2719,10 +2801,22 @@ const FOLDERS_IN_CODE = [
   [/\b(?:os\.homedir|homedir|(?:pathlib\.)?Path\.home|os\.UserHomeDir)\(\)|\bDir\.home\b/gu, "HOME"]
 ];
 
+/** new URL('./x.sh', import.meta.url), require('path').join(...), Path(__file__).resolve().parents[1] */
+const BESIDE_THE_SCRIPT =
+  /\bnew URL\(\s{0,9}("[^"\n]{1,300}"|'[^'\n]{1,300}'|`[^`\n]{1,300}`)\s{0,9},\s{0,9}import\.meta\.url\s{0,9}\)/gu;
+const LOADS_PATH = /\brequire\(["'](?:node:)?path["']\)\./gu;
+const FOLDER_OF_THE_SCRIPT =
+  /\b(?:pathlib\.)?Path\(\s{0,9}__file__\s{0,9}\)(?:\.(?:resolve|absolute)\(\)){0,3}\.parent(?:s\[(\d)\])?(?!\w)/gu;
+const withPlainPaths = (code) =>
+  code
+    .replace(BESIDE_THE_SCRIPT, "path.join(__dirname, $1)")
+    .replace(LOADS_PATH, "path.")
+    .replace(FOLDER_OF_THE_SCRIPT, (_, above = 0) => `Path(__dir__)${".parent".repeat(above)}`);
+
 /** The path that code writes there, as a word for the shell: path.join(root, 'dist') is $root/dist. Nothing where there is more to it than a path. */
 function pathWritten(code) {
   const texts = [];
-  let bare = code
+  let bare = withPlainPaths(code)
     .replace(A_LINE_OF_TEXT, (all, one, other, another) => {
       const text = one ?? other ?? another;
       return `'${texts.push(/^[fF$]/u.test(all) ? text.replace(/(?<!\$)\{(\w+)\}/gu, "${$1}") : text.replace(/#\{(\w+)\}/gu, "${$1}")) - 1}'`;
@@ -3568,6 +3662,45 @@ function plain(string) {
   return string.slice(size, -size).replace(/\\(["'`])/gu, "$1");
 }
 
+const upTo = (depth) => `(?:[^()\\n]${depth > 0 ? `|\\(${upTo(depth - 1)}\\)` : ""}){0,200}`;
+/** os.path.join(os.path.dirname(__file__), "x.sh"), str(Path(__file__).parent / "x.sh"), join(__dirname, 'x.sh'), HERE / "x.sh", and the same in {} in a text */
+const A_PATH_IN_CODE = new RegExp(
+  "(\\$?\\{)?(?<![\\w$.])((?:(?:(?:(?:os\\.)?path\\.)?(?:join|resolve|dirname|abspath|realpath|normpath)|(?:pathlib\\.)?Path|fileURLToPath|os\\.fspath|str)" +
+    `\\(${upTo(3)}\\)|[A-Za-z_]\\w{0,60}(?=(?:\\.parent){0,5}\\s{1,9}/\\s{1,9}(?:"[^"\\n]{0,200}"|\'[^\'\\n]{0,200}\')))(?:\\.(?:parent\\b|parents\\[\\d\\]|pathname\\b|(?:resolve|absolute|as_posix|joinpath|with_name)\\(${upTo(1)}\\))` +
+    "|\\s{0,9}/\\s{0,9}(?:\"[^\"\\n]{0,200}\"|'[^'\\n]{0,200}'|[\\w.]{1,60}(?!\\()))*)(\\})?",
+  "gu"
+);
+const IS_JOINED = new RegExp(`^${JOINS_A_PATH}$`, "u");
+const FOLDER_IN_A_TEXT = /\$\{(?:__dirname|import\.meta\.dirname)\}|(?<!\$)\{os\.getcwd\(\)\}/gu;
+/** Every text in Python, so that the end of one is not taken for the start of another: "-rf", "x". Of f"{folder}/x.sh", the letter comes first. */
+const TEXTS_IN_PYTHON =
+  /(?:(?<!\w)([rRbBuUfF]{1,2}))?("""[\s\S]{0,4000}?"""|'''[\s\S]{0,4000}?'''|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)/gu;
+const HOLDS_A_NAME = /^(["'])(?!\1)[^`\\\n]*(?<!\{)\{\w{1,60}\}(?!\})[^`\\\n]*\1$/u;
+/** The same code, but the paths and texts that are put together in it are all written in one way: path.join("$PWD/x.sh") and `${folder}/x.sh`. */
+function inOneWay(code, kind) {
+  if (kind !== "python" && kind !== "node") return code;
+  const text = withPlainPaths(code)
+    .replace(FOLDER_IN_A_TEXT, () => "${PWD}")
+    .replace(A_PATH_IN_CODE, (all, opens = "", given, closes = "") => {
+      const isInText = opens !== "" && closes !== "";
+      if (!isInText && IS_JOINED.test(given)) return all;
+      const path = pathWritten(given.replace(/\.with_name\(/gu, ".parent / ("));
+      if (path === undefined || /["'`\\\s]/u.test(path)) return all;
+      return isInText
+        ? path.replace(/\$(\w+)/gu, "${$1}")
+        : `${opens}path.join("${path}")${closes}`;
+    });
+  return kind === "node"
+    ? text
+    : text.replace(TEXTS_IN_PYTHON, (all, letters, given) => {
+        if (!/f/iu.test(letters ?? "") || !HOLDS_A_NAME.test(given)) return all;
+        return `\`${given
+          .slice(1, -1)
+          .replace(/(?<![{$])\{(\w{1,60})\}(?!\})/gu, "${$1}")
+          .replace(/\{\{|\}\}/gu, ([mark]) => mark)}\``;
+      });
+}
+
 /** path.join(__dirname, 'dist') is dist. */
 function pathOf(joined) {
   const parts = [...joined.matchAll(/["'`]([^"'`]*)["'`]/gu)].map(([, part]) => part);
@@ -3585,6 +3718,8 @@ const STANDS_FOR = new Map([
   ["sys.executable", "python3"],
   ["process.execPath", "node"]
 ]);
+/** `${folder}/x.sh` */
+const HOLDS_ONLY_NAMES = /^[^"`\\$]*(?:\$\{\w+\}[^"`\\$]*)+$/u;
 /**
  * All items of a text, one after the other. Where a quote is not closed, the others like it that stand before that place are
  * not either. So nobody has to look from each of them to the end again.
@@ -3618,6 +3753,7 @@ function listed(items = "", hasNames = true) {
           ? `${between}${STANDS_FOR.get(name) ?? `"$${name.replace(/\W/gu, "_")}"`}`
           : "";
       if (path !== undefined) return `${between}"${pathOf(path)}"`;
+      if (HOLDS_ONLY_NAMES.test(another ?? "")) return `${between}"${another}"`;
       const text = one ?? other ?? another;
       const several = text.replace(/\\(["'`])/gu, "$1"); // Process.Start("bash", "-c \"rm -rf x\""), system2("rm", "-rf x")
       if (/^-\S{0,99}\s(?:[^'"]|"[^"]*"|'[^']*'){0,4000}$/u.test(several))
@@ -3640,7 +3776,8 @@ function joined(items = "") {
 }
 
 /** The commands that code runs, as lines of shell. */
-function linesIn(code, kind) {
+function linesIn(given, kind) {
+  const code = inOneWay(given, kind);
   const found = (pattern) => [...code.matchAll(pattern)].map(([, ...groups]) => groups);
   const first = (groups) => groups.find((one) => one !== undefined);
   const lines = [
@@ -3714,9 +3851,10 @@ function lookIntoCode(all, kind, script, depth = 0) {
     if (!isFine && !isOwnFolder(`${on} ${given}`)) facts.deletes_data = true;
   }
   if (RUNS_COMMANDS.test(text)) {
-    for (const [, line, name] of text.matchAll(DELETES_IN_A_STRING))
+    const plainText = inOneWay(text, kind);
+    for (const [, line, name] of plainText.matchAll(DELETES_IN_A_STRING))
       lookIntoShell(`${line}${name ? `"$${name}"` : ""}`, script, depth + 1);
-    for (const [, other, start, rest] of text.matchAll(DELETES_IN_A_LIST))
+    for (const [, other, start, rest] of plainText.matchAll(DELETES_IN_A_LIST))
       if (!other)
         lookIntoShell(`${listed(start)}${rest ? listed(rest) : ' "$_"'}`, script, depth + 1);
   }

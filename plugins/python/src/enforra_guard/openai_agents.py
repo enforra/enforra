@@ -19,7 +19,7 @@ from typing import Any, TypeGuard
 from agents import Agent, FunctionTool, ToolGuardrailFunctionOutput, ToolInputGuardrail, ToolInputGuardrailData
 from agents.agent import AgentBase
 
-from .guard import Blocked, Guard, refuse_unchecked
+from .guard import Blocked, Guard, ScriptChanged, refuse_unchecked
 
 __all__ = ["protect"]
 
@@ -121,7 +121,10 @@ def _guarded(tool: FunctionTool, guard: Guard) -> FunctionTool:
         def execute(args: dict[str, Any]) -> Any:
             return original.on_invoke_tool(context, arguments if unchanged else json.dumps(args))
 
-        return await guard.ause(permit, execute, _failure)
+        try:
+            return await guard.ause(permit, execute, _failure)
+        except ScriptChanged as changed:
+            return str(changed)
 
     invoke.enforra_original = original  # type: ignore[attr-defined]
     guarded = copy.copy(original)

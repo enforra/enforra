@@ -121,18 +121,58 @@ describe("what is read", { concurrency: true }, () => {
       assert.deepEqual(await look(folder, `python3 ${name}`), facts("not_read"), name);
   });
 
+  test("a package.json that is too large, or that only bun can read", async (t) => {
+    const scripts = { wipe: "echo 1" };
+    const folder = await project(t, {
+      "large/package.json": JSON.stringify({ scripts, more: " ".repeat(1_000_001) }),
+      "comment/package.json": '{ /* ours */ "scripts": {} }'
+    });
+    assert.deepEqual(await look(folder, "cd large && npm run wipe"), facts("not_read"));
+    assert.deepEqual(await look(folder, "cd comment && bun run wipe"), facts("not_read"));
+    assert.equal(await look(folder, "cd comment && npm run wipe"), undefined); // npm stops there as well
+  });
+
   test("PowerShell", async (t) => {
     const folder = await project(t, {
       "clean.ps1": "Remove-Item -Recurse C:\\data\n",
       "sub/fine.py": "print(1)\n"
     });
     const isPowerShell = true;
-    assert.deepEqual(await look(folder, ".\\clean.ps1", { isPowerShell }), facts("deletes_data"));
-    assert.deepEqual(
-      await look(folder, '& ".\\clean.ps1"', { isPowerShell }),
-      facts("deletes_data")
-    );
+    for (const command of [
+      ".\\clean.ps1",
+      "& .\\clean.ps1",
+      '& ".\\clean.ps1"',
+      ". .\\clean.ps1",
+      "pwsh -NoProfile -File .\\clean.ps1",
+      "if ($?) { .\\clean.ps1 }",
+      "$x = .\\clean.ps1",
+      "$x=.\\clean.ps1",
+      "$a = $b = .\\clean.ps1",
+      '$out = "$(.\\clean.ps1)"',
+      "$files | ForEach-Object { .\\clean.ps1 $_ }",
+      "Set-Location sub; ..\\clean.ps1",
+      'echo `"a`"; .\\clean.ps1'
+    ])
+      assert.deepEqual(
+        await look(folder, command, { isPowerShell }),
+        facts("deletes_data"),
+        command
+      );
     assert.deepEqual(await look(folder, "python sub\\fine.py", { isPowerShell }), facts());
+    for (const command of ["& $x", ". $x", "$x = & $y", '"a'])
+      assert.deepEqual(await look(folder, command, { isPowerShell }), facts("not_read"), command);
+    // Values start nothing.
+    for (const command of [
+      "$x = 5",
+      "$env:PORT='1'; npm test",
+      '$x = ".\\clean.ps1"',
+      "$x.Length -gt 1",
+      '"text"',
+      "[Environment]::CurrentDirectory",
+      "if ($?) { ls }"
+    ]) {
+      assert.equal(await look(folder, command, { isPowerShell }), undefined, command);
+    }
   });
 
   test("two programs can run one file, and each reads it in its own way", async (t) => {

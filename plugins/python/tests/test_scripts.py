@@ -34,8 +34,8 @@ def write(folder: Path, files: dict[str, str]) -> str:
     return str(folder)
 
 
-def look(folder: str, command: str) -> dict[str, bool] | None:
-    found = look_into_scripts(command, folder)
+def look(folder: str, command: str, **more: bool) -> dict[str, bool] | None:
+    found = look_into_scripts(command, folder, **more)
     return found and found.facts
 
 
@@ -96,6 +96,43 @@ def test_a_file_of_the_project_that_is_imported_and_cannot_be_read(tmp_path):
     folder = write(tmp_path, {"a.py": "import large\n", "large.py": " " * (MAX_SCRIPT_BYTES + 1)})
     write(tmp_path, {"b.py": "import program\n", "program.py": "\0"})
     assert look(folder, "python3 a.py") == look(folder, "python3 b.py") == facts("not_read")
+
+
+def test_a_package_json_that_is_too_large_or_that_only_bun_can_read(tmp_path):
+    large = json.dumps({"scripts": {"wipe": "echo 1"}, "more": " " * 1_000_001})
+    folder = write(tmp_path, {"large/package.json": large, "comment/package.json": '{ /* ours */ "scripts": {} }'})
+    assert look(folder, "cd large && npm run wipe") == facts("not_read")
+    assert look(folder, "cd comment && bun run wipe") == facts("not_read")
+    assert look(folder, "cd comment && npm run wipe") is None  # npm stops there as well
+
+
+@pytest.mark.parametrize(
+    ("command", "found"),
+    [
+        *(
+            (command, facts("deletes_data"))
+            for command in (
+                r".\clean.ps1", r"& .\clean.ps1", r'& ".\clean.ps1"', r". .\clean.ps1",
+                r"pwsh -NoProfile -File .\clean.ps1", r"if ($?) { .\clean.ps1 }", r"$x = .\clean.ps1",
+                r"$x=.\clean.ps1", r"$a = $b = .\clean.ps1", r'$out = "$(.\clean.ps1)"',
+                r"$files | ForEach-Object { .\clean.ps1 $_ }", r"Set-Location sub; ..\clean.ps1",
+                r'echo `"a`"; .\clean.ps1',
+            )
+        ),
+        (r"python sub\fine.py", facts()),
+        *((command, facts("not_read")) for command in ("& $x", ". $x", "$x = & $y", '"a')),
+        *(
+            (command, None)  # values start nothing
+            for command in (
+                "$x = 5", "$env:PORT='1'; npm test", r'$x = ".\clean.ps1"', "$x.Length -gt 1", '"text"',
+                "[Environment]::CurrentDirectory", "if ($?) { ls }",
+            )
+        ),
+    ],
+)  # fmt: skip
+def test_powershell(tmp_path, command, found):
+    folder = write(tmp_path, {"clean.ps1": "Remove-Item -Recurse C:\\data\n", "sub/fine.py": "print(1)\n"})
+    assert look(folder, command, is_powershell=True) == found
 
 
 def test_two_programs_can_run_one_file_and_each_reads_it_in_its_own_way(tmp_path):

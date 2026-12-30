@@ -607,6 +607,16 @@ describe("a patch in a shell command", () => {
       "$'*** Begin Patch\n[1 lines]"
     ],
     [
+      "an end with a word behind it",
+      "*** Begin Patch\n*** Add File: a\n+of the company\n*** End Patch typo\n+of the company",
+      "*** Begin Patch\n*** Add File: a\n[3 lines]"
+    ],
+    [
+      "an end like the one of another quote",
+      "*** Begin Patch\n*** Add File: a\n*** End Patch' typo\n+of the company",
+      "*** Begin Patch\n*** Add File: a\n[2 lines]"
+    ],
+    [
       "no line between the texts and the end",
       "*** Begin Patch\n+of the company\n*** End Patch",
       "*** Begin Patch\n[1 lines]\n*** End Patch"
@@ -618,6 +628,16 @@ describe("a patch in a shell command", () => {
       assert.match(problem, /^a patch has to stand alone/u);
     });
   }
+
+  test("a patch without an end hides no command behind it", () => {
+    const { input, problem } = sent(
+      "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a\n+of the company\n*** End Patch typo\nEOF\nrm -rf /"
+    );
+    assert.deepEqual(input, {
+      command: "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a\n[2 lines]\nEOF\nrm -rf /"
+    });
+    assert.match(problem, /^a patch has to stand alone/u);
+  });
 
   for (const [name, command] of [
     ["another program", `cat <<'EOF'\n${PATCH}\nEOF`],

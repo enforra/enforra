@@ -19,7 +19,8 @@ from .texts import last_word, meaning, same_name
 
 _COMMAND = frozenset({"command", "cmd"})
 _COMMANDS = frozenset({"commands", "cmds"})
-_IS_A_SHELL = re.compile(r"(?:^|_)(?:(?:ba|z)?sh|shell|pwsh|terminal|console|cmd|commands?)(?:_|$)")
+_IS_A_SHELL = re.compile(r"(?:^|_)(?:(?:ba|z)?sh|(?:power_?)?shell|pwsh|terminal|console|cmd|commands?)(?:_|$)")
+_IS_POWERSHELL = re.compile(r"(?:^|_)(?:power_?shell|pwsh)(?:_|$)")
 # What a tool like "bash" may call its command. In other tools, these are something else.
 _COMMAND_OF_A_SHELL = frozenset({"arg1", "code", "input", "line", "script", "text"})
 # {"command": "python3", "args": ["x.py"], "cwd": "app"}
@@ -34,8 +35,10 @@ def facts_about_scripts(tool: str, args: Any, folder: str, api_key: str) -> dict
     """
     from .scripts import look_into_scripts  # takes a moment to load, and most agents start no script
 
-    is_shell = _IS_A_SHELL.search(same_name(tool)) is not None
-    found = [one for command in _commands(args, is_shell) if (one := look_into_scripts(command, folder))]
+    name = same_name(tool)
+    commands = _commands(args, _IS_A_SHELL.search(name) is not None)
+    is_powershell = _IS_POWERSHELL.search(name) is not None
+    found = [one for command in commands if (one := look_into_scripts(command, folder, is_powershell))]
     if not found:
         return None
     facts: dict[str, Any] = {name: any(one.facts[name] for one in found) for name in found[0].facts}

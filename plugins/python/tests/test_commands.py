@@ -70,6 +70,9 @@ def run(request):
         ("run_bash", {"input": "python3 cleanup.py"}),
         ("BashTool", {"script": "python3 cleanup.py"}),
         ("shell", {"__arg1": "python3 cleanup.py"}),  # LangChain, for a tool with only one argument
+        ("powershell", {"script": "python3 cleanup.py"}),
+        ("PowerShell", {"command": r"$x = python3 .\cleanup.py"}),
+        ("pwsh", {"command": r"& .\cleanup.py"}),
     ],
 )
 def test_the_ways_in_which_tools_get_their_commands(enforra, run, tmp_path, tool, args):
@@ -150,6 +153,34 @@ def test_after_a_yes_only_the_same_script_runs(enforra, run, tmp_path, monkeypat
     thread.join()
     result = enforra.bodies("result")[-1]
     assert (result["status"], result["error_message"]) == ("failed", "ScriptChanged")
+
+
+@pytest.mark.parametrize("way", ["sync", "async"])
+def test_a_permit_that_somebody_keeps_is_for_the_same_script_only(enforra, tmp_path, way):
+    project(tmp_path, {"x.py": "print(1)\n"})
+    guard = Guard("support-agent", command_folder=tmp_path)
+    ran = []
+
+    def use(permit):
+        if way == "sync":
+            return guard.use(permit, ran.append)
+        return asyncio.run(guard.ause(permit, ran.append))
+
+    def ask():
+        args = {"command": "python3 x.py"}
+        return guard.ask("shell", args) if way == "sync" else asyncio.run(guard.aask("shell", args))
+
+    use(ask())
+    assert len(ran) == 1
+    kept = ask()
+    (tmp_path / "x.py").write_text("print(2)\n")
+    with pytest.raises(Blocked, match=CHANGED):
+        use(kept)
+    enforra.rules["shell"] = {**ALLOW, "enforcement_mode": "observe"}
+    kept = ask()
+    (tmp_path / "x.py").write_text("print(3)\n")
+    use(kept)
+    assert len(ran) == 2
 
 
 def test_another_script_does_not_run_either_when_no_person_was_asked(enforra, run, tmp_path):

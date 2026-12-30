@@ -13,7 +13,8 @@ export type Script = ScriptFacts & { fingerprint: string };
 
 const COMMAND = words("command cmd");
 const COMMANDS = words("commands cmds");
-const IS_A_SHELL = /(?:^|_)(?:(?:ba|z)?sh|shell|pwsh|terminal|console|cmd|commands?)(?:_|$)/u;
+const IS_A_SHELL =
+  /(?:^|_)(?:(?:ba|z)?sh|(?:power_?)?shell|pwsh|terminal|console|cmd|commands?)(?:_|$)/u;
 const IS_POWERSHELL = /(?:^|_)(?:power_?shell|pwsh)(?:_|$)/u;
 /** What a tool like "bash" may call its command. In other tools, these are something else. */
 const COMMAND_OF_A_SHELL = words("arg1 code input line script text");

@@ -91,7 +91,9 @@ test("the ways in which tools get their commands", async (t) => {
     ["run_bash", { input: command }], // LangChain calls the argument of a tool that has only one "input"
     ["BashTool", { script: command }],
     ["shell", { __arg1: command }],
-    ["powershell", { command: ".\\clean.ps1" }]
+    ["powershell", { command: ".\\clean.ps1" }],
+    ["powershell", { script: ".\\clean.ps1" }],
+    ["PowerShell", { command: "$x = & .\\clean.ps1" }]
   ];
   for (const [tool, args] of calls) {
     await run(tool, args, { commandFolder });
@@ -194,6 +196,28 @@ test("after a yes, only the same script runs", async (t) => {
     at.enforra.bodies("result").map(({ status, error_message }) => [status, error_message]),
     [["failed", "ScriptChanged"]]
   );
+});
+
+test("a run that is cancelled while the script is read once more never runs the tool", async (t) => {
+  const commandFolder = await project(t, { "x.py": "print(1)\n" });
+  const controller = new AbortController();
+  const { signal } = controller;
+  const stopWhenAborted = signal.throwIfAborted.bind(signal);
+  signal.throwIfAborted = (): void => {
+    stopWhenAborted();
+    setImmediate(() => controller.abort());
+  };
+  let hasRun = false;
+  const call = new Guard({ agentKey: "a", commandFolder }).run(
+    "shell",
+    { command: "python3 x.py" },
+    () => {
+      hasRun = true;
+    },
+    { signal }
+  );
+  await assert.rejects(call, { name: "AbortError" });
+  assert.equal(hasRun, false);
 });
 
 test("another script does not run either when no person was asked, except in a project that only watches", async (t) => {

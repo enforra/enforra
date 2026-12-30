@@ -183,7 +183,7 @@ Nine things to know:
 - It follows the files of your project that a script in Python, JavaScript or TypeScript imports, and looks at the functions and classes that the script uses. It does not look into packages, nor into what those files import in turn.
 - It reads the line of `package.json` that `npm run build`, `pnpm build`, `yarn test` or `npm ci` starts. It does not look into what `make`, `pytest`, `pnpm --filter shop build` and other programs start by their own settings, nor into whole programs (`go run .`, `cargo run`).
 - A file with functions that a script for the shell loads through a variable (`source "$DIR/lib.sh"`) is only watched for changes.
-- It reads commands as bash, sh and zsh do. In PowerShell, a script counts as not read.
+- It reads commands as bash, sh and zsh do. In a tool with `powershell` or `pwsh` in its name, it reads them as PowerShell does.
 - After the last look, a few milliseconds pass until your tool starts the command. Give the agent a user of its own that can delete little.
 
 ### See for yourself

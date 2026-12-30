@@ -19,7 +19,6 @@ import stat
 from collections import deque
 from collections.abc import Callable, Container, Iterable, Iterator
 from dataclasses import dataclass, field, replace
-from itertools import takewhile
 from typing import Any
 
 MAX_SCRIPT_BYTES = 1_000_000
@@ -339,15 +338,15 @@ class Found:
     seen: str
 
 
-def look_into_scripts(command: str, folder: str) -> Found | None:
+def look_into_scripts(command: str, folder: str, is_powershell: bool = False) -> Found | None:
     """What the scripts do that this command starts in this folder, or None when it starts none."""
     try:
-        return _read_scripts(command, folder)
+        return _read_scripts(command, folder, is_powershell)
     except Exception:  # whatever it was, the script was not read
         return Found({**NOTHING_FOUND, "not_read": True}, "failed")
 
 
-def _read_scripts(command: str, folder: str) -> Found | None:
+def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | None:
     facts = dict(NOTHING_FOUND)
     seen: list[Any] = []
     known: dict[tuple[str, str], bool] = {}  # and whether they show all variables on the screen
@@ -357,7 +356,7 @@ def _read_scripts(command: str, folder: str) -> Found | None:
     size = 0
     shared = _Shared()
     # The command itself is sent, so only its scripts are looked into. `is_own`: it is the command and no script.
-    started = _started_by(command, [folder], _Lines(shared))
+    started = _started_by(command, [folder], _Lines(shared, is_powershell=is_powershell))
     waiting = deque([(started.scripts, started.folders, True, False)])
 
     def look_into_loaded(file: _File, kind: str, folders: list[str], given: _Lines) -> None:
@@ -368,11 +367,12 @@ def _read_scripts(command: str, folder: str) -> Found | None:
             loaded.add((one.path, part))
             seen.append([one.path, one.state if one.text is None else one.text])
             size += len(part)
+            around = _once([*folders, os.path.dirname(one.path)])
             if one.text is None or size > MAX_BYTES:
                 facts["not_read"] = True
             else:
-                inner = _look_into(part, kind, folders, facts, replace(given, is_loaded=True))
-                waiting.append((inner, folders, False, True))
+                inner = _look_into(part, kind, around, facts, replace(given, is_loaded=True))
+                waiting.append((inner, around, False, True))
 
     while waiting:
         scripts, folders, is_own, are_caught = waiting.popleft()
@@ -527,6 +527,10 @@ DEFINES = _pattern(
     r"(?:function\b|\([^\n]*(?:=>|[({,]\s*$)|\w+\s*=>))"
     r"|^(?:module\.)?exports\.(\w+)\s*=\s*(?:async\b\s*)?(?:function\b|\([^\n]*(?:=>|[({,]\s*$)|\w+\s*=>)"
 )
+# `export default function wipe() {`: whoever imports it gives it a name of their own.
+IS_DEFAULT = _pattern(r"^(?:export\s+default\b|(?:module\.)?exports\.default\s*=)")
+# `clean`, `clean, { a }`, `{ default as clean }`
+TAKES_DEFAULT = _pattern(r"^\s*[^\s{}*,]+\s*(?:,|$)|\bdefault\b")
 # `if __name__ == "__main__":` runs only when the file is started itself.
 ONLY_WHEN_STARTED = _pattern(r"^if\s*\(?\s*(?:__name__\s*==|require\.main\s*===|import\.meta\.(?:main|url)\b)")
 WORDS = _pattern(r"[A-Za-z_]\w*")
@@ -552,18 +556,19 @@ def _loaded_by(script: _File, kind: str, folders: list[str]) -> list[tuple[_File
     waiting: deque[tuple[str, str, set[str] | None]] = deque([(script.path, text, None)])
     while waiting:
         path, text, wanted = waiting.popleft()
-        for place in _imported_by(path, text, kind, folders, names_in, wanted):
+        for place, is_default in _imported_by(path, text, kind, folders, names_in, wanted, names).items():
             if place == script.path or place in found or len(found) >= MAX_LOADED:
                 continue
             files = _files_at([place])
             file = files[0] if files else _File(place)
-            part = _part_that_runs(file.text or "", names)
+            part = _part_that_runs(file.text or "", names, is_default)
             found[place] = (file, part)
             code = part if HANDS_ON.match(os.path.basename(place)) else "\n".join(EXPORTS_FROM.findall(part))
             if code:
                 own = IMPORTS_IN_PYTHON.sub(" ", IMPORTS.sub(" ", part))
                 own = LISTED_NAME.sub(" ", own)  # __all__ = ["a", "b"] lists every name
-                waiting.append((place, code, {*names, *WORDS.findall(own)}))
+                handed_on = {*names, *WORDS.findall(own)}
+                waiting.append((place, code, {*handed_on, "default"} if is_default else handed_on))
     return list(found.values())
 
 
@@ -589,8 +594,10 @@ def _imported_by(
     folders: list[str],
     names_in: Callable[[str], frozenset[str]],
     wanted: set[str] | None,
-) -> list[str]:
-    """With `wanted`, only the files that one of these names comes from."""
+    used: set[str],
+) -> dict[str, bool]:
+    """The files, and whether their default export is used. With `wanted`, only those that one of these names comes
+    from."""
     code = _without_comments(text, kind)
 
     def is_wanted(names: str | None) -> bool:
@@ -598,21 +605,32 @@ def _imported_by(
 
     if kind == "python":
         return _modules_of(code, path, folders, names_in, is_wanted)
-    imports = IMPORTS.finditer(IMPORTS_A_TYPE.sub(" ", code))
-    targets = _once(_resolve(os.path.dirname(path), one[2]) for one in imports if is_wanted(one[1]))
-    found = []
-    for target in targets[:MAX_PLACES]:
+    targets: dict[str, bool] = {}
+    for one in IMPORTS.finditer(IMPORTS_A_TYPE.sub(" ", code)):
+        names, to = one.groups()
+        if not is_wanted(names):
+            continue
+        if names is None or "*" in names:  # `lib.default()`
+            is_default = "default" in (used if wanted is None else wanted)
+        else:
+            is_default = TAKES_DEFAULT.search(names) is not None
+        target = _resolve(os.path.dirname(path), to)
+        targets[target] = targets.get(target, False) or is_default
+    found = {}
+    for target, is_default in list(targets.items())[:MAX_PLACES]:
         folder, name = os.path.split(target)
         near = names_in(folder)
         # './x.js' can be x.ts, and './x' can be x.js, x.ts or x/index.js.
         files = [name, ENDS_LIKE_JAVASCRIPT.sub(r".\1ts\2", name), *(f"{name}.{end}" for end in ENDINGS)]
         file = next((one for one in files if IS_JAVASCRIPT.search(one) and one in near), None)
         if file:
-            found.append(os.path.join(folder, file))
+            found[os.path.join(folder, file)] = is_default
         elif name in near:
             inside = names_in(target)
-            found += [os.path.join(target, one) for end in ENDINGS if (one := f"index.{end}") in inside][:1]
-    return _once(found)
+            index = next((f"index.{end}" for end in ENDINGS if f"index.{end}" in inside), None)
+            if index:
+                found[os.path.join(target, index)] = is_default
+    return found
 
 
 def _modules_of(
@@ -621,7 +639,7 @@ def _modules_of(
     folders: list[str],
     names_in: Callable[[str], frozenset[str]],
     is_wanted: Callable[[str | None], bool],
-) -> list[str]:
+) -> dict[str, bool]:
     """`from tools.cleaner import wipe` runs tools/__init__.py and tools/cleaner.py, or tools/cleaner/__init__.py and
     tools/cleaner/wipe.py."""
     roots = [*folders, *(os.path.join(folder, "src") for folder in folders)]
@@ -642,6 +660,8 @@ def _modules_of(
     for module, places in list(modules.items())[:MAX_PLACES]:
         for place in places:
             folder = place
+            if module.startswith(".") and "__init__.py" in names_in(folder):  # from . import wipe
+                found.append(os.path.join(folder, "__init__.py"))
             for name in filter(None, module.split(".")):
                 near = names_in(folder)
                 if f"{name}.py" in near:
@@ -651,18 +671,20 @@ def _modules_of(
                 folder = os.path.join(folder, name)
                 if "__init__.py" in names_in(folder):
                     found.append(os.path.join(folder, "__init__.py"))
-    return _once(found)
+    return dict.fromkeys(found, False)
 
 
-def _part_that_runs(text: str, names: set[str]) -> str:
+def _part_that_runs(text: str, names: set[str], is_default_used: bool) -> str:
     """Everything on the first level of a file, and the functions and classes there with one of these names. One of them
     can use the next one."""
     blocks = _blocks_of(text)
     by_name: dict[str, list[int]] = {}
-    for at, (name, _) in enumerate(blocks):
+    for at, (name, *_) in enumerate(blocks):
         if name is not None:
             by_name.setdefault(name, []).append(at)
-    waiting = [at for at, (name, _) in enumerate(blocks) if name is None]
+    waiting = [
+        at for at, (name, is_default, _) in enumerate(blocks) if name is None or (is_default and is_default_used)
+    ]
     used = set(waiting)
 
     def use(name: str) -> None:
@@ -673,15 +695,15 @@ def _part_that_runs(text: str, names: set[str]) -> str:
     for name in names:
         use(name)
     while waiting:
-        for name in WORDS.findall(blocks[waiting.pop()][1]):
+        for name in WORDS.findall(blocks[waiting.pop()][2]):
             use(name)
-    return "\n".join(block for at, (_, block) in enumerate(blocks) if at in used)
+    return "\n".join(block for at, (*_, block) in enumerate(blocks) if at in used)
 
 
-def _blocks_of(text: str) -> list[tuple[str | None, str]]:
+def _blocks_of(text: str) -> list[tuple[str | None, bool, str]]:
     """A file in pieces: each function and class of the first level with its name, and the lines between them without
-    one."""
-    names: list[str | None] = []
+    one. And whether it is the default export."""
+    names: list[tuple[str | None, bool]] = []
     blocks: list[list[str]] = []
     is_decorated = False
     for line in text.split("\n"):
@@ -690,16 +712,17 @@ def _blocks_of(text: str) -> list[tuple[str | None, str]]:
             continue
         found = DEFINES.match(line)
         name = next((one for one in found.groups() if one), None) if found else None
+        own = (name, IS_DEFAULT.match(line) is not None)
         if is_decorated:
-            names[-1] = name
+            names[-1] = own
             blocks[-1].append(line)
         else:
-            names.append(name)
+            names.append(own)
             blocks.append([line])
         is_decorated = line.startswith("@")
     return [
-        (name, "\n".join(lines))
-        for name, lines in zip(names, blocks, strict=True)
+        (*own, "\n".join(lines))
+        for own, lines in zip(names, blocks, strict=True)
         if not ONLY_WHEN_STARTED.match(lines[0])
     ]
 
@@ -841,6 +864,7 @@ class _Command:
     level: int = 0  # how many brackets are open around it, and the last of them
     group: _Group | None = None
     goes_to: str = ""  # env >&5
+    is_called: bool = False  # & $x in PowerShell
     are_several: bool = False  # it only stands for several in brackets, as in `(a; b) | c`
     of: _Command | None = None  # the one that stands there, when values were put in for its variables
 
@@ -864,6 +888,7 @@ class _Entry:
     names: tuple[str, ...]
     folder: str
     handed_on: str = ""
+    is_bun: bool = False
 
 
 @dataclass(eq=False, slots=True)
@@ -930,6 +955,7 @@ class _Lines:
     is_caught: bool = False
     can_be_called: bool = False
     is_loaded: bool = False  # another file imports it
+    is_powershell: bool = False
     variables: _ValuesOf | None = None
     read: dict[str, _Line] = field(default_factory=dict)
 
@@ -986,7 +1012,7 @@ def _started_by(text: str, folders: list[str], lines: _Lines, is_strict: bool = 
 def _read_once(text: str, lines: _Lines) -> _Line:
     if text in lines.read:
         return lines.read[text]
-    readings, variables = _readings_of(text), None
+    readings, variables = _readings_of(text, lines.is_powershell), None
     if lines.variables:
         values = [_variables_of(_given_in(commands), lines, lines.variables) for commands in readings]
         readings = [
@@ -1070,19 +1096,22 @@ def _started_in(found: list[_Command], folders: list[str], is_strict: bool, dept
             add(file(one, kind), is_maybe)
         return bool(files)
 
+    def add_imports_of(code: str, kind: str) -> None:
+        places = [os.path.join(folder, "code") for folder in where]
+        add(_Script(kind, places, text=code, is_inline=True), True)
+
     def look_into_inline(code: str, is_open: bool, kind: str) -> None:
         """`-c '...'` stands in the command and is sent with it, so Enforra reads it there. Here it is about the files
         that it runs."""
         if is_strict and is_open and IS_PUT_IN.search(code):
             add(_Script(is_unseen=True))  # python3 -c "$(cat x.py)"
         codes.append(code)
-        if kind in ("python", "node"):  # what it imports
-            places = [os.path.join(folder, "code") for folder in where]
-            add(_Script(kind, places, text=code, is_inline=True), True)
+        if kind in ("python", "node"):
+            add_imports_of(code, kind)
         for line in _lines_in(code, kind):
             inside(line, True)
 
-    def look_at_module(module: _Word, rest: list[_Word], is_maybe: bool | str) -> None:
+    def look_at_module(module: _Word, rest: list[_Word], is_maybe: bool | str, turn: int = 0) -> None:
         sources = _sources_of(module.text, rest)  # python3 -m papermill x.ipynb
         for source, _, is_another in sources:
             add(file(source), is_maybe or is_another)
@@ -1096,13 +1125,23 @@ def _started_in(found: list[_Command], folders: list[str], is_strict: bool, dept
             if script:
                 add(file(script, "python"), is_maybe)
                 return
+            following = next((at for at, word in enumerate(rest, 1) if word.text == "-m"), len(rest))
+            if following < len(rest):  # python3 -m coverage run -m tools.clean
+                if turn < MAX_NESTED:
+                    look_at_module(rest[following], rest[following + 1 :], is_maybe, turn + 1)
+                else:
+                    add(_Script(is_unseen=True))
+                return
         path = module.text.replace(".", "/")
-        alone, in_folder = (file(replace(module, text=path + end), "python") for end in (".py", "/__main__.py"))
+        names = [one + end for one in (path, f"src/{path}") for end in (".py", "/__main__.py")]
+        alone, *others = (file(replace(module, text=name), "python") for name in names)
         if alone.is_unseen:
             add(alone, is_maybe)
             return
         is_new = not is_runner and path.split("/")[0] not in INSTALLED_MODULES
-        add(replace(alone, paths=[*(alone.paths or ()), *(in_folder.paths or ())], is_new=is_new), True)
+        places = [place for one in (alone, *others) for place in one.paths or ()]
+        add(replace(alone, paths=places, is_new=is_new), True)
+        add_imports_of(f"import {module.text}", "python")  # tools/__init__.py runs before tools/clean.py
 
     def look_at_setting(word: _Word) -> None:
         """BASH_ENV=x.sh, NODE_OPTIONS='--require ./x.js', PAGER='sh x.sh': the program that comes then starts it."""
@@ -1148,14 +1187,15 @@ def _started_in(found: list[_Command], folders: list[str], is_strict: bool, dept
                 add(_Script(is_unseen=True), is_maybe)
             elif all(map(_sets_up, args)):
                 return
-            elif len(args) != 1 or not add_put_in(args[0], "shell", is_maybe):
+            elif len(args) != 1 or not add_put_in(args[0], "other" if lines.is_powershell else "shell", is_maybe):
                 inside(" ".join(word.text for word in args), is_maybe)
             return
         if name in ("source", ".") and args and not program.is_filled:
             home = os.path.expanduser("~") + "/"
             path = args[0].text[len(home) :] if args[0].text.startswith(home) else ""
             if args[0].is_open or not STARTS_WITH.match(path):
-                add(replace(file(args[0], "shell"), is_library=args[0].is_filled), is_maybe)
+                library = file(args[0], "other" if lines.is_powershell else "shell")
+                add(replace(library, is_library=args[0].is_filled), is_maybe)
             return
         if name == "find":
             for part in _run_by_find(args):
@@ -1330,8 +1370,8 @@ MANAGES_PACKAGES = _words("npm pnpm yarn bun")
 IN_A_FOLDER = _pattern(r"^(?:-C|--(?:prefix|dir|cwd))(?:=([\s\S]*))?$")
 # `pnpm --filter shop build`: nobody can tell here where that package lies.
 OF_OTHER_PACKAGES = _pattern(r"^(?:-[rwF]|-ws|--(?:recursive|workspaces?|filter))(?:=|$)")
-SHORT_FOR = {"t": "test", "tst": "test", "i": "install", "ci": "install"}
-RUN_BY_NPM = _words("test start stop restart install")
+SHORT_FOR = {"t": "test", "tst": "test", "i": "install", "ci": "install", "clean-install": "install"}
+RUN_BY_NPM = _words("test start stop restart")
 HAS_A_PATH = _pattern(r"[./\\]")
 IS_A_SLASH = _pattern(r"[/\\]")
 
@@ -1340,40 +1380,47 @@ def _line_of_a_package(manager: str, args: list[_Word]) -> _Entry | None:
     """`npm run build`, `pnpm -C app build`, `npm ci`"""
     if manager not in MANAGES_PACKAGES:
         return None
-    # npm takes its options wherever they stand: `npm run build -w web`. The others hand them on behind the name.
-    own = takewhile(lambda word: word.text != "--", args)
-    if manager == "npm" and any(OF_OTHER_PACKAGES.match(word.text) for word in own):
-        return None
+    is_npm, is_bun = manager == "npm", manager == "bun"
     folder: _Word | None = _Word(".")
-    is_run = False
+    is_run = is_end = False
+    name = None
+    words = []  # behind the name
     at = 0
     while at < len(args):
         word, text = args[at], args[at].text
-        option = IN_A_FOLDER.match(text)
         at += 1
-        if OF_OTHER_PACKAGES.match(text):
+        # npm takes its options wherever they stand: `npm run build --prefix app`. The others hand them on behind the
+        # name.
+        is_option = name is None or (is_npm and not is_end)
+        option = IN_A_FOLDER.match(text) if is_option else None
+        if is_option and OF_OTHER_PACKAGES.match(text):
             return None
         if option:
             folder = replace(word, text=option[1]) if option[1] is not None else args[at] if at < len(args) else None
             at += option[1] is None
             if not folder or folder.is_open or _is_on_the_network(folder.text):
                 return None
+        elif text == "--":
+            is_end = True
+        elif name is not None:
+            words.append(word)
         elif not is_run and text in ("run", "run-script"):
             is_run = True
         elif not text.startswith("-"):
             name = text if is_run else SHORT_FOR.get(text, text)
-            words = [one for one in args[at:] if one.text != "--"]
-            if not is_run and manager == "npm" and name not in RUN_BY_NPM:
-                return None
-            if not is_run and name == "install" and any(not one.text.startswith("-") for one in words):
-                return None  # npm install lodash
-            if manager == "bun" and HAS_A_PATH.search(name):
-                return None  # bun x.ts
-            if name == "install":
-                return _Entry((name,) if is_run else ("install", "prepare"), folder.text if folder else ".")
-            quoted = [f'"{one.text}"' if one.is_open else _quoted(one.text) for one in words]
-            return _Entry((name,), folder.text if folder else ".", "".join(f" {one}" for one in quoted))
-    return _Entry(("install", "prepare"), folder.text if folder else ".") if manager == "yarn" and not is_run else None
+    if name is None and manager == "yarn" and not is_run:
+        name = "install"
+    if name is None or (is_bun and HAS_A_PATH.search(name)):  # bun x.ts
+        return None
+    place = folder.text if folder else "."
+    if is_run or name != "install":
+        if not is_run and is_npm and name not in RUN_BY_NPM:
+            return None
+        quoted = (f'"{one.text}"' if one.is_open else _quoted(one.text) for one in words)
+        return _Entry((name,), place, "".join(f" {one}" for one in quoted), is_bun)
+    if any(not one.text.startswith("-") for one in words):
+        return None  # npm install lodash
+    return _Entry(("install", "prepare"), place, is_bun=is_bun)
 
 
 def _quoted(text: str) -> str:
@@ -1383,13 +1430,25 @@ def _quoted(text: str) -> str:
 def _lines_of_packages(paths: list[str], entry: _Entry, text: str | None) -> list[_File]:
     """These lines, from the next package.json. `text` is there when the command itself writes that file."""
     lines = []
+    first = entry.names[0]
     for path in paths:
         file = _File(path, text=text) if text is not None else _next_package(os.path.dirname(path))
-        scripts = _scripts_in(file.text) if file and file.text is not None else {}
-        names = [f"{way}{name}" for name in entry.names for way in ("pre", "", "post")]
-        found = [scripts[name] + (entry.handed_on if name == entry.names[0] else "") for name in names if name in scripts]
-        if file and found:
-            name = f"package.json {IS_A_SLASH.sub(' ', entry.names[0])}"
+        if not file:
+            continue
+        scripts = None if file.text is None else _scripts_in(file.text)
+        if scripts is None:
+            # Nobody can say here what it starts. The others stop at a mistake in it, but bun reads one with comments.
+            if file.text is None or entry.is_bun:
+                lines.append(replace(file, text=None, state=file.state if file.text is None else file.text))
+            continue
+        # Without a line of their own, `npm start` runs server.js, and `npm restart` runs the lines for stop and start.
+        if first == "start":
+            scripts.setdefault("start", "node server.js")
+        names = ("restart", "stop", "start") if first == "restart" and first not in scripts else entry.names
+        every = [f"{way}{name}" for name in names for way in ("pre", "", "post")]
+        found = [scripts[name] + (entry.handed_on if name == first else "") for name in every if name in scripts]
+        if found:
+            name = f"package.json {IS_A_SLASH.sub(' ', first)}"
             lines.append(_File(os.path.join(os.path.dirname(file.path), name), text="\n".join(found)))
     return lines
 
@@ -1404,11 +1463,12 @@ def _next_package(folder: str) -> _File | None:
     return None
 
 
-def _scripts_in(text: str) -> dict[str, str]:
+def _scripts_in(text: str) -> dict[str, str] | None:
+    """None when it cannot be read."""
     try:
-        found = json.loads(text)
-    except (ValueError, RecursionError):
-        return {}
+        found = json.loads(text.removeprefix("\ufeff"))
+    except ValueError:
+        return None
     scripts = found.get("scripts") if isinstance(found, dict) else None
     entries = scripts.items() if isinstance(scripts, dict) else ()
     return {name: line for name, line in entries if isinstance(line, str)}
@@ -1918,19 +1978,23 @@ class _Reading:
     home: str | None
     is_here: bool
     left: int  # brackets in brackets are read more than once. That has to come to an end
+    is_powershell: bool = False
     nested: int = 0  # ${x:-${y:-...}} and $(( $(( ... )) ))
     is_different: bool = False
 
 
-def _readings_of(text: str) -> list[list[_Command]]:
+def _readings_of(text: str, is_powershell: bool = False) -> list[list[_Command]]:
     """The commands in a text for the shell, with quotes and backslashes resolved. Where the text cannot be followed,
     there is a command that `is_cut`. This is one list, or one for each shell where they read the text differently."""
     home = None if SETS_HOME.search(text) else os.path.expanduser("~")
     is_here = not SETS_PWD.search(text)
     readings = []
     for shell in SHELLS:
-        reading = _Reading([], shell, home, is_here, left=20 * len(text) + 10_000)
+        reading = _Reading([], shell, home, is_here, left=20 * len(text) + 10_000, is_powershell=is_powershell)
         _read_shell(text, reading)
+        if is_powershell:
+            for command in reading.commands:
+                command.words = _without_value(command)
         readings.append(reading.commands)
         if not reading.is_different:
             break
@@ -1938,6 +2002,34 @@ def _readings_of(text: str) -> list[list[_Command]]:
     if all(any(command.is_cut for command in commands) for commands in readings):
         return readings
     return [[command for command in commands if not command.is_unfinished] for commands in readings]
+
+
+IS_GIVEN = _pattern(r"^[$\[]")
+GIVES = _pattern(r"^(?:[-+*/%]|\?\?)?=$")
+IS_FILLED_IN = _pattern(r"[$*?\[]")
+IS_A_VALUE_THERE = _pattern(r"^[$\[@\d-]")
+
+
+def _without_value(command: _Command) -> list[_Word]:
+    """The words of a command in PowerShell. `$x = python x.py` runs what stands behind the `=`. `$x.Length -gt 1`,
+    "text" and @(1, 2) are values, and only `& $x` starts a program."""
+    words = command.words
+    if command.is_called or command.is_cut:
+        return words
+    for _ in range(MAX_NESTED):
+        if not words:
+            break
+        first = words[0]
+        is_given = IS_GIVEN.match(first.text) is not None
+        value = first.text.partition("=")[2] if is_given else ""
+        if is_given and len(words) > 1 and GIVES.match(words[1].text):
+            words = words[2:]
+        elif value:  # $x=python x.py
+            is_open = IS_FILLED_IN.search(value) is not None
+            words = [replace(first, text=value, is_open=is_open), *words[1:]]
+        else:
+            return [] if first.is_quoted or IS_A_VALUE_THERE.match(first.text) else words
+    return words
 
 
 IS_OWN_FOLDER = _pattern(r"^\$(?:0|BASH_SOURCE|\{(?:0|BASH_SOURCE(?:\[0\])?)\})$")
@@ -2044,14 +2136,16 @@ class _Reader:
     """Reads a text up to the bracket that closes it. What stands in `$( )` has a reader of its own."""
 
     __slots__ = (
-        "at", "cases", "command", "costs", "depth", "groups", "inside", "is_before", "is_first", "is_plain", "is_start",
-        "is_test", "length", "no_sums", "opener", "reading", "redirect", "text", "unclear", "unclear_at", "waiting",
-        "word",
+        "at", "cases", "command", "costs", "depth", "escape", "groups", "inside", "is_before", "is_first", "is_plain",
+        "is_powershell", "is_start", "is_test", "length", "no_sums", "opener", "reading", "redirect", "text", "unclear",
+        "unclear_at", "waiting", "word",
     )  # fmt: skip
 
     def __init__(self, text: str, reading: _Reading, depth: int, at: int = 0, no_sums: set[int] | None = None) -> None:
         self.text, self.length, self.at = text, len(text), at
         self.reading, self.depth = reading, depth
+        self.is_powershell = reading.is_powershell
+        self.escape = "`" if reading.is_powershell else "\\"
         self.no_sums: set[int] = set() if no_sums is None else no_sums
         self.costs: dict[int, int] = {}  # brackets that are known to open no sum, and what it takes to find that out
         self.waiting: list[_Waiting] = []  # documents that begin after this line
@@ -2106,6 +2200,8 @@ class _Reader:
         if word is None:
             word = self.word = _Word()
         if more:
+            if self.is_powershell:
+                more = more.replace("\\", "/")
             word.pieces = (word.pieces, more)
             word.size += len(more)
         if is_open:
@@ -2248,6 +2344,8 @@ class _Reader:
 
     def is_put_in_a_file(self) -> bool:
         """Whether a `(` after this `=` runs what stands in it: `a =(b)` and `x==(b)` in zsh. But `x=(b)` is a list."""
+        if self.is_powershell:
+            return False
         so_far = _joined(self.word.pieces) if self.word else ""
         return MAY_COME_BEFORE_BRACKETS.match(so_far) is not None and self.only("zsh")
 
@@ -2282,7 +2380,8 @@ class _Reader:
             is_condition = False
         is_list = word is not None and not word.is_quoted and IS_A_LIST.match(_joined(word.pieces)) is not None
         is_pattern = word is not None or not self.is_start or bool(self.redirect) or self.is_after_or()
-        is_pattern = is_pattern and not is_condition and not is_list and not self.is_function()
+        is_pattern = is_pattern and not is_condition and not is_list and not self.is_powershell
+        is_pattern = is_pattern and not self.is_function()
         is_in_word = is_list or is_pattern
         words = command.words[:50] if is_in_word else []
         groups.append(
@@ -2452,7 +2551,7 @@ class _Reader:
                 more = len(found[0][: reading.left])
                 self.at += more
                 reading.left -= more - 1
-            elif char == "\\":
+            elif char == self.escape:
                 self.at += 2
             # Inside of quotes, a ' is an ordinary character for sh in "${x:-it's}", and for zsh also in "${x%'}'}".
             elif char == "'" and within and not (self.only("bash") if has_value else self.only("bash", "sh")):
@@ -2477,17 +2576,17 @@ class _Reader:
         character."""
         text, at, home = self.text, self.at, self.reading.home
         char = text[at]
-        if char == "`":
+        if char == "`" and not self.is_powershell:
             self.old_brackets(within)
         elif char != "$":
             return False
         elif text.startswith("$(", at):
-            if text.startswith("$((", at) and self.calculates("$(("):
+            if not self.is_powershell and text.startswith("$((", at) and self.calculates("$(("):
                 self.put(PUT_IN, True)
             else:
                 self.at += 2
                 self.fill(self.read_brackets())
-        elif text.startswith("$[", at) and self.calculates("$["):
+        elif not self.is_powershell and text.startswith("$[", at) and self.calculates("$["):
             self.put(PUT_IN, True)
         else:
             at = self.at
@@ -2524,7 +2623,7 @@ class _Reader:
             self.put("", False, True)
             self.at = at + 1
             self.quoted('"')
-        elif char != "$" or text[at + 1 : at + 2] not in ("'", '"'):
+        elif self.is_powershell or char != "$" or text[at + 1 : at + 2] not in ("'", '"'):
             return False
         elif text[at + 1] == '"':
             if not self.only("bash"):
@@ -2558,7 +2657,7 @@ class _Reader:
         text, length = self.text, self.length
         while self.at < length and text[self.at] != until and not self.is_spent():
             char = text[self.at]
-            if char == "\\" and self.at + 1 < length:
+            if char == self.escape and self.at + 1 < length:
                 after = text[self.at + 1]
                 if after != "\n":
                     self.put(after if after in "$`\\" or after == until else char + after)
@@ -2600,13 +2699,14 @@ class _Reader:
             if char in " \t\r":
                 self.end_word()
                 self.at = at + 1
-            elif char == "\\":
+            elif char == self.escape:
                 if text[at + 1 : at + 2] != "\n":
                     self.put(text[at + 1 : at + 2], False, True)
                 self.at = at + 2
             elif char in "'\"`$":
-                if not self.quote():
-                    self.expand("")
+                if not self.quote() and not self.expand(""):
+                    self.put(char)
+                    self.at = at + 1
             elif (
                 char == "#"
                 and self.word is None
@@ -2649,7 +2749,7 @@ class _Reader:
                         self.at = at + 1
                         cases[-1].is_in_brackets = True
                         continue
-                    if text.startswith("((", at) and not self.is_test and not self.redirect:
+                    if text.startswith("((", at) and not self.is_powershell and not self.is_test and not self.redirect:
                         is_alone = self.word is None or (self.is_start and self.is_one_of(OWN_WORDS))
                         if is_alone and self.calculates("(("):
                             self.end_word()
@@ -2662,6 +2762,7 @@ class _Reader:
                     closed = groups.pop()
                 self.at += len(operator)
                 self.end_command(operator, is_pattern)
+                self.command.is_called = operator == "&" and self.is_powershell
                 if closed and closed.is_in_word:
                     self.go_on(closed)
                 if closed and closed.is_unclear:
@@ -2676,6 +2777,9 @@ class _Reader:
                 and ENDS_A_HOME.match(text[at + 1 : at + 2])
             ):
                 self.put(home)
+                self.at = at + 1
+            elif self.is_powershell and char in "{}":  # ForEach-Object { .\x.ps1 $_ }
+                self.end_command(";")
                 self.at = at + 1
             elif (
                 char == "}"
@@ -2704,6 +2808,7 @@ class _Reader:
                 and (self.is_before or self.is_start)
                 and self.word
                 and not self.word.is_quoted
+                and not self.is_powershell
                 and self.word.size < 200
                 and IS_A_NAME.match(_joined(self.word.pieces))
                 and self.calculates("[")
@@ -3226,7 +3331,7 @@ STILL_THE_PATH = _pattern(
 FOLDERS_IN_CODE = {
     "PWD": _pattern(
         r"\b(?:process\.cwd|os\.getcwd|(?:pathlib\.)?Path\.cwd|os\.Getwd)\(\)|\bDir\.pwd\b"
-        r"|\bimport\.meta\.(?:url|dirname)\b|\b(?:__dirname|__file__|__FILE__|__DIR__|__dir__)\b"
+        r"|\bimport\.meta\.(?:url|dirname)\b|\b__(?:dirname|filename|file__|FILE__|DIR__|dir__)\b"
     ),
     "TMPDIR": _pattern(
         r"\b(?:os\.tmpdir|tmpdir|tempfile\.gettempdir|os\.TempDir|sys_get_temp_dir)\(\)|\bDir\.tmpdir\b"
@@ -3256,6 +3361,21 @@ ENDS_A_LOOP = _pattern(r"""[:{][^:{'"]*$|\)\s*\{?[^'"]*$""")
 NAMES = _pattern(r"[A-Za-z_]\w*")
 
 
+# new URL('./x.sh', import.meta.url), require('path').join(...), Path(__file__).resolve().parents[1]
+BESIDE_THE_SCRIPT = _pattern(
+    r"""\bnew URL\(\s{0,9}("[^"\n]{1,300}"|'[^'\n]{1,300}'|`[^`\n]{1,300}`)\s{0,9},\s{0,9}import\.meta\.url\s{0,9}\)"""
+)
+LOADS_PATH = _pattern(r"""\brequire\(["'](?:node:)?path["']\)\.""")
+FOLDER_OF_THE_SCRIPT = _pattern(
+    r"\b(?:pathlib\.)?Path\(\s{0,9}__file__\s{0,9}\)(?:\.(?:resolve|absolute)\(\)){0,3}\.parent(?:s\[(\d)\])?(?!\w)"
+)
+
+
+def _with_plain_paths(code: str) -> str:
+    text = LOADS_PATH.sub("path.", BESIDE_THE_SCRIPT.sub(r"path.join(__dirname, \1)", code))
+    return FOLDER_OF_THE_SCRIPT.sub(lambda found: "Path(__dir__)" + ".parent" * int(found[1] or 0), text)
+
+
 def _path_written(code: str) -> str | None:
     """The path that code writes there, as a word for the shell: path.join(root, 'dist') is $root/dist. Nothing where
     there is more to it than a path."""
@@ -3275,7 +3395,7 @@ def _path_written(code: str) -> str | None:
             return ""
         return f"${{{name}}}" if "." in name else f"${name}"
 
-    bare = ENDS_THE_CODE.sub("", A_LINE_OF_TEXT.sub(keep, code), count=1)
+    bare = ENDS_THE_CODE.sub("", A_LINE_OF_TEXT.sub(keep, _with_plain_paths(code)), count=1)
     for name, folder in FOLDERS_IN_CODE.items():
         bare = folder.sub(name, bare)
     if IS_ABOUT_ANOTHER_FILE.search(bare):
@@ -4229,6 +4349,62 @@ def _plain(string: str) -> str:
     return IS_ESCAPED.sub(r"\1", string[quotes:-quotes])
 
 
+def _up_to(depth: int) -> str:
+    return r"(?:[^()\n]" + (rf"|\({_up_to(depth - 1)}\)" if depth else "") + "){0,200}"
+
+
+# os.path.join(os.path.dirname(__file__), "x.sh"), str(Path(__file__).parent / "x.sh"), join(__dirname, 'x.sh'),
+# HERE / "x.sh", and the same in {} in a text
+A_PATH_IN_CODE = _pattern(
+    r"(\$?\{)?(?<![\w$.])("
+    r"(?:(?:(?:(?:os\.)?path\.)?(?:join|resolve|dirname|abspath|realpath|normpath)|(?:pathlib\.)?Path|fileURLToPath"
+    rf"|os\.fspath|str)\({_up_to(3)}\)"
+    r"""|[A-Za-z_]\w{0,60}(?=(?:\.parent){0,5}\s{1,9}/\s{1,9}(?:"[^"\n]{0,200}"|'[^'\n]{0,200}')))"""
+    rf"(?:\.(?:parent\b|parents\[\d\]|pathname\b|(?:resolve|absolute|as_posix|joinpath|with_name)\({_up_to(1)}\))"
+    r"""|\s{0,9}/\s{0,9}(?:"[^"\n]{0,200}"|'[^'\n]{0,200}'|[\w.]{1,60}(?!\()))*)(\})?"""
+)
+IS_JOINED = _pattern(rf"^{JOINS_A_PATH}$")
+IS_BESIDE = _pattern(r"\.with_name\(")
+IS_NO_PLAIN_PATH = _pattern(r"""["'`\\\s]""")
+A_NAME_IN_IT = _pattern(r"\$(\w+)")
+FOLDER_IN_A_TEXT = _pattern(r"\$\{(?:__dirname|import\.meta\.dirname)\}|(?<!\$)\{os\.getcwd\(\)\}")
+# Every text in Python, so that the end of one is not taken for the start of another: "-rf", "x". Of f"{folder}/x.sh",
+# the letter comes first.
+TEXTS_IN_PYTHON = _pattern(
+    r"""(?:(?<!\w)([rRbBuUfF]{1,2}))?(\"""[\s\S]{0,4000}?\"""|'''[\s\S]{0,4000}?'''"""
+    r"""|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)"""
+)
+HOLDS_A_NAME = _pattern(r"""^(["'])(?!\1)[^`\\\n]*(?<!\{)\{\w{1,60}\}(?!\})[^`\\\n]*\1$""")
+NAME_IN_A_TEXT = _pattern(r"(?<![{$])\{(\w{1,60})\}(?!\})")
+IS_ONE_BRACE = _pattern(r"\{\{|\}\}")
+
+
+def _in_one_way(code: str, kind: str) -> str:
+    """The same code, but the paths and texts that are put together in it are all written in one way:
+    path.join("$PWD/x.sh") and `${folder}/x.sh`."""
+    if kind not in ("python", "node"):
+        return code
+
+    def plain_path(found: re.Match[str]) -> str:
+        opens, given, closes = found[1] or "", found[2], found[3] or ""
+        is_in_text = bool(opens and closes)
+        if not is_in_text and IS_JOINED.match(given):
+            return found[0]
+        path = _path_written(IS_BESIDE.sub(".parent / (", given))
+        if path is None or IS_NO_PLAIN_PATH.search(path):
+            return found[0]
+        return A_NAME_IN_IT.sub(r"${\1}", path) if is_in_text else f'{opens}path.join("{path}"){closes}'
+
+    def plain_text(found: re.Match[str]) -> str:
+        letters, given = found[1] or "", found[2]
+        if "f" not in letters.lower() or not HOLDS_A_NAME.match(given):
+            return found[0]
+        return "`" + IS_ONE_BRACE.sub(lambda mark: mark[0][0], NAME_IN_A_TEXT.sub(r"${\1}", given[1:-1])) + "`"
+
+    text = A_PATH_IN_CODE.sub(plain_path, FOLDER_IN_A_TEXT.sub("${PWD}", _with_plain_paths(code)))
+    return TEXTS_IN_PYTHON.sub(plain_text, text) if kind == "python" else text
+
+
 def _path_of(joined: str) -> str:
     """path.join(__dirname, 'dist') is dist."""
     parts = IN_QUOTES.findall(joined)
@@ -4243,6 +4419,7 @@ AN_ITEM = _pattern(
 BEGINS_AN_ITEM = _pattern(r"""["'`\w.$+<&]""")
 IS_NOT_CLOSED = _pattern(r""""(?:[^"\\\n]|\\.)*|'(?:[^'\\\n]|\\.)*|`[^`]*""")
 STANDS_FOR = {"sys.executable": "python3", "process.execPath": "node"}
+HOLDS_ONLY_NAMES = _pattern(r"""^[^"`\\$]*(?:\$\{\w+\}[^"`\\$]*)+$""")  # `${folder}/x.sh`
 HOLDS_SEVERAL = _pattern(r"""^-\S{0,99}\s(?:[^'"]|"[^"]*"|'[^']*'){0,4000}$""")
 
 
@@ -4275,6 +4452,8 @@ def _listed(items: str | None, has_names: bool = True) -> str:
             words.append(between + (STANDS_FOR.get(name) or f'"${IN_A_NAME.sub("_", name)}"') if has_names else "")
         elif path is not None:
             words.append(f'{between}"{_path_of(path)}"')
+        elif another is not None and HOLDS_ONLY_NAMES.match(another):
+            words.append(f'{between}"{another}"')
         else:
             text = next(given for given in (one, other, another) if given is not None)
             several = IS_ESCAPED.sub(r"\1", text)  # Process.Start("bash", "-c \"rm -rf x\""), system2("rm", "-rf x")
@@ -4307,6 +4486,7 @@ def _lines_in(code: str, kind: str) -> list[str]:
     def first(groups: Iterable[str | None]) -> str | None:
         return next((one for one in groups if one is not None), None)
 
+    code = _in_one_way(code, kind)
     lines = []
     for found in COMMAND_IN_A_STRING.finditer(code):
         # In exec("ls", "-l", folder), the folder is a word of the command. In exec("ls -l", options), the options are
@@ -4384,9 +4564,10 @@ def _look_into_code(code: str, kind: str, script: _Content, depth: int = 0) -> l
             if not script.is_own_folder(f"{on} {given}"):
                 facts["deletes_data"] = True
     if RUNS_COMMANDS.search(text):
-        for line, name in DELETES_IN_A_STRING.findall(text):
+        plain_text = _in_one_way(text, kind)
+        for line, name in DELETES_IN_A_STRING.findall(plain_text):
             _look_into_shell(f'{line}"${name}"' if name else line, script, depth + 1)
-        for other, start, rest in DELETES_IN_A_LIST.findall(text):
+        for other, start, rest in DELETES_IN_A_LIST.findall(plain_text):
             if not other:
                 _look_into_shell(_listed(start) + (_listed(rest) if rest else ' "$_"'), script, depth + 1)
     if _deletes_in_sql(text, kind):

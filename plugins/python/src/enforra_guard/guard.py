@@ -59,6 +59,15 @@ class NoDecision(Blocked):
     """Enforra gave no usable answer, so the tool call must not run either."""
 
 
+class ScriptChanged(Blocked):
+    """Enforra decided about a script as it was then."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "the script changed after it was checked, so the call did not run. Run it again to check the new one."
+        )
+
+
 class _Problem(Exception):
     """A request to Enforra that did not work, and why."""
 
@@ -71,6 +80,9 @@ class Permit:
     # Only set when a person approved the call. Enforra then wants to hear how it went.
     event_id: str | None = None
     binding: str | None = None
+    # The tool, when the scripts that it starts must still be the same as soon as it runs, and what was found in them.
+    tool: str | None = None
+    script: dict[str, Any] | None = None
 
 
 class Guard:
@@ -155,7 +167,7 @@ class Guard:
         `failure` is for tools that return their errors: it gets the result and returns a short name for what went
         wrong, such as "NotFound", or None. Enforra gets that name. Errors that are raised need nothing.
         """
-        return self.use(self.ask(tool_name, args, context), execute, failure)
+        return self.use(self._ask(tool_name, args, context), execute, failure)
 
     async def arun(
         self,
@@ -167,12 +179,23 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """The same as run() for async code."""
-        return await self.ause(await self.aask(tool_name, args, context), execute, failure)
+        return await self.ause(await self._aask(tool_name, args, context), execute, failure)
 
     # The same in two steps: ask, then use the permit. For frameworks that call us before and after a tool. ----------
 
     def ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
         """Returns once the call may run. Raises Blocked when it may not."""
+        permit = self._ask(tool_name, args, context)
+        self._stop_when_changed(permit)
+        return permit
+
+    async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
+        """The same as ask() for async code."""
+        permit = await self._aask(tool_name, args, context)
+        await asyncio.to_thread(self._stop_when_changed, permit)
+        return permit
+
+    def _ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
         with _logged(tool_name):
             sent, keeper = self._without_texts(args)
             script = self._look_into_scripts(tool_name, args)
@@ -184,12 +207,9 @@ class Guard:
                     self._stop_when_late(deadline, status)
                     time.sleep(self.poll_seconds)
                 self._claim(permit)
-            if self.command_folder and decision.get("enforcement_mode") != "observe":
-                self._stop_when_changed(tool_name, permit, script)
-            return permit
+            return self._with_script(permit, tool_name, script, decision)
 
-    async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
-        """The same as ask() for async code."""
+    async def _aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
         with _logged(tool_name):
             sent, keeper = self._without_texts(args)
             script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
@@ -201,9 +221,7 @@ class Guard:
                     self._stop_when_late(deadline, status)
                     await asyncio.sleep(self.poll_seconds)
                 await asyncio.to_thread(self._claim, permit)
-            if self.command_folder and decision.get("enforcement_mode") != "observe":
-                await asyncio.to_thread(self._stop_when_changed, tool_name, permit, script)
-            return permit
+            return self._with_script(permit, tool_name, script, decision)
 
     def use(
         self,
@@ -212,6 +230,7 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """Runs an allowed call and reports how it went. Use a permit once."""
+        self._stop_when_changed(permit)
         try:
             result = execute(permit.args)
         except BaseException as error:
@@ -227,6 +246,7 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """The same as use() for async code."""
+        await asyncio.to_thread(self._stop_when_changed, permit)
         try:
             result = execute(permit.args)
             if inspect.isawaitable(result):
@@ -328,14 +348,21 @@ class Guard:
             return None
         return facts_about_scripts(tool_name, _plain(args), str(self.command_folder), self._api_key)
 
-    def _stop_when_changed(self, tool_name: str, permit: Permit, script: dict[str, Any] | None) -> None:
+    def _with_script(
+        self, permit: Permit, tool_name: str, script: dict[str, Any] | None, decision: Mapping[str, Any]
+    ) -> Permit:
+        """A project that only watches stops nothing, also when the script is another one by now."""
+        is_watching = not self.command_folder or decision.get("enforcement_mode") == "observe"
+        return permit if is_watching else replace(permit, tool=tool_name, script=script)
+
+    def _stop_when_changed(self, permit: Permit) -> None:
         """The decision is about the script as it was. Somebody may have taken minutes for a yes, and the file can be
         another one by now."""
-        if self._look_into_scripts(tool_name, permit.args) != script:
-            self.report(permit, "ScriptChanged")
-            raise Blocked(
-                "the script changed after it was checked, so the call did not run. Run it again to check the new one."
-            )
+        if permit.tool is None or self._look_into_scripts(permit.tool, permit.args) == permit.script:
+            return
+        self.report(permit, ScriptChanged.__name__)
+        with _logged(permit.tool):
+            raise ScriptChanged()
 
     def _decide(
         self,

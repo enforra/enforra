@@ -135,6 +135,10 @@ const CHANGES = {
 const CONTINUES = new Set(["Update File", "Move to"]); // after them, every line of the file begins with a sign
 const BEGIN = "*** Begin Patch";
 const END = "*** End Patch";
+/** `apply_patch '*** Begin Patch` ends with `*** End Patch' && ls`, and in $'...' with `*** End Patch\n'`. */
+const ENDS_IN_QUOTES = /^\*\*\* End Patch\s*(?:\\+n)?\\*['"]/u;
+/** `<<'EOF'`: a line that only says EOF ends everything before it. */
+const STARTS_A_DOCUMENT = /<<-?[ \t]*(['"]?)(\w+)\1/u;
 
 /** A patch can change several files. Enforra gets their names and what happens to each. The texts stay here. */
 function edit({
@@ -201,6 +205,8 @@ function withoutPatches(command) {
   let left = 0; // texts since the last line that is shown
   let isInside = false;
   let isUpdate = false;
+  let isInQuotes = false;
+  let endOfDocument;
   const show = (...lines) => {
     if (left > 0) shown.push(`[${left} lines]`);
     left = 0;
@@ -214,16 +220,22 @@ function withoutPatches(command) {
     const begin = isInside ? -1 : line.indexOf(BEGIN);
     if (begin >= 0) {
       const end = begin + BEGIN.length;
-      [isInside, isUpdate] = [true, false];
+      [isInside, isUpdate, isInQuotes] = [true, false, /['"]$/u.test(line.slice(0, begin))];
       show(line.slice(0, end));
       if (line.slice(end).trim() !== "") keep(line.slice(end)); // $'*** Begin Patch\n*** Add File: a\n+...'
     } else if (isInside) {
       const { said, does, path } = readLine(line, isUpdate);
       if (path) isUpdate = CONTINUES.has(does);
-      if (said.startsWith(END)) isInside = false; // also with a quote or more behind it
+      if (
+        said === END ||
+        (isInQuotes && ENDS_IN_QUOTES.test(said)) ||
+        line.trim() === endOfDocument
+      )
+        isInside = false;
       if (path || !isInside || PATCH_LINES.test(said)) show(line);
       else keep(line);
     } else {
+      endOfDocument = STARTS_A_DOCUMENT.exec(line)?.[2] ?? endOfDocument;
       show(line);
     }
   }

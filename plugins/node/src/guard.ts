@@ -269,6 +269,7 @@ export class Guard {
           stopWithoutTexts(given, args, keeper.names);
           if (enforcementMode !== "observe" && !isDeepStrictEqual(await scriptsOf(given), script))
             throw new ScriptChanged();
+          signal?.throwIfAborted(); // the scripts took a moment to read
           ran = { result: await execute(given) };
         } catch (error) {
           ran = { error };
