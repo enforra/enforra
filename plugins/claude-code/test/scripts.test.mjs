@@ -210,7 +210,10 @@ describe("what is read", { concurrency: true }, () => {
       seen: "failed"
     });
   });
+});
 
+// One after the other: the clock would also count the work of a test that runs at the same time.
+describe("how long it takes", () => {
   test("a long line of brackets, quotes or names takes no time", async (t) => {
     const folder = await project(t, {});
     for (const part of [
