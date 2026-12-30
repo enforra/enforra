@@ -1,0 +1,21 @@
+{
+  "name": "enforra-guard",
+  "version": "0.3.0",
+  "description": "Asks Enforra about every tool call before it runs: allowed, blocked, or a person has to approve it.",
+  "author": { "name": "Enforra", "email": "hello@enforra.com", "url": "https://enforra.com" },
+  "homepage": "https://enforra.com",
+  "repository": "https://github.com/enforra/enforra",
+  "license": "Apache-2.0",
+  "keywords": ["security", "governance", "approvals", "audit"],
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "Enforra",
+    "shortDescription": "Asks Enforra about every tool call before it runs.",
+    "longDescription": "Your rules allow a call, block it, or ask a person first. Codex needs an Enforra API key in the variable ENFORRA_API_KEY, and you have to trust the hooks of this plugin once.",
+    "developerName": "Enforra",
+    "category": "Security",
+    "websiteURL": "https://enforra.com",
+    "privacyPolicyURL": "https://enforra.com/privacy",
+    "termsOfServiceURL": "https://enforra.com/terms"
+  }
+}

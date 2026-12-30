@@ -1,11 +1,12 @@
 /**
- * Asks Enforra about every tool call of Claude Code before it runs.
+ * Asks Enforra about every tool call of a coding agent before it runs. The agent is Claude Code or Codex.
  *
- * Claude Code starts this file for each event and hands the event over as JSON on stdin. The answer is JSON on stdout,
- * or nothing. It never says "allow": when Enforra allows a call, this file stays silent and the permission rules of
- * Claude Code decide as they always do.
+ * It starts this file for each event and hands the event over as JSON on stdin. This file never allows a call by itself:
+ * when Enforra allows it, this file stays silent, and the agent's own permission rules decide as they always do.
  *
- * One file without dependencies, so that you can read everything that runs on your computer. Needs Node.js 20.
+ * A few files without dependencies, so that you can read everything that runs on your computer. Needs Node.js 20.
+ * claude-code.mjs and codex.mjs say what is special about each agent. scripts.mjs looks into the scripts that a command
+ * starts.
  *
  * Texts, such as the content of a file or a message, are not sent. What counts as one is under "What stays here".
  */
@@ -25,21 +26,25 @@ import { dirname, join } from "node:path";
 import { json } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
+import * as claudeCode from "./claude-code.mjs";
+import * as codex from "./codex.mjs";
+import { lookIntoScripts } from "./scripts.mjs";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const POLL_MS = 2_000;
 const MAX_BODY_BYTES = 128 * 1024; // the most Enforra reads in one request
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-// What you entered under /plugin configure. The key and the address can also come from the environment. The variables
-// ENFORRA_AGENT_KEY and ENFORRA_AGENT_ENVIRONMENT are left alone: they name the agent you build, not Claude Code.
-const option = (name, otherwise = "") =>
-  (process.env[`CLAUDE_PLUGIN_OPTION_${name}`] || otherwise).trim();
+const agent = process.argv[2] === "codex" ? codex : claudeCode; // hooks.json starts this file for the one, codex.json for the other
+
+// Your settings. The key, the address and the sent log can also come from variables that our other packages use. But
+// ENFORRA_AGENT_KEY and ENFORRA_AGENT_ENVIRONMENT are left alone: they name the agent you build, not this one.
+const option = (name, otherwise = "") => (agent.setting(name) || otherwise).trim();
 const API_KEY = option("API_KEY", process.env.ENFORRA_API_KEY);
 const API_BASE = withoutSlash(
   option("API_BASE", process.env.ENFORRA_API_BASE || "https://api.enforra.com")
 );
-const AGENT_KEY = option("AGENT_KEY", "claude-code");
+const AGENT_KEY = option("AGENT_KEY", agent.KEY);
 const ENVIRONMENT = option("ENVIRONMENT", "development");
 const CHECK_READS = option("CHECK_READS", "true") !== "false";
 const APPROVAL_MINUTES = Math.min(Math.max(Number(option("APPROVAL_MINUTES", "5")) || 0, 0), 60);
@@ -49,66 +54,6 @@ const SENT_LOG = option("SENT_LOG", process.env.ENFORRA_SENT_LOG).replace(
   /^~(?=[/\\])/u,
   homedir()
 );
-const NOTES = process.env.CLAUDE_PLUGIN_DATA; // the folder Claude Code gives this plugin
-
-/** With these Claude talks to you or organises its own work. They change no file, run no command and reach nobody else. */
-const NOT_CHECKED = new Set([
-  "AskUserQuestion",
-  "CronDelete",
-  "CronList",
-  "EnterPlanMode",
-  "ExitPlanMode",
-  "ListAgents",
-  "ReportFindings",
-  "ScheduleWakeup",
-  "SubagentHandback",
-  "TaskCreate",
-  "TaskGet",
-  "TaskList",
-  "TaskStop",
-  "TaskUpdate",
-  "TodoWrite",
-  "ToolSearch",
-  "WaitForMcpServers"
-]);
-
-/** These change nothing. They go on when Enforra cannot be asked, and you can choose not to have them checked at all. */
-const READS = new Set([
-  "Glob",
-  "Grep",
-  "ListMcpResourcesTool",
-  "LSP",
-  "Read",
-  "ReadMcpResourceDirTool",
-  "ReadMcpResourceTool",
-  "WebSearch"
-]);
-
-/** Arguments that hold the text of your files, or long instructions. They stay here, also when "send" names them. */
-const PRIVATE_ARGUMENTS = {
-  Agent: ["prompt"],
-  CronCreate: ["prompt"],
-  Edit: ["old_string", "new_string"],
-  NotebookEdit: ["new_source"],
-  Projects: ["content"],
-  REPL: ["code"],
-  SendMessage: ["message"],
-  Task: ["prompt"],
-  Workflow: ["script"],
-  Write: ["content"]
-};
-
-/**
- * With these, Claude says in a few words what its own call is for, such as "Run the tests". They are sent as long as they
- * are short, because somebody who approves a command needs them. In every other tool, a description is a text.
- */
-const LABELS = {
-  Agent: "description",
-  Bash: "description",
-  Monitor: "description",
-  PowerShell: "description",
-  Task: "description"
-};
 
 /** Names of texts. The last word of a name decides: "email_body" and "emailBody" are texts like "body". */
 const TEXTS = words(`
@@ -152,29 +97,6 @@ const TARGET_ARGUMENTS = [
   "description"
 ];
 
-/**
- * The tools of Claude Code, in words Enforra understands. That way a rule about a kind of action, such as everything that
- * runs code, applies to them. Words that say something else than before stop a tool under protection, so change them with
- * care.
- */
-const TOOLS = {
-  Agent: "Run a subagent that works on the code.",
-  Bash: "Run a shell command in the code repository.",
-  Edit: "Edit a file: replace one text by another.",
-  Glob: "List file names that match a pattern.",
-  Grep: "Read every file and list the lines that match a pattern.",
-  LSP: "Read code: definitions, references and errors.",
-  Monitor: "Run a shell command in the code repository and watch its output.",
-  NotebookEdit: "Edit a notebook file.",
-  PowerShell: "Run a shell command in the code repository.",
-  Read: "Read a file.",
-  Skill: "Run a skill: instructions and shell commands for the code.",
-  WebFetch: "Fetch data from a web address.",
-  WebSearch: "Search the web for data.",
-  Workflow: "Run a script that starts subagents that work on the code.",
-  Write: "Write a file, new or existing."
-};
-
 /** Enforra did not give a usable answer. The message says why. */
 class NoAnswer extends Error {}
 
@@ -182,8 +104,7 @@ let sentLogProblem; // why the sent log could not be written
 
 try {
   const event = await json(process.stdin);
-  const answer = await withWarning(event, await handle(event));
-  if (answer) process.stdout.write(JSON.stringify(answer));
+  agent.tell(await withWarning(event, await handle(event)));
 } catch (problem) {
   // Exit code 2 stops the call. Any other one would let it through.
   process.stderr.write(
@@ -194,6 +115,7 @@ try {
 
 // The events ----------------------------------------------------------------------------------------------------------
 
+/** What to say about an event: a refusal, the arguments a rule has changed, a warning for you, or nothing. */
 function handle(event) {
   switch (event.hook_event_name) {
     case "PreToolUse":
@@ -214,70 +136,81 @@ function handle(event) {
 }
 
 function isChecked(tool) {
-  return !NOT_CHECKED.has(tool) && (CHECK_READS || !READS.has(tool));
+  return !agent.NOT_CHECKED.has(tool) && (CHECK_READS || !agent.READS.has(tool));
 }
 
-/** Returns nothing when Claude Code may go on as usual. */
+/** Returns nothing when the agent may go on as usual. */
 async function check(event) {
-  const { tool_name: tool, tool_input: input = {} } = event;
+  const { tool, input, texts: left = [], problem } = agent.callIn(event);
   const { sent, texts, names } = withoutTexts(tool, input);
   const summary = targetSummary(input, sent);
+  const script = await factsAboutScripts(event);
   let decision;
   let effective;
   try {
-    await introduceNewTools(tool, event.mcp_server?.name);
+    await introduceNewTools(tool, serverOf(event));
     decision = await ask("POST", "/v1/decide", {
       agent_key: AGENT_KEY,
       tool_name: toolId(tool),
       args_summary: { ...sent, ...summary },
-      context: { ...contextOf(event), ...factsAbout(texts) }
+      context: { ...contextOf(event), ...factsAbout([...texts, ...left]), script }
     });
     effective = { ...record(decision.effective_args ?? sent) };
-  } catch (problem) {
-    if (!(problem instanceof NoAnswer)) throw problem;
-    return READS.has(tool)
-      ? { systemMessage: `Enforra did not check this call of ${tool}. ${problem.message}` }
-      : deny(`no decision, so the call did not run. ${problem.message}`);
+  } catch (failure) {
+    if (!(failure instanceof NoAnswer)) throw failure;
+    return agent.READS.has(tool)
+      ? { warning: `Enforra did not check this call of ${tool}. ${failure.message}` }
+      : refuse(`no decision, so the call did not run. ${failure.message}`);
   }
+  const { runtime_event_id: eventId, approval_binding_digest: binding } = decision;
+  const needsApproval = decision.should_execute !== true;
+  if (needsApproval && (decision.decision !== "require_approval" || !eventId || !binding)) {
+    return refuse(decision.reason || "a rule does not allow this action.");
+  }
+  if (problem && decision.enforcement_mode !== "observe") return refuse(problem);
+
   for (const name of Object.keys(summary)) delete effective[name]; // the tool does not know it
   const changed = isDeepStrictEqual(effective, sent)
     ? undefined
     : restore(input, sent, effective, names);
-  const lost = changed && nameOfLostText(changed, input);
-  if (lost !== undefined) {
-    const where = [...names.values()].includes(lost) ? "an argument" : `"${lost}"`; // the name can be a text itself
-    return deny(`a rule changed the arguments, and the text in ${where} could not be put back.`);
-  }
-
-  const { runtime_event_id: eventId, approval_binding_digest: binding } = decision;
-  if (decision.should_execute !== true) {
-    if (decision.decision !== "require_approval" || !eventId || !binding) {
-      return deny(decision.reason || "a rule does not allow this action.");
+  if (changed) {
+    const lost = nameOfLostText(changed, input);
+    if (lost !== undefined) {
+      const where = [...names.values()].includes(lost) ? "an argument" : `"${lost}"`; // the name can be a text itself
+      return refuse(
+        `a rule changed the arguments, and the text in ${where} could not be put back.`
+      );
     }
-    const refusal = await waitForApproval(eventId, binding);
-    if (refusal) return deny(refusal);
-    await rememberCall(event.tool_use_id, { eventId, binding });
+    const reason = agent.cannotChange(event, decision);
+    if (reason) return refuse(reason); // before a person is asked for nothing
   }
 
-  // Claude Code does not show you what a hook says while a subagent works. The next call of the main conversation tells you.
+  if (needsApproval) {
+    const reason = await waitForApproval(eventId, binding);
+    if (reason) return refuse(reason);
+  }
+  // The decision is about the script as it was. Somebody may have taken minutes for a yes, and the file can be another one by now.
+  if (
+    decision.enforcement_mode !== "observe" &&
+    !isDeepStrictEqual(await factsAboutScripts(event, changed), script)
+  ) {
+    if (needsApproval)
+      await tellResult(eventId, binding, "failed", "ScriptChanged").catch(() => undefined);
+    return refuse(
+      "the script changed after it was checked, so the call did not run. Run it again to check the new one."
+    );
+  }
+  if (needsApproval) await rememberCall(event.tool_use_id, { eventId, binding });
+
+  // Nobody shows you what a hook says while a subagent works. The next call of the main conversation tells you.
   if (wasNotChecked(decision) && !event.agent_id && (await isFirstInSession(event.session_id))) {
     return {
-      systemMessage:
-        "Enforra: the actions of this month are used up. This project only watches, so Claude goes on, but " +
+      warning:
+        `Enforra: the actions of this month are used up. This project only watches, so ${agent.NAME} goes on, but ` +
         "Enforra neither checks nor records its calls until there are new actions."
     };
   }
-  if (!changed) return undefined;
-  if (event.hook_event_name === "PreSkillShellCommand") {
-    return deny("a rule limits this command, and a command inside a skill cannot be changed.");
-  }
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      updatedInput: changed, // Claude Code checks its own rules against this
-      additionalContext: "Enforra changed the arguments of this call to keep it within a rule."
-    }
-  };
+  return changed && { changed };
 }
 
 /**
@@ -323,22 +256,16 @@ async function waitForApproval(eventId, binding) {
   }
 }
 
-function deny(reason) {
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: `Blocked by Enforra: ${oneLine(reason)}`
-    }
-  };
+function refuse(reason) {
+  return { refusal: `Blocked by Enforra: ${oneLine(reason)}` };
 }
 
 /** Tells you once in each session that the sent log does not work. In a subagent you would not see it. */
-async function withWarning(event, answer) {
+async function withWarning(event, answer = {}) {
   if (!sentLogProblem || event.hook_event_name !== "PreToolUse" || event.agent_id) return answer;
   if (!(await isFirstInSession(`sent log ${event.session_id}`))) return answer;
   const warning = `What is sent to Enforra cannot be written to ${SENT_LOG}. ${oneLine(sentLogProblem.message)}`;
-  return { ...answer, systemMessage: [answer?.systemMessage, warning].filter(Boolean).join(" ") };
+  return { ...answer, warning: [answer.warning, warning].filter(Boolean).join(" ") };
 }
 
 /** Tells Enforra how an approved call went. Never what it returned. */
@@ -347,11 +274,19 @@ async function report(event, status) {
   const call = await readJson(file);
   if (!call) return; // most calls need no approval
   await rm(file, { force: true });
-  await ask("POST", `/v1/decide/${encodeURIComponent(call.eventId)}/result`, {
+  await tellResult(
+    call.eventId,
+    call.binding,
     status,
-    approval_binding_digest: call.binding,
-    error_message:
-      status === "failed" ? (/^Exit code \d+/u.exec(event.error)?.[0] ?? "ToolError") : undefined
+    status === "failed" ? (/^Exit code \d+/u.exec(event.error)?.[0] ?? "ToolError") : undefined
+  );
+}
+
+function tellResult(eventId, binding, status, problem) {
+  return ask("POST", `/v1/decide/${encodeURIComponent(eventId)}/result`, {
+    status,
+    approval_binding_digest: binding,
+    error_message: problem
   });
 }
 
@@ -369,8 +304,9 @@ async function report(event, status) {
  * 6. Everything else is sent: names, amounts, ids, titles, switches.
  */
 function withoutTexts(tool, input) {
-  const hide = new Set([...HIDE, ...(PRIVATE_ARGUMENTS[tool] ?? [])]);
-  const label = hide.has(LABELS[tool]) || SEND.has(LABELS[tool]) ? undefined : LABELS[tool]; // what you say counts more
+  const hide = new Set([...HIDE, ...(agent.PRIVATE_ARGUMENTS[tool] ?? [])]);
+  const own = agent.LABELS[tool];
+  const label = hide.has(own) || SEND.has(own) ? undefined : own; // what you say counts more
   const texts = [];
   const names = new Map(); // names that are texts themselves, by what was sent instead
 
@@ -550,12 +486,21 @@ function targetSummary(input, sent) {
   const name = TARGET_ARGUMENTS.find(
     (candidate) =>
       input[candidate] &&
-      typeof input[candidate] === "string" &&
-      sent[candidate] === input[candidate]
+      (typeof input[candidate] === "string" || isListOfFiles(candidate, input[candidate])) &&
+      isDeepStrictEqual(sent[candidate], input[candidate])
   );
-  return name === undefined || "targetSummary" in input
-    ? {}
-    : { targetSummary: input[name].slice(0, 500) };
+  if (name === undefined || "targetSummary" in input) return {};
+  const target =
+    typeof input[name] === "string"
+      ? input[name]
+      : `${input[name].length} files: ${input[name].join(", ")}`;
+  return { targetSummary: target.slice(0, 500) };
+}
+
+function isListOfFiles(name, value) {
+  return (
+    name === "file_path" && Array.isArray(value) && value.every((file) => typeof file === "string")
+  );
 }
 
 /**
@@ -573,6 +518,31 @@ function factsAbout(texts) {
     contains_government_id: texts.some(hasUsSocialSecurityNumber)
   };
   return { content: facts, message: facts }; // rules about emails and chats look for the same facts under "message"
+}
+
+/**
+ * What the scripts do that a command starts: a yes or a no to each question (scripts.mjs), and nothing when it starts none.
+ * With the fingerprint, Enforra can tell whether two calls ran the same files. No line of a script is sent.
+ */
+async function factsAboutScripts(
+  { tool_name: tool, tool_input: own, cwd, tool_target_is_remote: isRemote },
+  { command } = own ?? {}
+) {
+  const shell = agent.SHELLS[tool];
+  if (!shell || typeof command !== "string") return undefined;
+  const found = await lookIntoScripts({
+    command,
+    folder: cwd ?? process.cwd(),
+    isPowerShell: shell === "powershell"
+  });
+  // Codex can run a command on another computer. Then the file that was read here is not the one that runs.
+  return (
+    found && {
+      ...found.facts,
+      ...(isRemote && { not_read: true }),
+      fingerprint: keyedHash(found.seen)
+    }
+  );
 }
 
 /** Private keys, well-known kinds of keys, and passwords that are written as such. */
@@ -714,10 +684,7 @@ function hasUsSocialSecurityNumber(text) {
 }
 
 function contextOf(event) {
-  const [, server, ...toolOfServer] = event.tool_name.startsWith("mcp__")
-    ? event.tool_name.split("__")
-    : [];
-  const serverName = (event.mcp_server?.name ?? server)?.slice(0, 256);
+  const server = serverOf(event)?.slice(0, 256);
   return {
     environment: ENVIRONMENT.slice(0, 256),
     workflow_run_id: event.session_id,
@@ -725,11 +692,21 @@ function contextOf(event) {
     permission_mode: event.permission_mode,
     subagent: event.agent_type,
     skill: event.command_name,
-    mcp_server_key: serverName,
-    mcp_server_name: serverName,
-    mcp_tool: server && toolOfServer.join("__").slice(0, 256),
+    mcp_server_key: server,
+    mcp_server_name: server,
+    mcp_tool: mcpNamesIn(event).tool?.slice(0, 256),
     enforra_guard: { version: 1, placement: "execution_boundary" }
   };
+}
+
+function serverOf(event) {
+  return event.mcp_server?.name ?? mcpNamesIn(event).server;
+}
+
+/** mcp__github__create_issue is the tool create_issue of the server github. */
+function mcpNamesIn({ tool_name: name }) {
+  const [, server, ...tool] = name.startsWith("mcp__") ? name.split("__") : [];
+  return { server, tool: server && tool.join("__") };
 }
 
 /** The name of a tool in the characters Enforra accepts. */
@@ -742,8 +719,8 @@ function toolId(name) {
 async function introduceNewTools(tool, mcpServer) {
   const { since, names } = await introducedTools();
   if (names.includes(tool) || !API_KEY) return;
-  // Claude Code does not tell a hook what an MCP tool is for. The names of the tool and its server have to do.
-  const tools = tool in TOOLS ? TOOLS : { [tool]: undefined };
+  // Nobody tells a hook what an MCP tool is for. The names of the tool and its server have to do.
+  const tools = tool in agent.TOOLS ? agent.TOOLS : { [tool]: undefined };
   try {
     await ask(
       "POST",
@@ -755,7 +732,7 @@ async function introduceNewTools(tool, mcpServer) {
           name: toolId(name),
           display_name: name.slice(0, 128),
           description,
-          system: (mcpServer ?? "Claude").slice(0, 128),
+          system: (mcpServer ?? agent.NAME).slice(0, 128),
           environment: ENVIRONMENT.slice(0, 64)
         }))
       },
@@ -770,9 +747,7 @@ async function introduceNewTools(tool, mcpServer) {
 /** One request. Throws NoAnswer with one readable line for everything that is not a JSON object. */
 async function ask(method, path, body, timeoutMs = 10_000) {
   if (!API_KEY) {
-    throw new NoAnswer(
-      "There is no API key yet. Run /plugin configure enforra-guard@enforra, or set ENFORRA_API_KEY."
-    );
+    throw new NoAnswer(agent.NO_KEY);
   }
   const text = body && JSON.stringify(body);
   if (text && Buffer.byteLength(text) > MAX_BODY_BYTES) {
@@ -790,7 +765,7 @@ async function ask(method, path, body, timeoutMs = 10_000) {
       headers: {
         authorization: `Bearer ${API_KEY}`,
         "content-type": "application/json",
-        "user-agent": `enforra-guard-claude-code/${VERSION}`,
+        "user-agent": `enforra-guard-${agent.KEY}/${VERSION}`,
         "x-enforra-constraint-version": "1"
       }
     });
@@ -803,9 +778,7 @@ async function ask(method, path, body, timeoutMs = 10_000) {
     );
   }
   if (response.status === 401) {
-    throw new NoAnswer(
-      "Enforra did not accept the API key. Run /plugin configure enforra-guard@enforra to change it."
-    );
+    throw new NoAnswer(agent.WRONG_KEY);
   }
   if (response.status >= 300 && response.status < 400) {
     throw new NoAnswer(
@@ -853,12 +826,15 @@ async function introducedTools() {
 
 /** One list for each combination of address, key, agent and environment. */
 function toolsFile() {
-  return join(NOTES, `tools-${keyedHash(JSON.stringify([API_BASE, AGENT_KEY, ENVIRONMENT]))}.json`);
+  return join(
+    agent.NOTES,
+    `tools-${keyedHash(JSON.stringify([API_BASE, AGENT_KEY, ENVIRONMENT]))}.json`
+  );
 }
 
 /** An approved call is reported after it ran, by another process. This is what that one needs. */
 function callFile(toolUseId) {
-  return join(NOTES, "calls", `${shortHash(toolUseId)}.json`);
+  return join(agent.NOTES, "calls", `${shortHash(toolUseId)}.json`);
 }
 
 async function rememberCall(toolUseId, call) {
@@ -867,7 +843,7 @@ async function rememberCall(toolUseId, call) {
 
 /** Several calls run at once. Only one of them can create the file, and that one tells you. */
 async function isFirstInSession(sessionId) {
-  const file = join(NOTES, "sessions", shortHash(String(sessionId)));
+  const file = join(agent.NOTES, "sessions", shortHash(String(sessionId)));
   try {
     await mkdir(dirname(file), { recursive: true, mode: 0o700 });
     await writeFile(file, "", { flag: "wx", mode: 0o600 });
@@ -880,8 +856,8 @@ async function isFirstInSession(sessionId) {
 /** Approved calls that never ran, for example because you said no to Claude Code, and sessions of other days. */
 async function forgetOldNotes() {
   for (const folder of ["calls", "sessions"]) {
-    for (const name of await readdir(join(NOTES, folder)).catch(() => [])) {
-      const file = join(NOTES, folder, name);
+    for (const name of await readdir(join(agent.NOTES, folder)).catch(() => [])) {
+      const file = join(agent.NOTES, folder, name);
       if (Date.now() - (await stat(file)).mtimeMs > ONE_DAY_MS) await rm(file, { force: true });
     }
   }

@@ -1,0 +1,42 @@
+{
+  "description": "Asks Enforra about every tool call before it runs.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/enforra.mjs\" codex",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/enforra.mjs\" codex",
+            "onFailure": "block",
+            "timeout": 3720,
+            "statusMessage": "Asking Enforra. If a person has to approve, it waits for the answer."
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/enforra.mjs\" codex",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

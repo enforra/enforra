@@ -6,6 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,6 +123,52 @@ test("what Enforra allows, Claude Code can still refuse", options, async (t) => 
   assert.match(model.told.toolu_1_1, /denied/u);
   assert.match(model.told.toolu_2_1, /permission/u);
 });
+
+test(
+  "scripts are looked into in the folder where Claude is, and one that is changed meanwhile does not run",
+  options,
+  async (t) => {
+    const { model, enforra, work, claude } = await setUp(
+      t,
+      [
+        [["Bash", { command: "cd tools" }]],
+        [["Bash", { command: "bash cleanup.sh" }]],
+        [["Bash", { command: "bash fine.sh" }]],
+        [["Bash", { command: "bash later.sh" }]]
+      ],
+      ({ args_summary: { command }, context: { script } }) => {
+        if (script?.deletes_data) return BLOCK;
+        if (command === "bash later.sh") {
+          writeFileSync(join(work, "tools/later.sh"), "touch later.txt # another one\n");
+          return approval(["approved"]);
+        }
+        return ALLOW;
+      }
+    );
+    await mkdir(join(work, "tools/old"), { recursive: true });
+    await writeFile(join(work, "tools/cleanup.sh"), "rm -r old\n");
+    await writeFile(join(work, "tools/fine.sh"), "touch fine.txt\n");
+    await writeFile(join(work, "tools/later.sh"), "touch later.txt\n");
+    await claude("-p", "Please", "--allowedTools", "Bash");
+
+    const [, cleanup, fine] = enforra.bodies("decide").map(({ context }) => context.script);
+    assert.deepEqual(
+      [cleanup.deletes_data, cleanup.not_read, fine.deletes_data, fine.not_read],
+      [true, false, false, false]
+    );
+    assert.match(model.told.toolu_2_1, /Blocked by Enforra: Matched policy: Not this one/u);
+    assert.match(
+      model.told.toolu_4_1,
+      /Blocked by Enforra: the script changed after it was checked/u
+    );
+    for (const [name, isThere] of [
+      ["old", true],
+      ["fine.txt", true],
+      ["later.txt", false]
+    ])
+      assert.equal(await exists(join(work, "tools", name)), isThere, name);
+  }
+);
 
 test("without Enforra: reading goes on, changes stop", options, async (t) => {
   const { model, enforra, work, claude } = await setUp(

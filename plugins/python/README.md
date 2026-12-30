@@ -142,6 +142,50 @@ The package looks through the texts on your computer. It tells Enforra only yes 
 
 It knows the usual forms and can miss an unusual one. Under `context.message` are the same answers, because the rules for emails and chats in our Policy Library look there. `contains_secrets` always says the same as `contains_credentials`.
 
+### What a script does
+
+`python3 cleanup.py` shows a name, and not what happens. If your agent has a tool that runs commands on this computer, say in which folder:
+
+```python
+EnforraMiddleware("support-agent", command_folder=".")
+```
+
+Then the package reads the scripts that a command starts, here on your computer. Enforra gets a yes or a no to the questions below, and a fingerprint that shows whether it is still the same script. No line of a script is sent. This is new in version 0.3.
+
+| Rules can ask for              | Yes means that the script                                                                                                                                                                                                                                                                                                                                                 |
+| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `context.script.deletes_data`  | deletes files, folders or tables, here or in the cloud, or empties a volume or a disk. What a build makes again, such as `dist` or `node_modules`, does not count. Neither do files under `/tmp`, files that end in `.log`, `.tmp`, `.pid` or `.sock`, and a temporary folder that the script has made itself                                                             |
+| `context.script.reads_secrets` | opens a file with keys, such as `~/.ssh/id_ed25519` or `.env`, copies a folder that holds them, such as `~/.ssh` or the whole home folder, or takes all environment variables at once. One variable by its name does not count, and neither does loading a `.env` the usual way (`source .env`) or showing the variables on the screen, as many builds do (`env \| sort`) |
+| `context.script.uses_network`  | talks to other computers                                                                                                                                                                                                                                                                                                                                                  |
+| `context.script.hides_code`    | runs something that is not written in it: decoded, downloaded or put together while it runs. In a file that it imports, only decoded code counts                                                                                                                                                                                                                          |
+| `context.script.not_read`      | could not be read. It is missing, no text or too large (more than 1 MB, or 2 MB for all scripts of a command), it lies on a network share, its path is only known while the command runs (`python3 $FILE`), the same command changes it first (`git pull && ./deploy.sh`), or the package does not know its language or cannot follow how it is written                   |
+
+**What changes when you update to 0.3:**
+
+- Without `command_folder`, nothing changes: no script is read.
+- With **Auto-Approval**, a person is now asked about a command that ran before, when its script deletes, reads keys, hides something or could not be read. That includes programs of your own that are no text, such as `./my-tool`. A rule that allows exactly this command settles it.
+- Without Auto-Approval, no decision changes until a rule asks for one of these answers. Under protection, a call stops when its script has changed after the check.
+
+When a command starts no script, none of them is sent. With **Auto-Approval**, Enforra uses the answers by itself: a script that deletes, reads keys, hides something or could not be read waits for a person, and one that reads keys and also uses the network is stopped. That a script uses the network says nothing by itself.
+
+**Any script counts, not only `cleanup.py`.** The package reads scripts for the shell and in about 20 languages, from Python and TypeScript to Go, Java and PHP, the code in notebooks, and files with SQL that a command gives to a database program (`psql -f x.sql`). A script in another language counts as not read. The [plugin for Claude Code](../claude-code/README.md#what-a-script-does) reads them in the same way and lists all languages.
+
+**A script that changes after the check does not run.** Right before the command starts, the package looks again. If a script is another one by then, for example because it was changed while somebody decided about the approval, the call does not run. A project that only watches is never stopped. Three cases it cannot see: a script that it could not find in the first place, such as `python3 $FILE`, one that the command itself downloads, and one that an earlier part of the same command changes, as the tests could in `npm test && ./deploy.sh`.
+
+The command is the argument called `command`, `cmd`, `commands` or, for example, `shell_command`: a text or a list, with `args` and `cwd` if your tool has them. In a tool with `shell`, `bash`, `terminal` or `command` in its name, `input`, `script` and `code` count too.
+
+Nine things to know:
+
+- Leave `command_folder` out when the commands run somewhere else, for example in a container. Other files lie there.
+- Some tools stay in a folder after `cd app`, also in the next call. The package cannot know that and looks in `command_folder`. A script that is not there counts as not read.
+- It looks for the usual ways to do something. Somebody who wants to can write code that it does not see through.
+- It follows the variables of a script where their value is written there: `rm -rf "$OUT"` counts after `OUT=/data`, but not after `OUT=dist`. A value from outside, such as `$1`, always counts, and so does one that a file it loads could change (`. ./settings.sh`).
+- It follows the files of your project that a script in Python, JavaScript or TypeScript imports, and looks at the functions and classes that the script uses. It does not look into packages, nor into what those files import in turn.
+- It reads the line of `package.json` that `npm run build`, `pnpm build`, `yarn test` or `npm ci` starts. It does not look into what `make`, `pytest`, `pnpm --filter shop build` and other programs start by their own settings, nor into whole programs (`go run .`, `cargo run`).
+- A file with functions that a script for the shell loads through a variable (`source "$DIR/lib.sh"`) is only watched for changes.
+- It reads commands as bash, sh and zsh do. In PowerShell, a script counts as not read.
+- After the last look, a few milliseconds pass until your tool starts the command. Give the agent a user of its own that can delete little.
+
 ### See for yourself
 
 ```python
@@ -160,17 +204,18 @@ grep -c "Hi Jane" enforra-sent.jsonl   # 0
 
 Pass them to `EnforraMiddleware`, `protect` or `Guard`, or set the variable.
 
-|                    | Variable                        |                                                                                        |
-| :----------------- | :------------------------------ | :------------------------------------------------------------------------------------- |
-| `agent_key`        | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                  |
-| `api_key`          | `ENFORRA_API_KEY`               |                                                                                        |
-| `environment`      | `ENFORRA_AGENT_ENVIRONMENT`     | `development` unless you say otherwise                                                 |
-| `approval_timeout` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                            |
-| `api_base`         | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                     |
-| `context`          |                                 | facts your rules can look at, such as `{"team": "billing"}`. They are sent as they are |
-| `send`             |                                 | texts that are sent after all, such as `["body"]`                                      |
-| `hide`             |                                 | more arguments whose value stays with you                                              |
-| `sent_log`         | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                            |
+|                    | Variable                        |                                                                                                                 |
+| :----------------- | :------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
+| `agent_key`        | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                                           |
+| `api_key`          | `ENFORRA_API_KEY`               |                                                                                                                 |
+| `environment`      | `ENFORRA_AGENT_ENVIRONMENT`     | `development` unless you say otherwise                                                                          |
+| `approval_timeout` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                                                     |
+| `api_base`         | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                                              |
+| `context`          |                                 | facts your rules can look at, such as `{"team": "billing"}`. They are sent as they are                          |
+| `send`             |                                 | texts that are sent after all, such as `["body"]`                                                               |
+| `hide`             |                                 | more arguments whose value stays with you                                                                       |
+| `command_folder`   |                                 | the folder in which your tools run commands. Then [the scripts they start are looked into](#what-a-script-does) |
+| `sent_log`         | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                                                     |
 
 What the package has to say goes to the log named `enforra_guard`.
 
@@ -202,4 +247,4 @@ pip install -e . pytest langchain   # or crewai, or openai-agents. Tests of fram
 pytest
 ```
 
-[texts.py](src/enforra_guard/texts.py) says what a text is, and [facts.py](src/enforra_guard/facts.py) answers the questions about them. The plugins for Node.js and Claude Code do the same. [One file with examples](../test-vectors/texts.json) tests all three.
+[texts.py](src/enforra_guard/texts.py) says what a text is, and [facts.py](src/enforra_guard/facts.py) answers the questions about them. The plugins for Node.js and Claude Code do the same. [One file with examples](../test-vectors/texts.json) tests all three. [scripts.py](src/enforra_guard/scripts.py) looks into scripts and sends nothing, and has [examples of its own](../test-vectors/scripts.json).

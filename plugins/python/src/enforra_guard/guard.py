@@ -29,10 +29,11 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
+from .commands import facts_about_scripts
 from .facts import facts_about
 from .texts import Keeper, placeholders, same_name
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -82,6 +83,9 @@ class Guard:
     environment       "development" unless you say otherwise
     approval_timeout  how many seconds a call waits for a person, 600 unless you say otherwise
     context           facts about every call that your rules look at, such as {"team": "billing"}. Sent as they are
+    command_folder    the folder on this computer in which your tools run commands, such as ".". With it, the scripts that
+                      a command starts are read here, and Enforra learns whether they delete data, read secrets, use the
+                      network or hide what they do
     hide              names of arguments whose value never leaves this process, besides the texts
     send              names of arguments that are sent as they are, although they are texts
     sent_log          a file on this computer that gets a line for each request, with everything that was sent
@@ -98,6 +102,7 @@ class Guard:
         api_base: str | None = None,
         approval_timeout: float | None = None,
         context: Mapping[str, Any] | None = None,
+        command_folder: str | os.PathLike[str] | None = None,
         hide: Iterable[str] = (),
         send: Iterable[str] = (),
         sent_log: str | os.PathLike[str] | None = None,
@@ -120,6 +125,7 @@ class Guard:
         except ValueError:
             raise ValueError("ENFORRA_APPROVAL_WAIT_SECONDS must be a number of seconds.") from None
         self.context = _plain(context or {})
+        self.command_folder = command_folder and os.path.abspath(os.path.expanduser(command_folder))
         self.hide, self.send = _names(hide), _names(send)
         self.sent_log = os.path.expanduser(_setting(sent_log, "ENFORRA_SENT_LOG"))
 
@@ -169,7 +175,8 @@ class Guard:
         """Returns once the call may run. Raises Blocked when it may not."""
         with _logged(tool_name):
             sent, keeper = self._without_texts(args)
-            decision = self._decide(tool_name, sent, keeper.kept, context)
+            script = self._look_into_scripts(tool_name, args)
+            decision = self._decide(tool_name, sent, keeper.kept, context, script)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
@@ -177,13 +184,16 @@ class Guard:
                     self._stop_when_late(deadline, status)
                     time.sleep(self.poll_seconds)
                 self._claim(permit)
+            if self.command_folder and decision.get("enforcement_mode") != "observe":
+                self._stop_when_changed(tool_name, permit, script)
             return permit
 
     async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
         """The same as ask() for async code."""
         with _logged(tool_name):
             sent, keeper = self._without_texts(args)
-            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context)
+            script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
+            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
@@ -191,6 +201,8 @@ class Guard:
                     self._stop_when_late(deadline, status)
                     await asyncio.sleep(self.poll_seconds)
                 await asyncio.to_thread(self._claim, permit)
+            if self.command_folder and decision.get("enforcement_mode") != "observe":
+                await asyncio.to_thread(self._stop_when_changed, tool_name, permit, script)
             return permit
 
     def use(
@@ -311,8 +323,27 @@ class Guard:
         keeper = Keeper(self._api_key, self.hide, self.send)
         return keeper.sent(_plain(args)), keeper
 
+    def _look_into_scripts(self, tool_name: str, args: Mapping[str, Any]) -> dict[str, Any] | None:
+        if not self.command_folder:
+            return None
+        return facts_about_scripts(tool_name, _plain(args), str(self.command_folder), self._api_key)
+
+    def _stop_when_changed(self, tool_name: str, permit: Permit, script: dict[str, Any] | None) -> None:
+        """The decision is about the script as it was. Somebody may have taken minutes for a yes, and the file can be
+        another one by now."""
+        if self._look_into_scripts(tool_name, permit.args) != script:
+            self.report(permit, "ScriptChanged")
+            raise Blocked(
+                "the script changed after it was checked, so the call did not run. Run it again to check the new one."
+            )
+
     def _decide(
-        self, tool_name: str, sent: dict[str, Any], texts: list[str], context: Mapping[str, Any] | None
+        self,
+        tool_name: str,
+        sent: dict[str, Any],
+        texts: list[str],
+        context: Mapping[str, Any] | None,
+        script: dict[str, Any] | None,
     ) -> dict[str, Any]:
         self._wait_for_registration()
         body = {
@@ -320,7 +351,7 @@ class Guard:
             "tool_name": _tool_id(tool_name),
             "args_summary": sent,
             "context": {
-                **_with_facts({**self.context, **_plain(context or {})}, texts),
+                **_with_facts({**self.context, **_plain(context or {})}, texts, script),
                 "environment": self.environment,
                 "enforra_guard": {"version": 1, "placement": "execution_boundary"},
             },
@@ -495,15 +526,19 @@ def _stop_without_texts(given: Mapping[str, Any], args: Mapping[str, Any], names
             raise Blocked(f"a rule changed the arguments, and the text in {where} could not be put back.")
 
 
-def _with_facts(context: dict[str, Any], texts: list[str]) -> dict[str, Any]:
-    """Adds what the rules may know about the texts. A yes from the developer stays a yes."""
-    if not texts:
-        return context
-    facts, more = facts_about(texts), {}
-    for group in ("content", "message"):  # rules about emails and chats look for the same facts under "message"
+def _with_facts(context: dict[str, Any], texts: list[str], script: dict[str, Any] | None) -> dict[str, Any]:
+    """Adds what the rules may know about the texts and the scripts. A yes from the developer stays a yes."""
+    groups = {"script": script} if script else {}
+    if texts:  # rules about emails and chats look for the same facts under "message"
+        groups["content"] = groups["message"] = facts_about(texts)
+    more = {}
+    for group, facts in groups.items():
         given = context.get(group, {})
-        if isinstance(given, dict):
-            more[group] = {**given, **{name: found or given.get(name) or False for name, found in facts.items()}}
+        if not isinstance(given, dict):
+            if group != "script":
+                continue
+            given = {}
+        more[group] = {**given, **{name: found or given.get(name) or False for name, found in facts.items()}}
     return {**context, **more}
 
 

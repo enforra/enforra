@@ -129,10 +129,16 @@ export class FakeEnforra {
     const id = randomUUID();
     const answer = {
       decision: rule.decision,
-      should_execute: rule.decision === "allow" || rule.decision === "log_only",
+      should_execute:
+        rule.decision === "allow" ||
+        rule.decision === "log_only" ||
+        rule.enforcement_mode === "observe",
       reason: rule.reason,
+      enforcement_mode: rule.enforcement_mode ?? "enforce",
       runtime_event_id: id,
-      effective_args: { ...body.args_summary, ...rule.change }
+      effective_args: { ...body.args_summary, ...rule.change },
+      constraints: rule.constraints,
+      constraint_changes: rule.constraint_changes
     };
     if (rule.decision === "require_approval") {
       answer.approval_binding_digest = createHash("sha256")

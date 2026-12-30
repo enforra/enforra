@@ -308,6 +308,7 @@ export class Enforra {
         approvalId: response.approval_id,
         approvalBindingDigest,
         quotaWarning: response.quota_warning,
+        enforcementMode: response.enforcement_mode,
         constraints: response.constraints,
         constraintVersion: response.constraint_version,
         effectiveInput: response.effective_args,
@@ -527,7 +528,10 @@ export class Enforra {
       input?: Record<string, unknown>;
       context?: Record<string, unknown>;
     },
-    callback: (effectiveInput: Record<string, unknown>) => Promise<unknown>,
+    callback: (
+      effectiveInput: Record<string, unknown>,
+      decision: CloudCheckResult
+    ) => Promise<unknown>,
     options: { intervalMs?: number; timeoutMs?: number } = {}
   ): Promise<CloudGuardResult> {
     const decision = await this.check({
@@ -544,7 +548,7 @@ export class Enforra {
 
     if (decision.shouldExecute) {
       try {
-        const result = await callback(effectiveInput);
+        const result = await callback(effectiveInput, decision);
         return { ...decision, status: "executed", result };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -592,7 +596,7 @@ export class Enforra {
     }
 
     try {
-      const result = await callback(effectiveInput);
+      const result = await callback(effectiveInput, decision);
       try {
         await this.reportCloudDecisionResult(
           decision.runtimeEventId,
@@ -801,6 +805,8 @@ export type CloudCheckResult = {
   approvalId?: string;
   approvalBindingDigest?: string;
   quotaWarning?: boolean;
+  /** With `observe`, Enforra only watches this call and stops nothing. */
+  enforcementMode?: "observe" | "enforce";
   constraints?: ParameterConstraint[];
   constraintVersion?: number;
   effectiveInput?: Record<string, unknown>;

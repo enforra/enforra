@@ -1,7 +1,7 @@
 {
   "name": "enforra-guard",
   "displayName": "Enforra",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Asks Enforra about every tool call before it runs: allowed, blocked, or a person has to approve it.",
   "author": { "name": "Enforra", "email": "hello@enforra.com", "url": "https://enforra.com" },
   "homepage": "https://enforra.com",

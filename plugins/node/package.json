@@ -1,6 +1,6 @@
 {
   "name": "@enforra/guard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Checks every tool call of an AI agent with Enforra before it runs. For LangChain and the OpenAI Agents SDK.",
   "license": "Apache-2.0",
   "author": {

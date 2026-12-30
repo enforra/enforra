@@ -1,13 +1,15 @@
-/** Starts the hook as Claude Code starts it, and says what came out. */
+/** Starts the hook as Claude Code and Codex start it, and says what came out. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ALLOW, FakeEnforra } from "./fake-enforra.mjs";
 
-const HOOK = fileURLToPath(new URL("../plugin/hooks/enforra.mjs", import.meta.url));
+const PLUGIN = fileURLToPath(new URL("../plugin", import.meta.url));
+const HOOK = join(PLUGIN, "hooks/enforra.mjs");
+const HOOKS_OF_CODEX = JSON.parse(await readFile(join(PLUGIN, "hooks/codex.json"), "utf8")).hooks;
 export const API_KEY = "enf_cloud_test_0123456789abcdef";
 
 // https://code.claude.com/docs/en/hooks
@@ -68,7 +70,7 @@ export const START = {
   model: "claude-opus-5"
 };
 
-/** A stand-in for Enforra, a folder for the plugin, and hook(event) to start the script. */
+/** A stand-in for Enforra, a folder for the plugin, and hook(event) or codex(event) to start the script. */
 export async function setUp(t, rule = ALLOW) {
   const enforra = await new FakeEnforra().start();
   enforra.rule = rule;
@@ -78,18 +80,31 @@ export async function setUp(t, rule = ALLOW) {
     await rm(data, { recursive: true, force: true });
   });
   const hook = (event, options = {}) =>
-    start(event, {
+    start([process.execPath, HOOK], event, {
       PATH: process.env.PATH,
       CLAUDE_PLUGIN_DATA: data,
       CLAUDE_PLUGIN_OPTION_API_KEY: API_KEY,
       CLAUDE_PLUGIN_OPTION_API_BASE: enforra.url,
       ...options
     });
-  return { enforra, data, hook };
+  const codex = (event, options = {}) =>
+    start(["/bin/sh", "-c", commandOfCodex(event)], event, {
+      PATH: process.env.PATH,
+      PLUGIN_DATA: data,
+      ENFORRA_API_KEY: API_KEY,
+      ENFORRA_API_BASE: enforra.url,
+      ...options
+    });
+  return { enforra, data, hook, codex };
 }
 
-async function start(event, env) {
-  const child = spawn(process.execPath, [HOOK], { env, stdio: "pipe" });
+/** Codex puts the folder of the plugin into the line itself, and a shell runs it. */
+function commandOfCodex({ hook_event_name: event = "PreToolUse" }) {
+  return HOOKS_OF_CODEX[event][0].hooks[0].command.replaceAll("${PLUGIN_ROOT}", PLUGIN);
+}
+
+async function start([program, ...args], event, env) {
+  const child = spawn(program, args, { env, stdio: "pipe" });
   child.stdin.end(typeof event === "string" ? event : JSON.stringify(event));
   const [out, err, code] = await Promise.all([
     text(child.stdout),
