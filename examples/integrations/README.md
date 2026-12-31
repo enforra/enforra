@@ -1,14 +1,19 @@
-# Enforra Integration Examples
+# Guardrails for agent frameworks
 
-This directory contains standalone, runnable examples of Enforra integrated into common AI agent frameworks.
+Each folder shows one framework whose tools are checked by Enforra before they run. All of them run without an API key, with the packages from npm and PyPI.
 
-## Examples
+| Framework                                           | Language | What is real in it                                                                 |
+| :-------------------------------------------------- | :------- | :--------------------------------------------------------------------------------- |
+| [LangGraph](langgraph-python/README.md)             | Python   | The graph, the `ToolNode` and the tool. A script takes the place of the model      |
+| [OpenAI Agents SDK](openai-agents-python/README.md) | Python   | The agent, the `Runner` and the tool. A script takes the place of the model        |
+| [CrewAI](crewai-python/README.md)                   | Python   | The crew, the agent and the tool. A script takes the place of the model            |
+| [MCP](mcp-node/README.md)                           | Node.js  | The server and the client of the official SDK. A loop takes the place of the agent |
+| [Vercel AI SDK](vercel-ai-sdk-node/README.md)       | Node.js  | The tools. The example calls them itself                                           |
+| [AutoGen](autogen-python/README.md)                 | Python   | Only a pattern: it shows where the check goes, and does not install AutoGen        |
 
-- **[Vercel AI SDK (Node.js)](vercel-ai-sdk-node/)**: Demonstrates tool call intercept and policy evaluation using JavaScript/TypeScript.
-- **[LangGraph (Python)](langgraph-python/)**: Integrates Enforra policy client directly into a LangGraph `ToolNode` tool callback.
-- **[OpenAI Agents SDK (Python)](openai-agents-python/)**: Wraps agent function tools with Enforra policies before registering them.
-- **[CrewAI (Python)](crewai-python/)**: Design pattern for tool call enforcement in CrewAI.
-- **[AutoGen (Python)](autogen-python/)**: Design pattern for tool call enforcement in AutoGen.
+These are examples, not official integrations of the frameworks.
+
+**Your framework is not here?** The check is the same everywhere: put it around what the tool does. The [Python SDK](../../packages/sdk-python/README.md) and the [Node.js SDK](../../packages/sdk-node/README.md) show how. We are glad about a pull request with an example.
 
 ## Cross-Framework Governance Demo
 

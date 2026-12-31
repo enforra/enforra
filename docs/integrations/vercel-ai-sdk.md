@@ -1,4 +1,4 @@
-# Vercel AI SDK Integration Example
+# Enforra with the Vercel AI SDK
 
 This doc shows how to use Enforra to enforce policies on tools defined using the Vercel AI SDK's `tool` abstraction.
 
@@ -54,11 +54,7 @@ const filesystemRead = tool({
 
 ## Run the Example
 
-```bash
-cd examples/integrations/vercel-ai-sdk-node
-npm install
-npm start
-```
+The [README of the example](../../examples/integrations/vercel-ai-sdk-node/README.md) has the steps.
 
 ## Expected Output
 
