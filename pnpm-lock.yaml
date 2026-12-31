@@ -193,6 +193,12 @@ importers:
         specifier: ^4.20.6
         version: 4.21.0
 
+  examples/quickstart/refund-approval:
+    dependencies:
+      "@enforra/sdk-node":
+        specifier: ^0.3.0
+        version: link:../../../packages/sdk-node
+
   examples/quickstart/support-refund-node:
     dependencies:
       "@enforra/sdk-node":

@@ -121,7 +121,7 @@ Behavior:
 - writes `pending_approval`
 - returns `ok: false`, `executed: false`, and `approvalRequired: true`
 
-The OSS runtime does not complete an approval workflow. The application decides how to handle this result.
+The OSS runtime does not complete an approval workflow. The application decides how to handle this result. The [refund approval demo](../examples/quickstart/refund-approval/README.md) asks in the terminal, and runs the refund after a yes.
 
 ## Execution Failure
 

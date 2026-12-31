@@ -176,6 +176,7 @@ Demo prints `customers` table before: 1,284 rows and after: 1,284 rows (`Callbac
 ## Related examples
 
 - **Framework integrations:** [docs/integrations.md](integrations.md) and [examples/integrations](../examples/integrations)
+- **Asking a person:** `pnpm demo:refund-approval` stops a large refund, and you say yes or no in the terminal
 - **Observe mode:** `pnpm demo:observe` (support refund policy shadowing)
 - **Approval and audit evidence:** `pnpm demo:approval-evidence`, `pnpm demo:audit-integrity`
 - **`log_only` on read tools:** `pnpm demo:mcp-github` — see [docs/mcp-examples.md](mcp-examples.md)

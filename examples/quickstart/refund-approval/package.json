@@ -1,0 +1,16 @@
+{
+  "name": "@enforra/example-refund-approval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node demo.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enforra/sdk-node": "^0.3.0"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
+  }
+}
