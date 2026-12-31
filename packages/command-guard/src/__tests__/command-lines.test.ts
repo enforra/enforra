@@ -298,6 +298,7 @@ describe("texts of any kind", () => {
   it("are read in a short time, however long they are", () => {
     const started = process.cpuUsage();
     for (const text of [
+      "c",
       "a ",
       "a|",
       '"',
@@ -319,6 +320,7 @@ describe("texts of any kind", () => {
       "<<<"
     ]) {
       classifyCommand([text.repeat(100_000 / text.length)]);
+      classifyCommand(["bash", `-${text.repeat(100_000 / text.length)}!`, "ls"]);
     }
 
     expect(process.cpuUsage(started).user).toBeLessThan(3_000_000);

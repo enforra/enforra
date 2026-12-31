@@ -90,7 +90,7 @@ export function wordsAfterOptions(argv: readonly string[]): string[] {
 
 /** In `sh -c "..."` and `bash -lce "..."`, the next word is a command. */
 export function isCommandOption(word: string): boolean {
-  return /^-[a-zA-Z]*c[a-zA-Z]*$/.test(word);
+  return /^-[a-zA-Z]+$/.test(word) && word.includes("c");
 }
 
 /** The files that a command writes with `>` or `>>`. `2>&1` and `/dev/null` are none. */
