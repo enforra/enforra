@@ -335,38 +335,37 @@ describe("extraSensitivePaths", () => {
 });
 
 describe("texts of any kind", () => {
-  it("are read in a short time, however long they are", () => {
+  it.each([
+    "c",
+    "-x ",
+    "echo a>b;",
+    "a ",
+    "a|",
+    '"',
+    "'",
+    "`",
+    "$(",
+    "$(a)",
+    '"$(',
+    "(",
+    "\\",
+    "a=b ",
+    "sh -c ",
+    "<<E ",
+    "<<E\n",
+    "$(<<E\n",
+    '"$(<<E\n',
+    "cat <<E\n$(\n",
+    ">a ",
+    "<<<"
+  ])("are read in a short time, however long they are: %j", (text) => {
     const started = process.cpuUsage();
-    for (const text of [
-      "c",
-      "-x ",
-      "echo a>b;",
-      "a ",
-      "a|",
-      '"',
-      "'",
-      "`",
-      "$(",
-      "$(a)",
-      '"$(',
-      "(",
-      "\\",
-      "a=b ",
-      "sh -c ",
-      "<<E ",
-      "<<E\n",
-      "$(<<E\n",
-      '"$(<<E\n',
-      "cat <<E\n$(\n",
-      ">a ",
-      "<<<"
-    ]) {
-      classifyCommand([text.repeat(100_000 / text.length)]);
-      classifyCommand(["bash", `-${text.repeat(100_000 / text.length)}!`, "ls"]);
-      classifyCommand([`npm ${text.repeat(100_000 / text.length)}`]);
-    }
+    classifyCommand([text.repeat(100_000 / text.length)]);
+    classifyCommand(["bash", `-${text.repeat(100_000 / text.length)}!`, "ls"]);
+    classifyCommand([`npm ${text.repeat(100_000 / text.length)}`]);
 
-    expect(process.cpuUsage(started).user).toBeLessThan(3_000_000);
+    // One that has to look at everything again and again takes five seconds and more.
+    expect(process.cpuUsage(started).user).toBeLessThan(2_000_000);
   });
 
   it("never end in an error", () => {
