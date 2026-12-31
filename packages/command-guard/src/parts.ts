@@ -1,9 +1,16 @@
 import {
   COMMAND_STARTERS,
+  GIT_READ_SUBCOMMANDS,
+  GIT_WRITE_SUBCOMMANDS,
   OPTIONS_WITH_VALUE,
+  PACKAGE_EXECUTION_SUBCOMMANDS,
+  PACKAGE_INSTALL_SUBCOMMANDS,
+  PACKAGE_MUTATION_SUBCOMMANDS,
+  PACKAGE_OTHER_SUBCOMMANDS,
   SHELL_EXECUTABLES,
   SHELL_KEYWORDS
 } from "./defaults.js";
+import { OPERATORS, readShellText } from "./shell-text.js";
 
 /** One program of a command line with its arguments. */
 export interface CommandPart {
@@ -16,7 +23,6 @@ export interface CommandPart {
 
 /** Commands inside of commands inside of commands are followed so far, and no further. */
 const MAX_DEPTH = 5;
-const OPERATORS = ["&&", "||", "|&", "|", ";", "&"];
 
 /** The programs of a command line, such as the two in `cd web && npm install zod`. */
 export function splitCommand(argv: readonly string[]): CommandPart[] {
@@ -37,9 +43,30 @@ export function substitutedCommand(word: string): string | undefined {
   return /^(?:[$<]\(|`)\s*([^\s)`]+)/.exec(word)?.[1];
 }
 
+const PACKAGE_SUBCOMMANDS = [
+  ...PACKAGE_INSTALL_SUBCOMMANDS,
+  ...PACKAGE_MUTATION_SUBCOMMANDS,
+  ...PACKAGE_EXECUTION_SUBCOMMANDS,
+  ...PACKAGE_OTHER_SUBCOMMANDS
+];
+const SUBCOMMANDS: Readonly<Record<string, readonly string[]>> = {
+  bun: PACKAGE_SUBCOMMANDS,
+  git: [...GIT_READ_SUBCOMMANDS, ...GIT_WRITE_SUBCOMMANDS],
+  npm: PACKAGE_SUBCOMMANDS,
+  pnpm: PACKAGE_SUBCOMMANDS,
+  yarn: PACKAGE_SUBCOMMANDS
+};
+
 /** The arguments after the options in front, so `web install` does not become the subcommand of `npm --prefix web`. */
 export function wordsAfterOptions(argv: readonly string[]): string[] {
-  const optionsWithValue = OPTIONS_WITH_VALUE[programName(argv[0])] ?? [];
+  const program = programName(argv[0]);
+  const optionsWithValue = OPTIONS_WITH_VALUE[program] ?? [];
+  const subcommands = SUBCOMMANDS[program] ?? [];
+  /** The value of an option that is not in the list, as in `npm --fund false install`. */
+  const isValue = (index: number): boolean =>
+    subcommands.length > 0 &&
+    !subcommands.includes(argv[index] ?? "") &&
+    argv.slice(index + 1).some((word) => subcommands.includes(word));
   let index = 1;
 
   for (; index < argv.length; index += 1) {
@@ -51,12 +78,28 @@ export function wordsAfterOptions(argv: readonly string[]): string[] {
     if (!word.startsWith("-") || word === "-") {
       break;
     }
-    if (optionsWithValue.includes(word)) {
+    if (optionsWithValue.includes(word) || (!word.includes("=") && isValue(index + 1))) {
       index += 1;
     }
   }
 
-  return argv.slice(index);
+  const words = argv.slice(index);
+  // `yarn workspace web add zod` is `yarn add zod` in another folder.
+  return program === "yarn" && words[0] === "workspace" ? words.slice(2) : words;
+}
+
+/** In `sh -c "..."` and `bash -lce "..."`, the next word is a command. */
+export function isCommandOption(word: string): boolean {
+  return /^-[a-zA-Z]*c[a-zA-Z]*$/.test(word);
+}
+
+/** The files that a command writes with `>` or `>>`. `2>&1` and `/dev/null` are none. */
+export function writtenFiles(argv: readonly string[]): string[] {
+  return argv.flatMap((word, index) => {
+    const [, target] = /^(?:\d*|&)>{1,2}\|?(.*)$/s.exec(word) ?? [];
+    const file = target === "" ? (argv[index + 1] ?? "") : (target ?? "");
+    return file === "" || /^(?:&[\d-]|\/dev\/(?:null|stdout|stderr|tty)$)/.test(file) ? [] : [file];
+  });
 }
 
 /** What `sudo`, `env` or `xargs` start. Empty when there is nothing, as in a plain `env`. */
@@ -64,6 +107,10 @@ export function startedCommand(argv: readonly string[]): string[] {
   const program = programName(argv[0]);
   if (!COMMAND_STARTERS.includes(program)) {
     return [];
+  }
+
+  if (program === "command" && argv.some((word) => /^-[vV]$/.test(word))) {
+    return []; // It only asks where a program is.
   }
 
   const words = wordsAfterOptions(argv);
@@ -117,8 +164,8 @@ function shellText(argv: readonly string[]): string {
     return "";
   }
 
-  const option = argv.findIndex((word) => /^-[a-zA-Z]*c$/.test(word));
-  return option === -1 ? "" : (argv[option + 1] ?? "");
+  const option = argv.findIndex(isCommandOption);
+  return option === -1 ? "" : (argv.slice(option + 1).find((word) => !/^[-+]/.test(word)) ?? "");
 }
 
 function partsOfText(text: string, depth: number): CommandPart[] {
@@ -126,142 +173,13 @@ function partsOfText(text: string, depth: number): CommandPart[] {
     return [];
   }
 
-  const { words, substitutions } = readShellText(text);
+  const { words, commands } = readShellText(text);
   return [
     ...partsOfWords(words, depth),
-    ...(depth >= MAX_DEPTH ? [] : substitutions.flatMap((inner) => partsOfText(inner, depth + 1)))
+    ...(depth >= MAX_DEPTH ? [] : commands.flatMap((inner) => partsOfText(inner, depth + 1)))
   ];
 }
 
 function isAssignment(word: string): boolean {
   return /^[A-Za-z_]\w*=/.test(word);
-}
-
-/** Reads a text as a shell does, as far as this is needed to tell programs, quoted texts and operators apart. */
-function readShellText(text: string): { words: string[]; substitutions: string[] } {
-  const words: string[] = [];
-  const substitutions: string[] = [];
-  let word: string | undefined;
-  const add = (more: string): void => {
-    word = (word ?? "") + more;
-  };
-  const endWord = (): void => {
-    if (word !== undefined) {
-      // A quoted "|" is a text. With the space, nobody takes it for the operator.
-      words.push(OPERATORS.includes(word) ? `${word} ` : word);
-    }
-    word = undefined;
-  };
-  const addSubstitution = (start: number, open: number, end: number): number => {
-    substitutions.push(text.slice(open, end));
-    add(text.slice(start, end + 1));
-    return end;
-  };
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text.charAt(index);
-    const next = text.charAt(index + 1);
-
-    if (char === "\\") {
-      add(next === "\n" ? "" : next);
-      index += 1;
-    } else if (char === "'") {
-      const end = indexOrEnd(text, "'", index + 1);
-      add(text.slice(index + 1, end));
-      index = end;
-    } else if (char === '"') {
-      const end = endOfQuote(text, index);
-      add(unquote(text.slice(index + 1, end)));
-      substitutions.push(...substitutionsIn(text.slice(index + 1, end)));
-      index = end;
-    } else if ((char === "$" || char === "<" || char === ">") && next === "(") {
-      index = addSubstitution(index, index + 2, endOfParentheses(text, index + 1));
-    } else if (char === "`") {
-      index = addSubstitution(index, index + 1, indexOrEnd(text, "`", index + 1));
-    } else if (char === "#" && word === undefined) {
-      index = indexOrEnd(text, "\n", index) - 1;
-    } else if (char === "\n" || char === "(" || char === ")") {
-      endWord();
-      words.push(";");
-    } else if (/\s/.test(char)) {
-      endWord();
-    } else if (char === "&" && (next === ">" || /[<>]$/.test(word ?? ""))) {
-      add(char); // A part of a redirection such as 2>&1.
-    } else {
-      const operator = OPERATORS.find((candidate) => text.startsWith(candidate, index));
-      if (operator === undefined) {
-        add(char);
-      } else {
-        endWord();
-        words.push(operator);
-        index += operator.length - 1;
-      }
-    }
-  }
-
-  endWord();
-  return { words, substitutions };
-}
-
-/** In double quotes, `$(...)` and backticks still run. */
-function substitutionsIn(quoted: string): string[] {
-  const found: string[] = [];
-  for (let index = 0; index < quoted.length; index += 1) {
-    const char = quoted.charAt(index);
-    if (char === "\\") {
-      index += 1;
-    } else if (char === "`") {
-      const end = indexOrEnd(quoted, "`", index + 1);
-      found.push(quoted.slice(index + 1, end));
-      index = end;
-    } else if (char === "$" && quoted.charAt(index + 1) === "(") {
-      const end = endOfParentheses(quoted, index + 1);
-      found.push(quoted.slice(index + 2, end));
-      index = end;
-    }
-  }
-  return found;
-}
-
-function unquote(quoted: string): string {
-  return quoted.replace(/\\(["\\$`])/g, "$1");
-}
-
-function endOfQuote(text: string, start: number): number {
-  for (let index = start + 1; index < text.length; index += 1) {
-    const char = text.charAt(index);
-    if (char === "\\") {
-      index += 1;
-    } else if (char === "$" && text.charAt(index + 1) === "(") {
-      index = endOfParentheses(text, index + 1);
-    } else if (char === '"') {
-      return index;
-    }
-  }
-  return text.length;
-}
-
-function endOfParentheses(text: string, start: number): number {
-  let open = 0;
-  for (let index = start; index < text.length; index += 1) {
-    const char = text.charAt(index);
-    if (char === "\\") {
-      index += 1;
-    } else if (char === "'") {
-      index = indexOrEnd(text, "'", index + 1);
-    } else if (char === "(") {
-      open += 1;
-    } else if (char === ")") {
-      open -= 1;
-      if (open === 0) {
-        return index;
-      }
-    }
-  }
-  return text.length;
-}
-
-function indexOrEnd(text: string, wanted: string, from: number): number {
-  const index = text.indexOf(wanted, from);
-  return index === -1 ? text.length : index;
 }
