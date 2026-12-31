@@ -73,6 +73,36 @@ describe("the agent of a call", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it("does not keep an object of a class from being read as a whole", async () => {
+    class DeleteFile {
+      readonly args = { path: "a.txt" };
+      ran = false;
+      get tool(): string {
+        return "fs.delete";
+      }
+      async execute(): Promise<string> {
+        this.ran = true;
+        return "ran";
+      }
+    }
+    const events: AuditEventInput[] = [];
+    const policy = (decision: "allow" | "block"): PolicyFile => ({
+      version: 1,
+      defaults: { decision: decision === "allow" ? "block" : "allow" },
+      policies: [{ id: "delete", match: { tool: "fs.delete" }, decision }]
+    });
+
+    const stopped = new DeleteFile();
+    await createClient(policy("block"), remember(events)).enforceToolCall(stopped);
+    expect(stopped.ran).toBe(false);
+    expect(events.at(-1)).toMatchObject({ tool: "fs.delete", decision: "block" });
+
+    const started = new DeleteFile();
+    const result = await createClient(policy("allow"), remember(events)).enforceToolCall(started);
+    expect(result).toMatchObject({ ok: true, executed: true, data: "ran" });
+    expect(started.ran).toBe(true);
+  });
+
   it("can be missing when no rule is for one agent", async () => {
     const events: AuditEventInput[] = [];
     const client = createClient(

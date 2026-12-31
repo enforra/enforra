@@ -4,6 +4,14 @@ import type { PolicyFile } from "@enforra/policy-core";
 import { createClient } from "@enforra/sdk-node";
 import { guardMcpTool, wrapMcpTool } from "../src/index.js";
 
+/** What a tool may return with the official MCP SDK. The type check fails when our answer does not fit any more. */
+type SdkContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string }
+  | { type: "audio"; data: string; mimeType: string }
+  | { type: "resource_link"; uri: string; name: string }
+  | { type: "resource"; resource: { uri: string; text: string } | { uri: string; blob: string } };
+
 const allowAll: PolicyFile = { version: 1, defaults: { decision: "allow" }, policies: [] };
 
 /** Writes the first `works` events, and then the disk is full. */
@@ -46,13 +54,15 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     [{ type: "image", data: "AAAA", mimeType: "image/png" }],
     [{ type: "audio", data: "AAAA", mimeType: "audio/wav" }],
     [{ type: "resource_link", uri: "file:///x", name: "x" }],
-    [{ type: "resource", resource: { uri: "file:///x", text: "x" } }]
+    [{ type: "resource", resource: { uri: "file:///x", text: "x" } }],
+    [{ type: "resource", resource: { uri: "file:///x", blob: "AAAA" }, annotations: {} }]
   ])("stays as it is: %j", async (item) => {
-    const content = [{ type: "text", text: "Here it is" }, item];
-    const result = await wrap(9, () => ({ content }))({});
+    const given = [{ type: "text", text: "Here it is" }, item];
+    const result = await wrap(9, () => ({ content: given }))({});
+    const content: SdkContent[] = result.content;
 
     expect(result).toMatchObject({ ok: true, isError: false });
-    expect(result.content).toEqual(content);
+    expect(content).toEqual(given);
   });
 
   it("keeps structuredContent and _meta", async () => {
@@ -60,8 +70,12 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     expect(await wrap(9, () => answer)({})).toMatchObject(answer);
   });
 
-  it("is a text when it is something else, also with a content of its own", async () => {
-    const article = { content: [{ type: "paragraph", text: "x" }] };
+  it.each([
+    { type: "paragraph", text: "x" },
+    { type: "image", url: "https://example.com/a.png" },
+    { type: "resource", uri: "file:///x" }
+  ])("is a text when it is something else, also with a content of its own: %j", async (item) => {
+    const article = { content: [item] };
     expect((await wrap(9, () => article)({})).content).toEqual([
       { type: "text", text: JSON.stringify(article) }
     ]);

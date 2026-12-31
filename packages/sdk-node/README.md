@@ -8,7 +8,7 @@ Node.js SDK wrapper for enforcing Enforra policy decisions around tool calls.
 npm install @enforra/sdk-node
 ```
 
-The package is an ES module: use `import`, not `require`.
+The package is an ES module: use `import`. From Node.js 20.19 on, `require()` works too.
 
 ## Usage
 
