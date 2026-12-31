@@ -18,6 +18,7 @@ export type Rule = {
   polls?: string[];
   statusDigest?: string;
   claimStatus?: number;
+  claimDelayMs?: number;
   /** This answer to a claim, with status 200. */
   claimAnswer?: Json;
   resultStatus?: number;
@@ -132,6 +133,7 @@ export class FakeEnforra {
     const digest = body.approval_binding_digest;
     if (step === "status") return this.#status(id, event);
     if (step === "claim") {
+      await pause(event.rule.claimDelayMs ?? 0);
       if (
         event.rule.claimStatus ||
         event.state !== "approved" ||

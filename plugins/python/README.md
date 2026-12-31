@@ -101,6 +101,7 @@ The fingerprint shows whether two texts are the same.
 - names, addresses, amounts, titles, file paths, web addresses, commands and search words
 - the name of the tool and of the agent, and the names, descriptions and parameters of its tools
 - what you pass as `context`
+- the name of an MCP server. When that is its address: without a password, without what stands behind `?`, and with a fingerprint in place of a key in its path
 - for an approved call: whether it worked, and the type of the error if it did not
 
 **Never sent:** what a tool returned, the text of an error, your prompts and what the model says. The texts in the arguments are only sent when you say so.
@@ -110,7 +111,7 @@ The fingerprint shows whether two texts are the same.
 - Its name says so: `message`, `body`, `content`, `subject`, `comment`, `description`, `answer` and more. The last word of the name counts, so `email_body` is a text too.
 - Or it looks like one: it has more than 120 characters or more than one line.
 
-Some values are sent even when they are long, because rules have to read them: `command`, `query`, `url`, `path`, `to`, `address`, `email` when it is an address, and more. So a text inside a command or inside a web address is sent. [All lists are in one file](src/enforra_guard/texts.py).
+Some values are sent even when they are long, because rules have to read them: `command`, `query`, `url`, `path`, `to`, `address`, `email` when it is an address, and more. So a text inside a command or inside a web address is sent. [All lists are in one file](https://github.com/enforra/enforra/blob/main/plugins/python/src/enforra_guard/texts.py).
 
 A short text with an unusual name is sent as well, because nobody can tell it from a title. An example is `greeting`: `Hi Jane`. Put such names into `hide`.
 
@@ -168,7 +169,7 @@ Then the package reads the scripts that a command starts, here on your computer.
 
 When a command starts no script, none of them is sent. With **Auto-Approval**, Enforra uses the answers by itself: a script that deletes, reads keys, hides something or could not be read waits for a person, and one that reads keys and also uses the network is stopped. That a script uses the network says nothing by itself.
 
-**Any script counts, not only `cleanup.py`.** The package reads scripts for the shell and in about 20 languages, from Python and TypeScript to Go, Java and PHP, the code in notebooks, and files with SQL that a command gives to a database program (`psql -f x.sql`). A script in another language counts as not read. The [plugin for Claude Code](../claude-code/README.md#what-a-script-does) reads them in the same way and lists all languages.
+**Any script counts, not only `cleanup.py`.** The package reads scripts for the shell and in about 20 languages, from Python and TypeScript to Go, Java and PHP, the code in notebooks, and files with SQL that a command gives to a database program (`psql -f x.sql`). A script in another language counts as not read. The [plugin for Claude Code](https://github.com/enforra/enforra/blob/main/plugins/claude-code/README.md#what-a-script-does) reads them in the same way and lists all languages.
 
 **A script that changes after the check does not run.** Right before the command starts, the package looks again. If a script is another one by then, for example because it was changed while somebody decided about the approval, the call does not run. A project that only watches is never stopped. Three cases it cannot see: a script that it could not find in the first place, such as `python3 $FILE`, one that the command itself downloads, and one that an earlier part of the same command changes, as the tests could in `npm test && ./deploy.sh`.
 
@@ -204,18 +205,18 @@ grep -c "Hi Jane" enforra-sent.jsonl   # 0
 
 Pass them to `EnforraMiddleware`, `protect` or `Guard`, or set the variable.
 
-|                    | Variable                        |                                                                                                                 |
-| :----------------- | :------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
-| `agent_key`        | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                                           |
-| `api_key`          | `ENFORRA_API_KEY`               |                                                                                                                 |
-| `environment`      | `ENFORRA_AGENT_ENVIRONMENT`     | `development` unless you say otherwise                                                                          |
-| `approval_timeout` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                                                     |
-| `api_base`         | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                                              |
-| `context`          |                                 | facts your rules can look at, such as `{"team": "billing"}`. They are sent as they are                          |
-| `send`             |                                 | texts that are sent after all, such as `["body"]`                                                               |
-| `hide`             |                                 | more arguments whose value stays with you                                                                       |
-| `command_folder`   |                                 | the folder in which your tools run commands. Then [the scripts they start are looked into](#what-a-script-does) |
-| `sent_log`         | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                                                     |
+|                    | Variable                        |                                                                                                                          |
+| :----------------- | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
+| `agent_key`        | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                                                    |
+| `api_key`          | `ENFORRA_API_KEY`               |                                                                                                                          |
+| `environment`      | `ENFORRA_AGENT_ENVIRONMENT`     | such as `production`. Without it, the `environment` in `context` counts, and otherwise `development`                     |
+| `approval_timeout` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                                                              |
+| `api_base`         | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                                                       |
+| `context`          |                                 | facts your rules can look at, such as `{"team": "billing"}`. They are sent as they are                                   |
+| `send`             |                                 | texts that are sent after all, such as `["body"]`                                                                        |
+| `hide`             |                                 | more arguments whose value stays with you, such as `["customer_name", "customer.iban"]`. Of a path, the last word counts |
+| `command_folder`   |                                 | the folder in which your tools run commands. Then [the scripts they start are looked into](#what-a-script-does)          |
+| `sent_log`         | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                                                              |
 
 What the package has to say goes to the log named `enforra_guard`.
 
@@ -224,6 +225,7 @@ What the package has to say goes to the log named `enforra_guard`.
 - Tools that the model provider runs on its own servers, such as web search. LangChain and OpenAI agents with such a tool do not start, until you remove it or say that you know: `unchecked=["web_search"]`.
 - OpenAI: the tools for a shell, a computer and patches, and `SandboxAgent`. The same rule applies. Realtime agents were not tested.
 - CrewAI: tools you call yourself, in a flow for example. If you have your own hooks that change arguments, register them before `protect`. Hooks inside a `@CrewBase` class run after Enforra.
+- Two tools with the same name, for example of two MCP servers. Enforra knows the first one, and its rules count for both. The package says so in the log.
 - Arguments of more than about 120 KB. Such a call is blocked. Texts that stay with you do not count.
 
 ## Versions
@@ -247,4 +249,4 @@ pip install -e . pytest langchain   # or crewai, or openai-agents. Tests of fram
 pytest
 ```
 
-[texts.py](src/enforra_guard/texts.py) says what a text is, and [facts.py](src/enforra_guard/facts.py) answers the questions about them. The plugins for Node.js and Claude Code do the same. [One file with examples](../test-vectors/texts.json) tests all three. [scripts.py](src/enforra_guard/scripts.py) looks into scripts and sends nothing, and has [examples of its own](../test-vectors/scripts.json).
+[texts.py](https://github.com/enforra/enforra/blob/main/plugins/python/src/enforra_guard/texts.py) says what a text is, and [facts.py](https://github.com/enforra/enforra/blob/main/plugins/python/src/enforra_guard/facts.py) answers the questions about them. The plugins for Node.js and Claude Code do the same. [One file with examples](https://github.com/enforra/enforra/blob/main/plugins/test-vectors/texts.json) tests all three. [scripts.py](https://github.com/enforra/enforra/blob/main/plugins/python/src/enforra_guard/scripts.py) looks into scripts and sends nothing, and has [examples of its own](https://github.com/enforra/enforra/blob/main/plugins/test-vectors/scripts.json).

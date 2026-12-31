@@ -12,6 +12,9 @@ type SdkContent =
   | { type: "resource_link"; uri: string; name: string }
   | { type: "resource"; resource: { uri: string; text: string } | { uri: string; blob: string } };
 
+/** The SDK also allows fields that it does not name. TypeScript only accepts a type there, and not an interface. */
+type SdkResult = { [field: string]: unknown; content: SdkContent[]; isError?: boolean };
+
 const allowAll: PolicyFile = { version: 1, defaults: { decision: "allow" }, policies: [] };
 
 /** Writes the first `works` events, and then the disk is full. */
@@ -109,5 +112,16 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     expect(ran).toBe(false);
     expect(result).toMatchObject({ executed: false, isError: true });
     expect(result.content).toEqual([{ type: "text", text: "Error: disk full" }]);
+  });
+
+  it("can be returned to the official MCP SDK as it is", async () => {
+    const enforra = createClient(allowAll, logThatFailsAfter(9));
+    const guarded = guardMcpTool(enforra, { agent: "a", tool: "t", execute: () => "done" });
+    const results: SdkResult[] = [await guarded({}), await wrap(9, () => "done")({})];
+
+    for (const { content, isError } of results) {
+      expect(content).toEqual([{ type: "text", text: "done" }]);
+      expect(isError).toBe(false);
+    }
   });
 });

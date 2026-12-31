@@ -458,8 +458,10 @@ describe("what Enforra gets to know", { concurrency: true }, () => {
     const { enforra, hook } = await setUp(t);
     silent(await hook(before("mcp__my server__do/it", {})));
     silent(await hook(before(`mcp__long__${"x".repeat(200)}`, {})));
-    const [first, second] = enforra.bodies("decide").map((body) => body.tool_name);
+    silent(await hook(before("mcp__crm__创建客户", {})));
+    const [first, second, third] = enforra.bodies("decide").map((body) => body.tool_name);
     assert.equal(first, "mcp__my_server__do_it");
+    assert.match(third, /^mcp__crm_{6}-[0-9a-f]{8}$/u); // so that two tools with Chinese names stay two
     assert.match(second, /^mcp__long__x+-[0-9a-f]{16}$/u);
     assert.equal(second.length, 128);
   });

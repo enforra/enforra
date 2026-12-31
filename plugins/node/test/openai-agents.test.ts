@@ -4,6 +4,7 @@ import { beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   Agent,
+  getAllMcpTools,
   handoff,
   MCPServerStdio,
   RunContext,
@@ -548,6 +549,92 @@ test("an MCP tool that fails, and one without arguments", async () => {
   assert.equal((await server.callToolResult("ping", null)).isError, true);
   assert.equal(server.calls.length, 1);
 });
+
+test("one call of an MCP tool is checked once, although the SDK goes through two functions", async () => {
+  const server = realServer();
+  protect(new Agent({ name: "Support", mcpServers: [server] }), PLUGIN);
+  await server.connect();
+  try {
+    at.enforra.rules.add = approval(["approved"]);
+    await server.callTool("add", { a: 1, b: 2 });
+    assert.deepEqual(at.enforra.steps(), ["decide", "status", "claim", "result"]);
+    await server.callToolResult?.("add", { a: 1, b: 2 });
+    assert.equal(at.enforra.steps().filter((step) => step === "decide").length, 2);
+  } finally {
+    await server.close();
+  }
+});
+
+test("a call inside of another one is checked on its own", async () => {
+  const told: unknown[] = [];
+  const server: MCPServer = {
+    ...crm(),
+    callTool: async (toolName, args) => {
+      told.push([toolName, args]);
+      if (toolName === "sync") {
+        await server.callToolResult?.("delete_customer", { id: "7" });
+        await server.callToolResult?.("sync", args); // the one that belongs to this call
+        await server.callToolResult?.("sync", args); // and one more
+      }
+      return [];
+    },
+    callToolResult: async (toolName, args) => {
+      told.push([toolName, args]);
+      return { content: [] };
+    }
+  };
+  at.enforra.rules.delete_customer = BLOCK;
+  protect(new Agent({ name: "Support", mcpServers: [server] }), PLUGIN);
+  await server.callTool("sync", { all: true });
+  assert.deepEqual(
+    at.enforra.bodies("decide").map((body) => body.tool_name),
+    ["sync", "delete_customer", "sync"]
+  );
+  assert(!JSON.stringify(told).includes("delete_customer"));
+});
+
+for (const amount of [undefined, 20, 100]) {
+  test(`the SDK asks exactly when it would ask without Enforra: ${amount}`, async () => {
+    const pay = tool({
+      name: "pay",
+      description: "Pay an amount.",
+      parameters: z.object({ amount: z.number().default(100) }),
+      needsApproval: async (_context, input) => input.amount > 50,
+      execute: () => "paid"
+    });
+    const isHeld = async (isProtected: boolean): Promise<boolean> => {
+      const model = new ScriptedModel([[["pay", { amount }]], "done"]);
+      const agent = new Agent({ name: "Support", model, tools: [pay] });
+      const run = await new Runner().run(isProtected ? protect(agent, PLUGIN) : agent, "Please");
+      return run.interruptions.length > 0;
+    };
+    assert.equal(await isHeld(true), await isHeld(false));
+  });
+}
+
+test("toolNeedsApproval counts for tools that were fetched before", async () => {
+  const server = realServer();
+  await server.connect();
+  try {
+    const tools = await getAllMcpTools({ mcpServers: [server] });
+    for (const toolNeedsApproval of [true, false]) {
+      at.enforra.rules.add = { ...ALLOW, effectiveArgs: { a: 1, b: 1 } };
+      const model = new ScriptedModel([[["add", { a: 1, b: 2 }]], "done"]);
+      const agent = new Agent({ name: "Support", model, mcpConfig: { toolNeedsApproval }, tools });
+      const run = await new Runner().run(protect(agent, PLUGIN), "Please");
+      assert.equal(run.interruptions.length, toolNeedsApproval ? 1 : 0);
+      if (!toolNeedsApproval) assert.match(JSON.stringify(model.told()), /\b2\b/u); // 1 + 1, as the rule wants
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+/** In a process of its own. */
+function realServer(): MCPServerStdio {
+  const script = fileURLToPath(new URL("./mcp-server.mjs", import.meta.url));
+  return new MCPServerStdio({ name: "numbers", command: process.execPath, args: [script] });
+}
 
 test("one MCP server belongs to one agent", () => {
   const server = crm();

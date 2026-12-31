@@ -8,9 +8,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/sdk-node": "^0.3.0"
-  },
-  "overrides": {
-    "zod": "^4.6.6"
+    "@enforra/sdk-node": "^0.4.0"
   }
 }

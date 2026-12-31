@@ -318,6 +318,23 @@ describe("what Enforra gets to know", { concurrency: true }, () => {
     assert(!/of the company/u.test(JSON.stringify(enforra.requests)));
   });
 
+  for (const given of ['{"channel":"general","text":"Hi Jane, your invoice', ["Hi Jane"], 7]) {
+    test(`arguments that are no JSON object stay here: ${JSON.stringify(given)}`, async (t) => {
+      const { enforra, codex } = await setUp(t);
+      const call = before("mcp__chat__send_message", given);
+      refused(
+        await codex(call),
+        "the arguments are not a JSON object, so they could not be checked."
+      );
+      enforra.rule = { ...ALLOW, enforcement_mode: "observe" };
+      silent(await codex(call));
+      const [first] = enforra.bodies("decide");
+      assert.deepEqual([first.tool_name, first.args_summary], ["mcp__chat__send_message", {}]);
+      assert.equal(first.context.message.contains_credentials, false); // the text was looked at here
+      assert(!/Jane/u.test(JSON.stringify(enforra.requests)));
+    });
+  }
+
   test("a tool of an MCP server", async (t) => {
     const { enforra, codex } = await setUp(t);
     await codex(before("mcp__github__create_issue", { title: "Help" }));
@@ -736,6 +753,27 @@ describe("settings", { concurrency: true }, () => {
     const written = await readFile(log, "utf8");
     assert.equal(written.trim().split("\n").length, 2);
     assert(!written.includes("enf_cloud_only_for_codex"));
+  });
+
+  test("in the ways people write them", async (t) => {
+    const { enforra, codex } = await setUp(t);
+    const person = { customer: { name: "Jane", iban: "DE1" } };
+    await codex(before("mcp__crm__add", person), {
+      ENFORRA_CODEX_HIDE: "args.name, customer.iban"
+    });
+    assert(!/Jane|DE1/u.test(JSON.stringify(enforra.requests)));
+
+    for (const off of ["false", "False", "0", "no", "OFF"]) {
+      const asked = enforra.steps().length;
+      silent(
+        await codex(before("view_image", { path: "a.png" }), { ENFORRA_CODEX_CHECK_READS: off })
+      );
+      assert.equal(enforra.steps().length, asked, off);
+    }
+
+    enforra.rule = approval(["pending"]);
+    const { err } = await codex(bash(), { ENFORRA_CODEX_APPROVAL_MINUTES: "0.001m" });
+    assert.match(err, /nobody approved this action within 0\.001 minutes/u);
   });
 
   test("a sent log that cannot be written is told once, also together with a refusal", async (t) => {

@@ -171,6 +171,34 @@ def test_a_failed_tool_is_reported_and_the_agent_goes_on(enforra, work):
     assert result["status"] == "failed" and result["error_message"] == "ToolError"
 
 
+def test_a_yes_is_for_one_run_also_when_the_tool_fails(enforra, work):
+    protect("support-crew")
+    enforra.rules["broken"] = approval("approved")
+    answer, told = work([[("broken", {"reason": "PRIVATE TEXT"})], "sorry"], [broken])
+
+    assert answer == "sorry" and refunds == ["tried"]
+    assert enforra.steps() == ["decide", "status", "claim", "result"]
+
+
+def test_a_new_call_after_a_failed_one_is_asked_again(enforra, work):
+    protect("support-crew")
+    enforra.rules["broken"] = approval("approved")
+    work([[("broken", {"reason": "first"})], [("broken", {"reason": "second"})], "sorry"], [broken])
+
+    assert refunds == ["tried", "tried"]
+    assert enforra.steps().count("claim") == 2
+
+
+def test_a_call_that_crewai_answers_itself_is_not_reported_as_executed(enforra, work):
+    protect("support-crew")
+    enforra.rules["issue_refund"] = approval("approved")
+    once = issue_refund.model_copy(update={"max_usage_count": 1, "current_usage_count": 0})
+    work([[("issue_refund", {"amount": 1})], [("issue_refund", {"amount": 2})], "done"], [once])
+
+    assert refunds == [(1, "p_1")]
+    assert [body["status"] for body in enforra.bodies("result")] == ["executed", "failed"]
+
+
 def test_an_error_of_the_tool_is_the_same_as_without_the_plugin(enforra, work):
     script = [[("broken", {"reason": "no customer"})], "sorry"]
     _, without = work(script, [broken])

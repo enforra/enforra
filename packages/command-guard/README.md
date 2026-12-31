@@ -66,7 +66,7 @@ policies:
     decision: allow
 ```
 
-This needs a version of `@enforra/policy-core` after 0.3.0. Before, there was no operator for lists.
+This needs `@enforra/policy-core` 0.4.0 or newer. Before, there was no operator for lists.
 
 ## API
 

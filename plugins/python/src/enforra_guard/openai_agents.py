@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import copy
 import json
-import re
 from collections.abc import Iterable, Iterator
 from typing import Any, TypeGuard
 
@@ -129,8 +128,24 @@ def _guarded(tool: FunctionTool, guard: Guard) -> FunctionTool:
     invoke.enforra_original = original  # type: ignore[attr-defined]
     guarded = copy.copy(original)
     guarded.on_invoke_tool = invoke
+    if callable(original.needs_approval):
+        guarded.needs_approval = _asks_as_before(original)
     guarded.tool_input_guardrails = [*(original.tool_input_guardrails or []), ToolInputGuardrail(enforra)]
     return guarded
+
+
+def _asks_as_before(original: FunctionTool) -> Any:
+    """Your own `needs_approval` of the SDK. Newer versions also ask when an argument was left out or changed, and see
+    that only at the invoke of the original tool."""
+    try:
+        from agents.util._approvals import evaluate_function_tool_approval as evaluate
+    except ImportError:
+        return original.needs_approval
+
+    async def needs_approval(context: Any, args: dict[str, Any], call_id: str) -> bool:
+        return (await evaluate(original, context, json.dumps(args), call_id)).outcome == "require_approval"
+
+    return needs_approval
 
 
 def _parse(arguments: str) -> dict[str, Any]:
@@ -159,7 +174,7 @@ def _guard_server(server: Any, guard: Guard) -> None:
         raise ValueError(f"The MCP server {server.name} already belongs to {earlier}. Give each agent its own object.")
     call_tool = getattr(server.call_tool, "enforra_original", server.call_tool)
     list_tools = getattr(server.list_tools, "enforra_original", server.list_tools)
-    name = re.sub(r"//[^/@\s]*@", "//", str(server.name)).split("?")[0][:256]  # an address may hold a password
+    name = guard.name_of_server(server.name)
 
     async def guarded_call_tool(tool_name: str, arguments: dict[str, Any] | None, *more: Any, **options: Any) -> Any:
         async def execute(effective: dict[str, Any]) -> Any:
@@ -173,7 +188,7 @@ def _guard_server(server: Any, guard: Guard) -> None:
 
     async def learning_list_tools(*args: Any, **options: Any) -> Any:
         tools = await list_tools(*args, **options)
-        guard.register(
+        described = [
             {
                 "name": tool.name,
                 "description": tool.description,
@@ -181,7 +196,8 @@ def _guard_server(server: Any, guard: Guard) -> None:
                 "system": name,
             }
             for tool in tools
-        )
+        ]
+        guard.register(described, watch=True)
         return tools
 
     guarded_call_tool.enforra_original = call_tool  # type: ignore[attr-defined]

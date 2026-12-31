@@ -72,9 +72,8 @@ server.registerTool(
     description: "Refund an amount in dollars to the customer.",
     inputSchema: z.object({ amount: z.number() })
   },
-  // This is a normal MCP result: { isError: boolean, content: [{ type: "text", text: string }] }
-  // TypeScript only accepts it as a plain object, so it is copied into one.
-  async (args) => ({ ...(await refundCustomer(args)) })
+  // It answers with a normal MCP result: { isError: boolean, content: [{ type: "text", text: string }] }
+  refundCustomer
 );
 
 await server.connect(new StdioServerTransport());
