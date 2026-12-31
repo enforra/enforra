@@ -22,6 +22,7 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **mcp:** pictures, resources, `structuredContent` and `_meta` of a tool are passed on. When a tool ran and only the audit log failed, the agent hears that it ran, and does not repeat it.
 - **Example policies allowed more than they said.** Have you copied one from `policies/starter`, `policy-packs`, `templates` or `examples`? Compare it. `neq production` also let `prod` and `Production` through, `args.approved` could be set by the model itself, `src/../` led out of the folder, a server that nobody had approved was not blocked, and every terminal command except two was allowed. All policies in this repository now have test cases.
 - **All Node packages:** they contain only the files of their version. `@enforra/mcp` 0.3.0 still had an unused proxy program in it. Installing them no longer shows a security warning about `zod`, and `require()` works from Node.js 20.19 on.
+- **Examples:** `examples/quickstart/refund-approval` asks in the terminal before an agent refunds $5,000. The examples for LangGraph, the OpenAI Agents SDK and CrewAI now run the real frameworks, and there is one for MCP with the official SDK. None of them needs an API key.
 - **Templates and guides:** the templates install the current versions, build without our repository around them, and are tried out every week. The first code in the READMEs works in an empty folder. The code for the Vercel AI SDK is for version 5 and newer.
 
 ## Python 0.1.1 — 2026-12-31
