@@ -1,13 +1,13 @@
 # LangGraph Integration Example
 
-Real package integration using the actual `langchain-core` library to wrap tools with Enforra policies.
+Real package integration using the actual `langgraph` and `langchain-core` libraries to wrap tools with Enforra policies.
 
 This example runs entirely locally, requires no LLM provider, and requires no API keys. It uses the real `langchain-core` tool definition and shows Enforra evaluating policy inside the tool's execution callback.
 
 ## Install
 
 ```bash
-pip install enforra langchain-core
+pip install enforra langgraph langchain-core
 ```
 
 ## Run
@@ -59,6 +59,6 @@ Written to `examples/integrations/langgraph-python/.enforra/audit.jsonl`.
 
 ## What Is Not Included
 
-- Real LangGraph dependency or graph execution
+- A model: the example puts the tool calls into the graph itself
 - LLM provider API keys
 - Network calls

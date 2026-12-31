@@ -9,11 +9,36 @@ System prompts are not a security boundary. When an AI agent can issue refunds, 
 
 The open-source runtime in this repository runs locally by default. It makes policy decisions before application-owned tool callbacks execute, does not require Enforra Cloud, and does not send hosted telemetry by default.
 
+Write down what your agent may do:
+
+```yaml
+# policy.yaml
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: stripe.refund
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 50
+    decision: allow
+
+  - id: approve-other-refunds
+    match:
+      tool: stripe.refund
+    decision: require_approval
+```
+
+Then ask Enforra before every tool call:
+
 ```ts
 import { createEnforraClient } from "@enforra/sdk-node";
 
 const enforra = await createEnforraClient({
-  policyPath: "./policies/starter/support-agent.yaml",
+  policyPath: "./policy.yaml",
   auditPath: ".enforra/audit.jsonl"
 });
 
@@ -54,6 +79,8 @@ Do you want it? The [plugins](plugins/README.md) connect Claude Code, LangChain,
 ```bash
 npm install @enforra/sdk-node
 ```
+
+The package is an ES module: use `import`, not `require`.
 
 ### MCP (Model Context Protocol) Integration
 
@@ -145,14 +172,13 @@ Enforra evaluates policy immediately before the tool callback runs, so manipulat
 ## Prerequisites
 
 - Node.js 20 or newer
-- pnpm via Corepack
+- pnpm 9: `npm install -g pnpm@9`
 
 ## Quickstart
 
 ```bash
 git clone https://github.com/enforra/enforra.git
 cd enforra
-corepack enable
 pnpm install
 pnpm build
 pnpm test
@@ -160,6 +186,8 @@ pnpm policy:test:all
 pnpm demo:all
 pnpm benchmark:all
 ```
+
+`pnpm demo:cross-framework` compares three frameworks and also needs Python. [Its README](examples/demos/cross-framework-governance/README.md) says what to install.
 
 ## Develop from source
 

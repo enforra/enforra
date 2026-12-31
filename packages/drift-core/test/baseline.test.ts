@@ -37,9 +37,9 @@ describe("baseline", () => {
       const baseline = createToolBaseline(manifest);
       expect(baseline.version).toBe(1);
       expect(baseline.toolCount).toBe(1);
-      expect(baseline.tools[0].name).toBe("fs.read");
-      expect(baseline.tools[0].requiredArgs).toEqual(["path"]);
-      expect(baseline.tools[0].capabilities).toEqual(["read"]);
+      expect(baseline.tools[0]?.name).toBe("fs.read");
+      expect(baseline.tools[0]?.requiredArgs).toEqual(["path"]);
+      expect(baseline.tools[0]?.capabilities).toEqual(["read"]);
     });
 
     it("omits undefined optional fields in createBaselineTool", () => {

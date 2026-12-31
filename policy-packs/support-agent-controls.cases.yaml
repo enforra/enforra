@@ -1,0 +1,93 @@
+version: 1
+cases:
+  - name: a small refund is allowed
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 50
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-refunds
+
+  - name: a medium refund needs a person
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 50.01
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-medium-refunds
+
+  - name: a large refund is blocked
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 500.01
+    expect:
+      decision: block
+      matchedPolicyId: block-large-refunds
+
+  - name: a refund without an amount is blocked
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        customerId: cus_123
+    expect:
+      decision: block
+
+  - name: an amount that is a text is blocked
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: "20"
+    expect:
+      decision: block
+
+  - name: a test account can be deleted in development
+    input:
+      agent: support-agent
+      tool: account.delete
+      args:
+        customerId: cus_123
+      context:
+        environment: development
+    expect:
+      decision: allow
+      matchedPolicyId: allow-customer-delete-development
+
+  - name: no account is deleted in production
+    input:
+      agent: support-agent
+      tool: account.delete
+      args:
+        customerId: cus_123
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-customer-delete-production
+
+  - name: another name for production does not help
+    input:
+      agent: support-agent
+      tool: account.delete
+      args:
+        customerId: cus_123
+      context:
+        environment: prod
+    expect:
+      decision: block
+
+  - name: a missing environment does not help
+    input:
+      agent: support-agent
+      tool: account.delete
+      args:
+        customerId: cus_123
+    expect:
+      decision: block

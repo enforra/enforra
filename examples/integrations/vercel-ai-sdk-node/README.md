@@ -60,6 +60,6 @@ Written to `examples/integrations/vercel-ai-sdk-node/.enforra/audit.jsonl`.
 
 ## What Is Not Included
 
-- Real Vercel AI SDK dependency or model execution
+- Model execution: the example calls the tools itself
 - LLM provider API keys
 - Network calls

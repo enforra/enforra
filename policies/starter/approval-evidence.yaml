@@ -14,14 +14,10 @@ policies:
     decision: allow
 
   - id: approve-external-email
-    description: Require approval before sending external email
+    description: Require approval before sending email to anybody else
     match:
       agent: operations-agent
       tool: email.send
-    conditions:
-      - field: args.recipient
-        operator: eq
-        value: external@example.com
     decision: require_approval
 
   - id: block-production-customer-export

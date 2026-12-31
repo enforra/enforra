@@ -11,7 +11,7 @@
   "dependencies": {
     "@enforra/sdk-node": "workspace:*",
     "ai": "^6.0.191",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

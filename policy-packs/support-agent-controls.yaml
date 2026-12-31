@@ -64,15 +64,17 @@ policies:
         value: production
     decision: block
 
-  - id: allow-customer-delete-non-production
-    description: Allow customer/account deletion outside production
+  # This names the environment where deleting is fine, and not the one where it is not.
+  # With "neq production", it would also be allowed in "prod", "live" or "Production".
+  - id: allow-customer-delete-development
+    description: Allow customer/account deletion in development only
     match:
       agent: support-agent
       tool: account.delete
     conditions:
       - field: context.environment
-        operator: neq
-        value: production
+        operator: eq
+        value: development
     decision: allow
 
   # The task calls for logging customer reads.

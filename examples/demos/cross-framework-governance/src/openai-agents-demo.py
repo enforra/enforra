@@ -3,13 +3,13 @@ import json
 from pathlib import Path
 
 # Force python to find enforra sdk package
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "packages" / "sdk-python" / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "packages" / "sdk-python" / "src"))
 
 from agents import function_tool
 from enforra import EnforraClient
 
 # Parse command line args for policy and audit paths
-policy_path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[3] / "policies" / "starter" / "cross-framework.yaml")
+policy_path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[4] / "policies" / "starter" / "cross-framework.yaml")
 audit_path = sys.argv[2] if len(sys.argv) > 2 else str(Path(__file__).resolve().parent / "audit.jsonl")
 
 # Initialize Enforra client

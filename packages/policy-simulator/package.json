@@ -2,13 +2,20 @@
   "name": "@enforra/policy-simulator",
   "version": "0.2.0",
   "description": "Local policy simulation and test runner for Enforra.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enforra/enforra.git",
+    "directory": "packages/policy-simulator"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -20,7 +27,7 @@
   "dependencies": {
     "@enforra/policy-core": "^0.3.0",
     "yaml": "^2.8.1",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

@@ -54,3 +54,34 @@ updates:
       python-example-all:
         patterns:
           - "*"
+
+  - package-ecosystem: "npm"
+    directories:
+      - "/templates/*"
+      - "/examples/integrations/vercel-ai-sdk-node"
+      - "/plugins/node"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "security"
+      - "automated"
+    groups:
+      npm-templates-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directories:
+      - "/templates/*"
+      - "/examples/integrations/*"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "security"
+      - "automated"
+    groups:
+      python-templates-all:
+        patterns:
+          - "*"

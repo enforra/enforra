@@ -18,11 +18,36 @@ python3 -m pip install -e ".[dev]"
 
 ## Usage
 
+Write down what your agent may do:
+
+```yaml
+# policy.yaml
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: stripe.refund
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 50
+    decision: allow
+
+  - id: approve-other-refunds
+    match:
+      tool: stripe.refund
+    decision: require_approval
+```
+
+Then ask Enforra before every tool call:
+
 ```python
 from enforra import EnforraClient
 
 client = EnforraClient(
-    policy_path="policies/starter/support-agent.yaml",
+    policy_path="policy.yaml",
     audit_path=".enforra/audit.jsonl",
     agent="support-agent",
 )
@@ -33,6 +58,8 @@ result = client.run_tool(
     handler=lambda: {"refund_id": "ref_123", "status": "succeeded"},
     context={"environment": "production"},
 )
+
+print(result.decision, result.executed)  # require_approval False
 ```
 
 ## Features

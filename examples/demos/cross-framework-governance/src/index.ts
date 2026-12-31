@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { existsSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
@@ -48,11 +48,7 @@ async function main() {
     "src",
     "langgraph-demo.py"
   );
-  const langgraphRawOutput = execSync(
-    `python3 "${langgraphScript}" "${policyPath}" "${auditPath}"`,
-    { encoding: "utf8" }
-  );
-  const langgraphResults: DemoResult[] = JSON.parse(langgraphRawOutput.trim());
+  const langgraphResults = runPythonDemo(langgraphScript, policyPath, auditPath);
 
   console.log("⏳ Running OpenAI Agents SDK (Python) tool execution...\n");
   const openaiScript = join(
@@ -63,10 +59,7 @@ async function main() {
     "src",
     "openai-agents-demo.py"
   );
-  const openaiRawOutput = execSync(`python3 "${openaiScript}" "${policyPath}" "${auditPath}"`, {
-    encoding: "utf8"
-  });
-  const openaiResults: DemoResult[] = JSON.parse(openaiRawOutput.trim());
+  const openaiResults = runPythonDemo(openaiScript, policyPath, auditPath);
 
   // Print Comparison Table
   console.log("┌" + "─".repeat(78) + "┐");
@@ -111,12 +104,13 @@ async function main() {
       "┤"
   );
 
-  for (let i = 0; i < vercelResults.length; i++) {
-    const v = vercelResults[i];
-    const lg = langgraphResults[i];
-    const oa = openaiResults[i];
+  let differences = 0;
+  for (const [i, v] of vercelResults.entries()) {
+    const lg = langgraphResults[i]?.decision ?? "missing";
+    const oa = openaiResults[i]?.decision ?? "missing";
 
-    const consistent = v.decision === lg.decision && lg.decision === oa.decision;
+    const consistent = v.decision === lg && lg === oa;
+    differences += consistent ? 0 : 1;
     const consistentStr = consistent ? "✅ YES" : "❌ NO";
 
     const scenarioName = `${v.tool} (${formatArgs(v.args)})`;
@@ -127,9 +121,9 @@ async function main() {
         " │ " +
         colorDecision(v.decision).padEnd(9) +
         " │ " +
-        colorDecision(lg.decision).padEnd(9) +
+        colorDecision(lg).padEnd(9) +
         " │ " +
-        colorDecision(oa.decision).padEnd(9) +
+        colorDecision(oa).padEnd(9) +
         " │ " +
         consistentStr.padEnd(9) +
         " │"
@@ -149,6 +143,10 @@ async function main() {
       "┘"
   );
 
+  if (differences > 0) {
+    throw new Error(`${differences} decisions are not the same in all three frameworks.`);
+  }
+
   console.log("\n" + "=".repeat(80));
   console.log("🛡️  GOVERNANCE ANALYSIS & PROOFS");
   console.log("=".repeat(80));
@@ -167,6 +165,19 @@ async function main() {
     "   - Decisions matched 100% identically across JavaScript and Python implementations."
   );
   console.log("=".repeat(80) + "\n");
+}
+
+function runPythonDemo(script: string, policyPath: string, auditPath: string): DemoResult[] {
+  try {
+    return JSON.parse(
+      execFileSync("python3", [script, policyPath, auditPath], { encoding: "utf8" })
+    );
+  } catch (error) {
+    throw new Error(
+      "The Python part did not run. Install what it needs: pip install -r examples/demos/cross-framework-governance/requirements.txt",
+      { cause: error }
+    );
+  }
 }
 
 function truncate(str: string, len: number): string {
@@ -197,4 +208,7 @@ function colorDecision(decision: string): string {
   }
 }
 
-main().catch(console.error);
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

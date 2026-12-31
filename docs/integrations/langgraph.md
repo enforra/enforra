@@ -92,12 +92,12 @@ Written to `examples/integrations/langgraph-python/.enforra/audit.jsonl`.
 ## Policy Testing
 
 ```bash
-npx @enforra/cli test --policy examples/integrations/langgraph-python/policy.yaml --cases policy-cases.yaml
+npx @enforra/cli test --policy examples/integrations/langgraph-python/policy.yaml --cases examples/integrations/langgraph-python/policy-cases.yaml
 ```
 
 ## What Is Not Included
 
-- Real LangGraph dependency or graph execution
+- A model: the example puts the tool calls into the graph itself
 - LLM provider API keys
 - Network calls
 

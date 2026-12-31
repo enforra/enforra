@@ -1,0 +1,52 @@
+version: 1
+cases:
+  - name: a .env file cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.env
+    expect:
+      decision: block
+      matchedPolicyId: block-env-read
+
+  - name: other files cannot be read either until you allow them
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/src/app.ts
+    expect:
+      decision: block
+
+  - name: installing a package needs a person
+    input:
+      agent: coding-agent
+      tool: package.install
+      args:
+        name: zod
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-package-install
+
+  - name: a shell in production is blocked
+    input:
+      agent: coding-agent
+      tool: shell.run
+      args:
+        command: ls
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-production-shell
+
+  - name: searching is written down
+    input:
+      agent: coding-agent
+      tool: repo.search
+      args:
+        query: TODO
+    expect:
+      decision: log_only
+      matchedPolicyId: log-repository-search

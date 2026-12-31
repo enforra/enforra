@@ -1,0 +1,83 @@
+version: 1
+cases:
+  - name: a file in the workspace can be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/src/app.ts
+    expect:
+      decision: allow
+      matchedPolicyId: allow-workspace-read
+
+  - name: a .env file cannot
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.env
+    expect:
+      decision: block
+      matchedPolicyId: block-env-read
+
+  - name: a private key cannot
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.ssh/id_rsa
+    expect:
+      decision: block
+      matchedPolicyId: block-private-key-read
+
+  - name: a path that leads out of the workspace cannot
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/../etc/hosts
+    expect:
+      decision: block
+      matchedPolicyId: block-parent-folders
+
+  - name: a file somewhere else cannot
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /etc/hosts
+    expect:
+      decision: block
+
+  - name: installing a package needs a person
+    input:
+      agent: coding-agent
+      tool: package.install
+      args:
+        name: zod
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-package-install
+
+  - name: a shell in production needs a person
+    input:
+      agent: coding-agent
+      tool: shell.run
+      args:
+        command: ls
+      context:
+        environment: production
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-production-shell
+
+  - name: a shell anywhere else is blocked
+    input:
+      agent: coding-agent
+      tool: shell.run
+      args:
+        command: ls
+      context:
+        environment: staging
+    expect:
+      decision: block

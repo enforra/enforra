@@ -26,9 +26,9 @@ describe("policy-impact", () => {
 
       const affected = analyzePolicyImpact({ drifts, policyDocument });
       expect(affected.length).toBe(1);
-      expect(affected[0].policyId).toBe("allow-fs");
-      expect(affected[0].tool).toBe("fs.read");
-      expect(affected[0].severity).toBe("high");
+      expect(affected[0]?.policyId).toBe("allow-fs");
+      expect(affected[0]?.tool).toBe("fs.read");
+      expect(affected[0]?.severity).toBe("high");
     });
 
     it("matches policy rule with unconstrained match (omitted match.tool)", () => {
@@ -53,8 +53,8 @@ describe("policy-impact", () => {
 
       const affected = analyzePolicyImpact({ drifts, policyDocument });
       expect(affected.length).toBe(1);
-      expect(affected[0].policyId).toBe("agent-wide-allow");
-      expect(affected[0].tool).toBe("fs.read");
+      expect(affected[0]?.policyId).toBe("agent-wide-allow");
+      expect(affected[0]?.tool).toBe("fs.read");
     });
 
     it("avoids duplicate affected policy entries when wildcard allow covers new high-risk tool", () => {
@@ -80,7 +80,7 @@ describe("policy-impact", () => {
       const affected = analyzePolicyImpact({ drifts, policyDocument });
       // Should not have duplicate wildcard-allow records
       expect(affected.length).toBe(1);
-      expect(affected[0].policyId).toBe("wildcard-allow");
+      expect(affected[0]?.policyId).toBe("wildcard-allow");
     });
 
     const block = { id: "block", match: { tool: "t" }, decision: "block" };

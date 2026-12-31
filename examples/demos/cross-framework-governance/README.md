@@ -19,7 +19,7 @@ The shared policy file `policies/starter/cross-framework.yaml` implements the fo
 
 | Scenario / Target     | Tool                  | Rule & Conditions               | Expected Decision  |
 | --------------------- | --------------------- | ------------------------------- | ------------------ |
-| Safe File Read        | `filesystem.read`     | Path does not contain `.env`    | `allow`            |
+| Safe File Read        | `filesystem.read`     | Path is in `/workspace/`        | `allow`            |
 | Forbidden File Read   | `filesystem.read`     | Path contains `.env`            | `block`            |
 | Terminal Command      | `terminal.run`        | Always requires approval        | `require_approval` |
 | GitHub Issue Creation | `github.create_issue` | Audited/logged without blocking | `log_only`         |
@@ -33,6 +33,8 @@ Ensure that you have installed the required Python dependencies first:
 ```bash
 pip install -r examples/demos/cross-framework-governance/requirements.txt
 ```
+
+The demo ends with an error when a decision differs between the frameworks, or when one of them is not installed.
 
 Run the demo from the workspace root:
 

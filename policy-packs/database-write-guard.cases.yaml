@@ -1,0 +1,33 @@
+version: 1
+cases:
+  - name: customers in production cannot be deleted
+    input:
+      agent: any-agent
+      tool: db.deleteTable
+      args:
+        table: customers
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-production-customer-delete
+
+  - name: other tables cannot be deleted either until you allow it
+    input:
+      agent: any-agent
+      tool: db.deleteTable
+      args:
+        table: sessions
+      context:
+        environment: development
+    expect:
+      decision: block
+
+  - name: an unknown database tool is blocked
+    input:
+      agent: any-agent
+      tool: db.query
+      args:
+        operation: select
+    expect:
+      decision: block

@@ -16,23 +16,25 @@ console.log("Enforra MCP-style tool policy demo\n");
 for (const toolCall of [
   {
     tool: "mcp.read",
-    args: { server: "docs", approved: true }
+    args: { server: "docs" }
   },
   {
     tool: "mcp.write",
-    args: { server: "docs", approved: true }
+    args: { server: "docs" }
   },
   {
     tool: "shell.execute",
-    args: { server: "terminal", command: "rm -rf /tmp/example", approved: true }
+    args: { server: "terminal", command: "rm -rf /tmp/example" }
   }
 ] as const) {
   const result = await enforra.enforceToolCall({
     agent: "mcp-agent",
     tool: toolCall.tool,
     args: toolCall.args,
+    // The application says this, and not the model.
     context: {
-      environment: "development"
+      environment: "development",
+      approved: true
     },
     execute: async () => {
       return {

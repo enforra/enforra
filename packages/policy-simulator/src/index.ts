@@ -51,7 +51,7 @@ export interface RunPolicyTestsOptions {
   trace?: boolean;
 }
 
-const recordSchema = z.record(z.unknown());
+const recordSchema = z.record(z.string(), z.unknown());
 
 const toolCallInputSchema = z
   .object({

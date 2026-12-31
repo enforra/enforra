@@ -57,14 +57,16 @@ policies:
   #     tool: mcp.read
   #   decision: log_only
 
-  # The starter MCP policy includes approval gating using args.approved.
+  # The starter MCP policy only allows servers that your application knows, using context.approved.
   # Keep this example commented because approval metadata is application-defined.
+  # Never read it from args: they come from the model, which could approve itself.
   #
-  # - id: require-approved-mcp-server
+  # - id: block-unknown-mcp-servers
+  #   priority: 1
   #   match:
   #     agent: mcp-agent
   #   conditions:
-  #     - field: args.approved
-  #       operator: eq
+  #     - field: context.approved
+  #       operator: neq
   #       value: true
-  #   decision: allow
+  #   decision: block

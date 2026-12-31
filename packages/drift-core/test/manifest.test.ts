@@ -6,7 +6,7 @@ describe("manifest", () => {
     it("parses valid manifest", () => {
       const manifest = parseToolManifest(JSON.stringify({ tools: [{ name: "a.tool" }] }));
       expect(manifest.tools).toHaveLength(1);
-      expect(manifest.tools[0].name).toBe("a.tool");
+      expect(manifest.tools[0]?.name).toBe("a.tool");
     });
 
     it("rejects non-object", () => {

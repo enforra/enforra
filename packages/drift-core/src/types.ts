@@ -6,6 +6,7 @@
 export interface ToolServer {
   name?: string;
   endpoint?: string;
+  [key: string]: unknown;
 }
 
 /** A single tool definition from a tool manifest file. */

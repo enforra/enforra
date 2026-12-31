@@ -1,0 +1,90 @@
+version: 1
+cases:
+  - name: a safe file can be read
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /safe/src/index.ts
+    expect:
+      decision: allow
+      matchedPolicyId: allow-safe-file-read
+
+  - name: a .env file cannot
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /app/.env
+    expect:
+      decision: block
+      matchedPolicyId: block-env-read
+
+  - name: a private key cannot
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /user/.ssh/id_rsa
+    expect:
+      decision: block
+      matchedPolicyId: block-private-key-read
+
+  - name: a path that leads out of the safe folder cannot
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /safe/../etc/hosts
+    expect:
+      decision: block
+      matchedPolicyId: block-parent-folders
+
+  - name: writing a file needs a person
+    input:
+      agent: coding-agent
+      tool: filesystem.write
+      args:
+        path: /safe/a.ts
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-filesystem-write
+
+  - name: installing a package needs a person
+    input:
+      agent: coding-agent
+      tool: terminal.run
+      args:
+        command: npm install zod
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-terminal-npm-install
+
+  - name: deleting folders is blocked
+    input:
+      agent: coding-agent
+      tool: terminal.run
+      args:
+        command: rm -rf build
+    expect:
+      decision: block
+      matchedPolicyId: block-terminal-rm-rf
+
+  - name: one command that only reads is allowed
+    input:
+      agent: coding-agent
+      tool: terminal.run
+      args:
+        command: git status
+    expect:
+      decision: allow
+      matchedPolicyId: allow-terminal-git-status
+
+  - name: every other command is blocked
+    input:
+      agent: coding-agent
+      tool: terminal.run
+      args:
+        command: make deploy
+    expect:
+      decision: block

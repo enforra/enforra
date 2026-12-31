@@ -2,13 +2,15 @@ version: 1
 defaults:
   decision: block
 policies:
+  # Your application says in context.approved whether it knows this MCP server.
+  # Never read this from args: they come from the model, which could approve itself.
   - id: allow-approved-read-only-tools
     description: Allow approved read-only MCP tools
     match:
       agent: mcp-agent
       tool: mcp.read
     conditions:
-      - field: args.approved
+      - field: context.approved
         operator: eq
         value: true
     decision: allow
@@ -39,9 +41,20 @@ policies:
     match:
       agent: mcp-agent
     conditions:
-      - field: args.approved
+      - field: context.approved
         operator: neq
         value: true
+    decision: block
+
+  - id: block-parent-folders
+    description: Block paths that can lead out of /safe/ again
+    match:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+    conditions:
+      - field: args.path
+        operator: contains
+        value: ".."
     decision: block
 
   - id: allow-safe-filesystem-read
@@ -73,13 +86,14 @@ policies:
         value: production
     decision: block
 
-  - id: allow-shell-run-non-prod
-    description: Allow shell run in non-production environments
+  # With "neq production", this would also be allowed in "prod", "live" or "Production".
+  - id: allow-shell-run-development
+    description: Allow shell run in development only
     match:
       agent: mcp-agent
       tool: mcp.shell.run
     conditions:
       - field: context.environment
-        operator: neq
-        value: production
+        operator: eq
+        value: development
     decision: allow

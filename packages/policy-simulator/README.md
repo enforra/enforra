@@ -2,4 +2,4 @@
 
 Local policy simulation and test runner for Enforra policy files.
 
-This package is currently developed from source inside the monorepo.
+Most people use it through the CLI: `npx @enforra/cli test`. In Node.js, `runPolicyTestsFromFiles(policyPath, casesPath)` returns the results.

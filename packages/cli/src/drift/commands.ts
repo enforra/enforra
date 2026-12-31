@@ -16,6 +16,7 @@ import type {
   RiskProfile
 } from "@enforra/drift-core";
 import { loadPolicyFile } from "@enforra/policy-core";
+import { describeError } from "../errors.js";
 import { parseOptions } from "../options.js";
 import { formatDriftMarkdown, formatDriftText } from "./format.js";
 import type { CliDriftReport } from "./format.js";
@@ -193,9 +194,7 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
       try {
         policyDocument = (await loadPolicyFile(policyPath)) as unknown as PolicyDocumentRef;
       } catch (error) {
-        stderr.error(
-          `Failed to load policy file: ${error instanceof Error ? error.message : String(error)}`
-        );
+        stderr.error(`Failed to load policy file: ${describeError(error)}`);
         return 1;
       }
     }

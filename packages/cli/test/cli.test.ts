@@ -164,6 +164,39 @@ cases:
     expect(output.errors.join("\n")).toContain("expected decision allow, received block");
   });
 
+  it("test command names each mistake in a policy file on a line of its own", async () => {
+    const dir = await createTempDir();
+    const output = createOutput();
+    await writePolicyFiles(
+      dir,
+      `version: 1
+policies:
+  - id: block-large-refunds
+    match: { tool: "stripe.*" }
+    conditions:
+      - { field: amount, operator: gt, value: 500 }
+    decision: block
+`,
+      starterCases()
+    );
+
+    const exitCode = await runCli(["test"], {
+      cwd: dir,
+      stdout: output.stdout,
+      stderr: output.stderr
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output.lines).toEqual([]);
+    expect(output.errors.join("\n")).toBe(
+      [
+        "The file has mistakes:",
+        '  policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all',
+        '  policies[0].conditions[0].field: field must start with "args." or "context.", received "amount"'
+      ].join("\n")
+    );
+  });
+
   it("audit verify passes valid hash-chain log", async () => {
     const dir = await createTempDir();
     const auditPath = join(dir, ".enforra/audit.jsonl");

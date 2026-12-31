@@ -15,6 +15,8 @@ The Vercel AI SDK defines tools using `tool()` helper with a schema and an `exec
 npm install @enforra/sdk-node ai zod
 ```
 
+This is for version 5 and newer of `ai`. In version 4, `inputSchema` was called `parameters`.
+
 ## Where Enforra Sits
 
 ```
@@ -37,7 +39,7 @@ const enforra = await createEnforraClient({
 // Define Vercel AI SDK tool with Enforra wrapper inside execute
 const filesystemRead = tool({
   description: "Read a file from the filesystem",
-  parameters: z.object({ path: z.string() }),
+  inputSchema: z.object({ path: z.string() }),
   execute: async ({ path }) => {
     return enforra.enforceToolCall({
       agent: "coding-agent",
@@ -72,7 +74,7 @@ Written to `examples/integrations/vercel-ai-sdk-node/.enforra/audit.jsonl`.
 
 ## What Is Not Included
 
-- Real Vercel AI SDK dependency or model execution
+- Model execution: the example calls the tools itself
 - LLM provider API keys
 - Network calls
 

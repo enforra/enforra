@@ -6,7 +6,7 @@
  */
 
 import { createEnforraClient, type EnforceToolCallResult } from "@enforra/sdk-node";
-import { tool } from "ai";
+import { tool, type ToolExecutionOptions } from "ai";
 import { z } from "zod";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -14,6 +14,20 @@ import { dirname, join } from "path";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const exampleDir = join(__dirname, "..");
+
+/** Calls a tool as the SDK does it when a model asks for it. */
+async function callTool<Input>(
+  { execute }: { execute?: (input: Input, options: ToolExecutionOptions) => unknown },
+  input: Input
+): Promise<EnforceToolCallResult<unknown>> {
+  if (execute === undefined) {
+    throw new Error("This tool has nothing to run.");
+  }
+  return (await execute(input, {
+    toolCallId: "demo",
+    messages: []
+  })) as EnforceToolCallResult<unknown>;
+}
 
 async function main() {
   const enforra = await createEnforraClient({
@@ -29,7 +43,7 @@ async function main() {
   // Define actual Vercel AI SDK tools
   const filesystemRead = tool({
     description: "Read a file from the filesystem",
-    parameters: z.object({ path: z.string() }),
+    inputSchema: z.object({ path: z.string() }),
     execute: async ({ path }) => {
       return enforra.enforceToolCall({
         agent: "coding-agent",
@@ -43,7 +57,7 @@ async function main() {
 
   const terminalRun = tool({
     description: "Run a command in the terminal",
-    parameters: z.object({ command: z.string() }),
+    inputSchema: z.object({ command: z.string() }),
     execute: async ({ command }) => {
       return enforra.enforceToolCall({
         agent: "coding-agent",
@@ -57,7 +71,7 @@ async function main() {
 
   const supportRefund = tool({
     description: "Issue a customer refund",
-    parameters: z.object({ amount: z.number(), customerId: z.string() }),
+    inputSchema: z.object({ amount: z.number(), customerId: z.string() }),
     execute: async ({ amount, customerId }) => {
       return enforra.enforceToolCall({
         agent: "coding-agent",
@@ -70,23 +84,23 @@ async function main() {
   });
 
   // --- Tool 1: filesystem.read (safe path → allow) ---
-  const result1 = await filesystemRead.execute({ path: "/workspace/src/app.ts" });
+  const result1 = await callTool(filesystemRead, { path: "/workspace/src/app.ts" });
   printResult("filesystem.read", { path: "/workspace/src/app.ts" }, result1);
 
   // --- Tool 2: filesystem.read (.env → block) ---
-  const result2 = await filesystemRead.execute({ path: "/workspace/.env" });
+  const result2 = await callTool(filesystemRead, { path: "/workspace/.env" });
   printResult("filesystem.read", { path: "/workspace/.env" }, result2);
 
   // --- Tool 3: terminal.run (→ require_approval) ---
-  const result3 = await terminalRun.execute({ command: "npm install express" });
+  const result3 = await callTool(terminalRun, { command: "npm install express" });
   printResult("terminal.run", { command: "npm install express" }, result3);
 
   // --- Tool 4: support.refund (small → allow) ---
-  const result4 = await supportRefund.execute({ amount: 25, customerId: "cus_123" });
+  const result4 = await callTool(supportRefund, { amount: 25, customerId: "cus_123" });
   printResult("support.refund", { amount: 25 }, result4);
 
   // --- Tool 5: support.refund (large → block) ---
-  const result5 = await supportRefund.execute({ amount: 500, customerId: "cus_456" });
+  const result5 = await callTool(supportRefund, { amount: 500, customerId: "cus_456" });
   printResult("support.refund", { amount: 500 }, result5);
 
   console.log(`\nAudit log written to ${join(exampleDir, ".enforra", "audit.jsonl")}`);
@@ -117,4 +131,7 @@ function printResult(
   }
 }
 
-main().catch(console.error);
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

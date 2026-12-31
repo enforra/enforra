@@ -57,9 +57,9 @@ describe("metadata-lint", () => {
         customRules
       );
       expect(warnings.length).toBeGreaterThan(0);
-      expect(warnings[0].type).toBe("capability_metadata_mismatch");
-      expect(warnings[0].severity).toBeUndefined();
-      expect(warnings[0].detail).toContain("shell");
+      expect(warnings[0]?.type).toBe("capability_metadata_mismatch");
+      expect(warnings[0]?.severity).toBeUndefined();
+      expect(warnings[0]?.detail).toContain("shell");
     });
 
     it("detects mismatch with severity if riskProfile is provided", () => {
@@ -72,9 +72,9 @@ describe("metadata-lint", () => {
         customRules
       );
       expect(warnings.length).toBeGreaterThan(0);
-      expect(warnings[0].type).toBe("capability_metadata_mismatch");
-      expect(warnings[0].severity).toBe("high");
-      expect(warnings[0].detail).toContain("shell");
+      expect(warnings[0]?.type).toBe("capability_metadata_mismatch");
+      expect(warnings[0]?.severity).toBe("high");
+      expect(warnings[0]?.detail).toContain("shell");
     });
 
     it("does not warn if the high-risk capability is declared", () => {
@@ -102,7 +102,7 @@ describe("metadata-lint", () => {
       };
       const warnings = lintToolMetadata({ manifest, rules: customRules, riskProfile });
       expect(warnings.length).toBe(1);
-      expect(warnings[0].severity).toBe("high");
+      expect(warnings[0]?.severity).toBe("high");
     });
   });
 

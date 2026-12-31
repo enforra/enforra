@@ -18,6 +18,9 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **policy-simulator:** a failed case always says why, also in JSON.
 - **command-guard:** finds the subcommand behind options, as in `pnpm --filter web add zod`, which had no signals before. Looks at every program of a line, also in `sh -c "..."` and behind `sudo`. Words in a commit message, `kubectl get deploy`, `docker run --rm`, `env NODE_ENV=test npm test` and `cat a.json | python3 -m json.tool` are no longer high. A folder in `extraSensitivePaths` can end with a slash.
 - **mcp:** pictures, resources, `structuredContent` and `_meta` of a tool are passed on. When a tool ran and only the audit log failed, the agent hears that it ran, and does not repeat it.
+- **Example policies allowed more than they said.** Have you copied `support-agent-controls`, `mcp-tools` or the policy of the MCP coding agent? Compare them. `neq production` also let `prod` and `Production` through, `args.approved` could be set by the model itself, `/workspace/../` led out of the workspace, and every terminal command except two was allowed. All policies that you can copy now have test cases next to them.
+- **All Node packages:** they contain only the files of their version. `@enforra/mcp` 0.3.0 still had an unused proxy program in it. Installing them no longer shows a security warning about `zod`, and `require()` works from Node.js 20.19 on.
+- **Templates and guides:** the templates install the current versions, and the first code in the READMEs works in an empty folder. The code for the Vercel AI SDK is for version 5 and newer.
 
 ## Plugins 0.3.0 — 2026-12-30
 
@@ -42,6 +45,22 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - `plugins/node` (`@enforra/guard`): the same for LangChain, the OpenAI Agents SDK and any other Node.js code
 - `plugins/grok-bot`: adds Enforra to Grok Bot, with the rule that tells the Bot to ask before risky steps and to report what it did
 - `enforra-guard` 0.1.1: works on a Mac whose Python has no certificates of its own, as Python from python.org
+
+## Packages 0.3.0 — 2026-06-26
+
+`@enforra/policy-core`, `@enforra/sdk-node` and `@enforra/mcp` 0.3.0, `@enforra/cli` and `@enforra/policy-simulator` 0.2.0, `@enforra/local-audit` 0.2.2, `@enforra/drift-core` 0.1.0
+
+- `tool: "*"` stands for every tool (Node only)
+- `drift baseline` and `drift check` in the CLI report changed tools
+- `report` in the CLI summarizes a local audit log
+- a cross-framework demo and starter templates
+
+## Packages 0.2.0 — 2026-05-26
+
+- observe mode: `mode: observe` records what a policy would do, and stops nothing
+- `@enforra/mcp`: `guardMcpTool` for MCP tool handlers
+- `enforra` for Python 0.1.0, on PyPI since 2026-05-27
+- `@enforra/cli` 0.1 (since 2026-05-19): `init`, `test`, `audit verify` and `doctor`
 
 ## 0.1.0 — 2026-05-14
 

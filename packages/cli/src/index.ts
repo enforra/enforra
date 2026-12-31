@@ -8,6 +8,7 @@ import {
 } from "@enforra/policy-simulator";
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
+import { describeError } from "./errors.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
 import {
   countBy,
@@ -110,7 +111,7 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
     stderr.error(helpText());
     return 1;
   } catch (error) {
-    stderr.error(error instanceof Error ? error.message : String(error));
+    stderr.error(describeError(error));
     return 1;
   }
 }
