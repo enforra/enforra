@@ -4,11 +4,11 @@
 
 A rule that can never work is refused when the policy is loaded. Before, it was ignored, so a `block` rule did not block. **Load your policies once when you update.** The error names the line or the condition, and says what to correct.
 
-- **Node and Python:** `agent: "*"` stands for every agent. Refused are a pattern such as `web.*`, a condition whose `field` does not start with `args.` or `context.`, an unknown field inside of a condition, and `gt`, `gte`, `lt` or `lte` with a number in quotes.
+- **Node and Python:** `agent: "*"` stands for every agent. Refused are a pattern such as `web.*`, a condition whose `field` does not start with `args.` or `context.`, an unknown field inside of a condition, `gt`, `gte`, `lt` or `lte` with a number in quotes, and `contains` or `not_contains` with a number without quotes: `2.0` was looked for as `2`.
 - **`yes`, `no`, `on` and `off` need quotes, or `true` and `false`.** Without quotes, the Python package read them as `true` and `false`, and the Node package as texts. Now both refuse them, and numbers such as `007` and `1_000` as well.
 - **New for lists: `includes` and `not_includes`.** They compare whole entries, so a rule can use the `signals` of `@enforra/command-guard`. `contains` and `not_contains` stay for texts, and are not met for a list, as before.
-- **Python:** a misspelled, empty or repeated field is refused, as in Node. With `condition` instead of `conditions`, a rule counted for every call. Both packages now decide the same for `true` and `1`, and for `Decimal`.
-- **`neq` never lets a call run because of a value that cannot be compared,** such as `null`, a list or an object. In a rule that blocks or asks, it is met for them.
+- **Python:** a misspelled, empty or repeated field is refused, as in Node. With `condition` instead of `conditions`, a rule counted for every call. Both packages now decide the same, also for `Decimal`.
+- **A value of another kind can stop a call, and never let one through.** An `allow` rule with `neq` is no longer met for `null`, a list, an object, or a text where the rule has a number or `true`. In a rule that blocks or asks, it is, and `1` counts as `true` there.
 - **The audit log hides more.** In Python, `apiKey`, `Authorization`, `cookie`, `privateKey` and passwords in error messages stood there in the open. Both packages now also hide `passwd`, `pwd`, `passphrase`, `credentials`, and in every text the keys that can be known by their look, private keys and the password in a web address. In error messages, whatever follows a name such as `AWS_SECRET_ACCESS_KEY=` is hidden.
 - **Hash chain:** tool calls that run at the same time no longer break the chain. A change to an argument called `hash` is noticed. The log is no longer read as a whole for each call. Older logs still verify. **Update `@enforra/cli` together with the SDK:** an older one calls a new log changed.
 - **Arguments:** dates, `Decimal`, sets, maps, large integers and an object that contains itself no longer stop a tool or disappear from the log.
@@ -18,31 +18,18 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **cli, reports:** a call counts once in `report`. Before, every call that ran counted twice. For observe mode, the report says what would have been blocked. JSON has the new numbers under `calls`, and the others stay as they were. `--since` takes ISO dates only. A name with a line break in it can no longer forge a line, here and in `drift check`.
 - **cli and drift-core, `drift`:** a change in a field that Enforra does not know, such as `annotations`, is reported. `input_schema` and `parameters` count as the schema. Fields of a wrong type and misspelled names in a risk profile are errors. Endpoints that are commands are compared as a whole, and passwords and keys in them are neither stored nor printed. A name from a high-risk list also counts when an existing tool gets it. **Record your baseline again after the update.** Until then, the check names the fields in which it cannot see every change.
 - **policy-simulator:** a failed case always says why, also in JSON.
-- **command-guard:** finds the subcommand behind options, as in `pnpm --filter web add zod`, which had no signals before. Looks at every program of a line, also in `sh -c "..."` and behind `sudo`. A line that writes into a file with `>` counts as `file_write`. Words in a commit message, `kubectl get deploy`, `docker run --rm`, `env NODE_ENV=test npm test` and `cat a.json | python3 -m json.tool` are no longer high. A folder in `extraSensitivePaths` can end with a slash.
+- **command-guard:** finds the subcommand behind options, as in `pnpm --filter web add zod`, which had no signals before. Looks at every program of a line, also in `sh -c "..."`, behind `sudo`, and in a shell script that the line writes and runs. A line that writes into a file with `>` counts as `file_write`. Words in a commit message, `kubectl get deploy`, `docker run --rm`, `env NODE_ENV=test npm test` and `cat a.json | python3 -m json.tool` are no longer high. A folder in `extraSensitivePaths` can end with a slash.
 - **mcp:** pictures, resources, `structuredContent` and `_meta` of a tool are passed on. When a tool ran and only the audit log failed, the agent hears that it ran, and does not repeat it.
 - **Example policies allowed more than they said.** Have you copied one from `policies/starter`, `policy-packs`, `templates` or `examples`? Compare it. `neq production` also let `prod` and `Production` through, `args.approved` could be set by the model itself, `src/../` led out of the folder, a server that nobody had approved was not blocked, and every terminal command except two was allowed. All policies in this repository now have test cases.
 - **All Node packages:** they contain only the files of their version. `@enforra/mcp` 0.3.0 still had an unused proxy program in it. Installing them no longer shows a security warning about `zod`, and `require()` works from Node.js 20.19 on.
 - **Templates and guides:** the templates install the current versions, build without our repository around them, and are tried out every week. The first code in the READMEs works in an empty folder. The code for the Vercel AI SDK is for version 5 and newer.
 
-## Python 0.1.1 — unreleased
+## Python 0.1.1 — 2026-12-31
 
 - `tool: "*"` stands for every tool, as in Node. In 0.1.0 on PyPI, such a rule was ignored, so a `block` rule did not block.
 - A pattern such as `tool: "web.*"` is refused when the policy is loaded. Before, it was ignored without an error.
 
-## Plugins 0.3.1 — not released yet
-
-**Look at your rules for production when you update.** Some of them start to work with this version.
-
-- **The environment in `context` counts.** With `context={"environment": "production"}`, calls were checked as "development" without a word, so no rule for production applied. Now it counts when you set no other environment. If you set one, that one counts, and the package says once that the two differ.
-- **CrewAI:** a yes is for one run. When a model writes its tool calls as text, CrewAI repeats a tool that fails, and one approval covered up to six runs. A call that CrewAI answers itself is no longer reported as "executed".
-- **OpenAI Agents SDK:** your own `needs_approval` works as it does without Enforra, also when the model leaves an argument out. In Node.js, `toolNeedsApproval` counts for MCP tools that were fetched before, and a call of an MCP tool is checked once. It was checked twice, so a person had to say yes twice.
-- **Arguments that change after the check do not run.** This happened when your own code changed the object while a person was asked.
-- **Rules see values as they are:** the value of an `Enum` in Python, and a `Set` or `Map` in Node.js, which arrived as `{}`.
-- **More stays with you:** a key in the address of an MCP server, short texts inside objects of pydantic 1, attrs and `SimpleNamespace`, arguments of Codex that are no valid JSON, and in Node.js the text of an error in your `failure` function and the reason of a cancel.
-- **Node.js** does not follow a redirect to another address, and stops when Enforra sends arguments that cannot be read, as Python does.
-- **Settings:** `hide` takes `customer.iban` and `"name, iban"` in a list. Node.js names a setting that does not exist. `ENFORRA_CODEX_CHECK_READS` takes `False`, `0`, `no` and `off`, and `ENFORRA_CODEX_APPROVAL_MINUTES` takes `10m`.
-- **Tools:** Enforra hears when an MCP server changes a tool while your agent runs. Tools with names in Chinese, Cyrillic or with accents get names of their own. **If you have rules for such tools, give them the new names.** Two tools with the same name are named in the log.
-- Text in other alphabets no longer counts six times against the limit of 128 KB in Python. Long descriptions with emojis no longer keep Enforra from learning the tools of an agent. A yes in the last two seconds of the wait counts in Node.js.
+Both by [@Darsh-Nandu](https://github.com/Darsh-Nandu) in [#63](https://github.com/enforra/enforra/pull/63). Thank you!
 
 ## Plugins 0.3.0 — 2026-12-30
 

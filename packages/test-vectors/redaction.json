@@ -73,7 +73,9 @@
     [
       "cannot reach http://localhost:8080?mail=kim@example.com",
       "cannot reach http://localhost:8080?mail=kim@example.com"
-    ]
+    ],
+    ["password=\"a\"rest is wrong", "password=[REDACTED] is wrong"],
+    ["DB_PASSWORD_2=abc is wrong", "DB_PASSWORD_2=[REDACTED] is wrong"]
   ],
   "values": [
     [
@@ -102,6 +104,9 @@
     ["eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-DEF_1", "[REDACTED]"],
     ["sk-learn-extra-classifier-model", "sk-learn-extra-classifier-model"],
     ["glass-door-variant-2026-blue", "glass-door-variant-2026-blue"],
-    ["http://localhost:8080?mail=kim@example.com", "http://localhost:8080?mail=kim@example.com"]
+    ["http://localhost:8080?mail=kim@example.com", "http://localhost:8080?mail=kim@example.com"],
+    ["glpat-abcdefghijklmnopqrst", "[REDACTED]"],
+    ["ghp_abcdefghijklmnopqrstuvwxyzabcdefghij", "[REDACTED]"],
+    ["sk_live_abcdefghijKLMNOPqrst", "[REDACTED]"]
   ]
 }

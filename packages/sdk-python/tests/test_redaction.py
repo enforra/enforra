@@ -113,6 +113,7 @@ def test_stops_at_a_hundred_objects_in_each_other() -> None:
 def test_takes_no_longer_for_a_text_that_was_made_to_be_slow() -> None:
     started = time.process_time()
     redact_error_message("a-" * 100_000)
+    redact_error_message("token" + "0" * 100_000)
     redact_error_message("-----BEGIN PRIVATE KEY-----" * 5_000)
     for text in ["eyJ", "eyJ-", "sk-", 'password=\\"', 'password="\\\\', "token:"]:
         redact_payload({"text": text * (150_000 // len(text))})

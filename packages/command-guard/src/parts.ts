@@ -10,7 +10,7 @@ import {
   SHELL_EXECUTABLES,
   SHELL_KEYWORDS
 } from "./defaults.js";
-import { OPERATORS, readShellText } from "./shell-text.js";
+import { OPERATORS, readShellText, type ShellText } from "./shell-text.js";
 
 /** One program of a command line with its arguments. */
 export interface CommandPart {
@@ -58,15 +58,15 @@ const SUBCOMMANDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The arguments after the options in front, so `web install` does not become the subcommand of `npm --prefix web`. */
-export function wordsAfterOptions(argv: readonly string[]): string[] {
+export function wordsAfterOptions(all: readonly string[]): string[] {
+  const argv = withoutRedirections(all);
   const program = programName(argv[0]);
   const optionsWithValue = OPTIONS_WITH_VALUE[program] ?? [];
   const subcommands = SUBCOMMANDS[program] ?? [];
   /** The value of an option that is not in the list, as in `npm --fund false install`. */
+  const last = argv.map((word) => subcommands.includes(word)).lastIndexOf(true);
   const isValue = (index: number): boolean =>
-    subcommands.length > 0 &&
-    !subcommands.includes(argv[index] ?? "") &&
-    argv.slice(index + 1).some((word) => subcommands.includes(word));
+    index < last && !subcommands.includes(argv[index] ?? "");
   let index = 1;
 
   for (; index < argv.length; index += 1) {
@@ -119,7 +119,11 @@ export function startedCommand(argv: readonly string[]): string[] {
   return program === "timeout" ? command.slice(1) : command;
 }
 
-function partsOfWords(words: readonly string[], depth: number): CommandPart[] {
+function partsOfWords(
+  words: readonly string[],
+  depth: number,
+  documents: ShellText["documents"] = []
+): CommandPart[] {
   const parts: CommandPart[] = [];
   let current: string[] = [];
   let isPiped = false;
@@ -134,7 +138,31 @@ function partsOfWords(words: readonly string[], depth: number): CommandPart[] {
     isPiped = word === "|" || word === "|&";
   }
 
-  return parts;
+  // In `echo "npm install zod" > setup.sh && bash setup.sh`, the line writes a script and runs it.
+  const started = new Set(startedScripts(parts));
+  const scripts = [...documents, ...parts.map(({ argv }) => ({ lines: echoed(argv), words: argv }))]
+    .filter(({ words: writer }) => writtenFiles(writer).some((file) => started.has(inFolder(file))))
+    .map(({ lines }) => lines);
+  return depth >= MAX_DEPTH
+    ? parts
+    : [...parts, ...scripts.flatMap((lines) => partsOfText(lines, depth + 1))];
+}
+
+function echoed(argv: readonly string[]): string {
+  return ["echo", "printf"].includes(programName(argv[0])) ? wordsAfterOptions(argv).join(" ") : "";
+}
+
+/** The files that can be a script which runs, as in `bash setup.sh`, `. setup.sh` and `./setup.sh`. */
+function startedScripts(parts: readonly CommandPart[]): string[] {
+  return parts.flatMap(({ argv: [program = "", ...args], inner }) => {
+    const isShell = [...SHELL_EXECUTABLES, "source", "."].includes(programName(program));
+    return [program, ...(isShell ? args : [])].map(inFolder).concat(startedScripts(inner));
+  });
+}
+
+/** `./setup.sh` is `setup.sh`. */
+function inFolder(file: string): string {
+  return file.replace(/^\.\//, "");
 }
 
 function partsOfProgram(words: string[], isPiped: boolean, depth: number): CommandPart[] {
@@ -154,11 +182,17 @@ function partsOfProgram(words: string[], isPiped: boolean, depth: number): Comma
   return [{ argv, isPiped, inner }];
 }
 
-/** The commands that stand in an argument as a text, as in `sh -c "..."` and `ssh host "..."`. */
+/** The commands that stand in an argument as a text, as in `sh -c "..."`, `ssh host "..."` and `trap "..." EXIT`. */
 function shellText(argv: readonly string[]): string {
   const program = programName(argv[0]);
   if (program === "ssh") {
     return wordsAfterOptions(argv).slice(1).join(" ");
+  }
+  if (program === "eval") {
+    return argv.slice(1).join(" ");
+  }
+  if (program === "trap") {
+    return wordsAfterOptions(argv)[0]?.replace(/^-$/, "") ?? "";
   }
   if (!SHELL_EXECUTABLES.includes(program)) {
     return "";
@@ -173,13 +207,25 @@ function partsOfText(text: string, depth: number): CommandPart[] {
     return [];
   }
 
-  const { words, commands } = readShellText(text);
+  const { words, commands, documents } = readShellText(text);
   return [
-    ...partsOfWords(words, depth),
+    ...partsOfWords(words, depth, documents),
     ...(depth >= MAX_DEPTH ? [] : commands.flatMap((inner) => partsOfText(inner, depth + 1)))
   ];
 }
 
 function isAssignment(word: string): boolean {
   return /^[A-Za-z_]\w*=/.test(word);
+}
+
+/** `> a.txt`, `2>&1` and `< a.txt` are no arguments: the shell takes them out before the program starts. */
+function withoutRedirections(argv: readonly string[]): string[] {
+  const rest: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const word = argv[index] ?? "";
+    const target = /^(?:\d*|&)(?:>{1,2}\|?|<{1,3})(?!\()(.*)$/s.exec(word)?.[1];
+    if (target === undefined) rest.push(word);
+    else if (target === "") index += 1; // The file is the next word.
+  }
+  return rest;
 }

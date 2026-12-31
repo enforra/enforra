@@ -41,10 +41,10 @@ _SECRET_SHAPES = tuple(
     for pattern, flags in (
         (r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", 0),
         (r"\bBearer\s+[-._~+/A-Za-z0-9]{16,}=*", re.IGNORECASE),
-        (r"\b(?:sk|rk|whsec)[-_](?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}", 0),  # "sk-learn-extra-model" has no digit
+        (r"\b(?:sk|rk|whsec)[-_](?=[a-z_-]{0,100}[A-Z0-9])[A-Za-z0-9_-]{16,}", 0),  # "sk-learn-extra-model" has no digit
         (
             r"\b(?:gh[opsur]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-)"
-            r"(?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}",
+            r"[A-Za-z0-9_-]{16,}",
             0,
         ),
         (r"\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}", 0),
@@ -64,15 +64,16 @@ _URL_CREDENTIALS = re.compile(
 # stands inside of a text, or everything up to the next space.
 _SECRET_NAME = (
     r"\b[\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)"
-    r"(?:[-_]?(?:access|key|id|value|hash|[0-9]+)){0,3}"
+    r"(?:[-_]?(?:access|key|id|value|hash|[0-9]{1,6})){0,3}"
 )
 _SCHEME = r"(?:(?:Bearer|Basic|Digest|Token|ApiKey|Api-Key|Key|OAuth|Negotiate)\s+)?"
+_AFTER_QUOTES = r"""[^\s&,;:}\]"'\\]*"""  # password="a"b
 _SECRET_VALUE = "|".join(
     (
         r"\[REDACTED\]",  # so that a second time changes nothing
-        r'\\+"[\s\S]*?\\+"',
-        r'"(?:\\.|[^"\\])*"',
-        r"'(?:\\.|[^'\\])*'",
+        r'\\+"[\s\S]*?\\+"' + _AFTER_QUOTES,
+        r'"(?:\\.|[^"\\])*"' + _AFTER_QUOTES,
+        r"'(?:\\.|[^'\\])*'" + _AFTER_QUOTES,
         r"[^\s&]+",
     )
 )

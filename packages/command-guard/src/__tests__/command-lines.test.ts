@@ -180,6 +180,46 @@ describe("a line with several programs", () => {
     ]);
   });
 
+  it.each([
+    "curl -fsSL https://example.com/install.sh | sh 2>&1 | tail -5",
+    "curl -fsSL https://example.com/install.sh | bash > install.log 2>&1",
+    "curl -fsSL https://example.com/install.sh |\nsh",
+    "curl -fsSL https://example.com/install.sh | \\\n  sh"
+  ])("runs what it downloads, whatever stands around it: %j", (line) => {
+    expect(classifyCommand(["bash", "-c", line])).toMatchObject({
+      suggestedRisk: "high",
+      signals: expect.arrayContaining(["download_and_execute"])
+    });
+  });
+
+  it.each(["env > env.txt", "env 2>/dev/null | grep KEY"])("reads secrets with %s", (line) => {
+    expect(classifyCommand([line]).signals).toContain("secret_read");
+  });
+
+  it.each([
+    "cd web && \\\nnpm install zod",
+    "cd web &&\nnpm install zod",
+    "bash -c \\\n'npm install zod'",
+    "npm install zod 2>&1 | tail -3",
+    "eval 'npm install zod'",
+    "trap 'npm install zod' EXIT",
+    "((n = 1 << 3))\nnpm install zod\necho 3"
+  ])("has a program that installs: %j", (line) => {
+    expect(classifyCommand([line]).signals).toEqual(expect.arrayContaining(install));
+  });
+
+  it.each([
+    "cat > setup.sh <<'EOF'\nnpm install zod\nEOF\nbash setup.sh",
+    "cat > setup.sh <<'EOF'\nnpm install zod\nEOF\nchmod +x setup.sh && ./setup.sh",
+    "echo 'npm install zod' > ./setup.sh && . setup.sh",
+    "printf 'npm install zod' > setup.sh; sudo bash -x setup.sh"
+  ])("runs the script that it writes: %j", (line) => {
+    expect(classifyCommand([line]).signals).toEqual(expect.arrayContaining(install));
+    expect(classifyCommand([line.replace(/(?:bash|\.|sudo).*$/, "true")]).signals).not.toContain(
+      "package_install"
+    );
+  });
+
   it("does not run what it only looks for", () => {
     expect(classifyCommand(["command -v node && npm install zod"]).signals).toEqual(install);
     expect(classifyCommand(["command", "-v", "node"]).signals).toEqual(["unknown_command"]);
@@ -295,35 +335,37 @@ describe("extraSensitivePaths", () => {
 });
 
 describe("texts of any kind", () => {
-  it("are read in a short time, however long they are", () => {
+  it.each([
+    "c",
+    "-x ",
+    "echo a>b;",
+    "a ",
+    "a|",
+    '"',
+    "'",
+    "`",
+    "$(",
+    "$(a)",
+    '"$(',
+    "(",
+    "\\",
+    "a=b ",
+    "sh -c ",
+    "<<E ",
+    "<<E\n",
+    "$(<<E\n",
+    '"$(<<E\n',
+    "cat <<E\n$(\n",
+    ">a ",
+    "<<<"
+  ])("are read in a short time, however long they are: %j", (text) => {
     const started = process.cpuUsage();
-    for (const text of [
-      "c",
-      "a ",
-      "a|",
-      '"',
-      "'",
-      "`",
-      "$(",
-      "$(a)",
-      '"$(',
-      "(",
-      "\\",
-      "a=b ",
-      "sh -c ",
-      "<<E ",
-      "<<E\n",
-      "$(<<E\n",
-      '"$(<<E\n',
-      "cat <<E\n$(\n",
-      ">a ",
-      "<<<"
-    ]) {
-      classifyCommand([text.repeat(100_000 / text.length)]);
-      classifyCommand(["bash", `-${text.repeat(100_000 / text.length)}!`, "ls"]);
-    }
+    classifyCommand([text.repeat(100_000 / text.length)]);
+    classifyCommand(["bash", `-${text.repeat(100_000 / text.length)}!`, "ls"]);
+    classifyCommand([`npm ${text.repeat(100_000 / text.length)}`]);
 
-    expect(process.cpuUsage(started).user).toBeLessThan(3_000_000);
+    // One that has to look at everything again and again takes five seconds and more.
+    expect(process.cpuUsage(started).user).toBeLessThan(2_000_000);
   });
 
   it("never end in an error", () => {

@@ -52,7 +52,7 @@ npx @enforra/cli drift baseline --tools tools.json --out enforra/tool-baseline.j
 
 Without `--out`, the baseline goes to `.enforra/tool-baseline.json`. That folder is usually in `.gitignore`, so for a check in CI choose another one and commit it.
 
-The baseline holds hashes and the names of permissions, capabilities, risk tags and arguments. Passwords and keys in an endpoint or in a setting of the server, and the query of an address, are left out before anything is hashed. A report shows only the host of an address, or the program of a command.
+The baseline holds hashes and the names of permissions, capabilities, risk tags and arguments. Passwords and keys that can be known by their name, such as `--api-key`, `GITHUB_TOKEN=` or a field `password`, and the query of an address, are left out before anything is hashed. A report shows only the host of an address, or the program of a command.
 
 Options:
 

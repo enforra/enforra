@@ -259,13 +259,43 @@
     "expect": "refused"
   },
   {
-    "name": "true is not the number 1",
-    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: true}\n    decision: block\n",
+    "name": "1 can stand for true, so a rule blocks it",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: eq, value: true}\n    decision: block\n",
     "call": {
       "agent": "a",
       "tool": "t",
       "args": {
-        "x": 1
+        "actual": 1
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "1 can stand for true, but no rule allows it for that",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: eq, value: true}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 1
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "0 does not stand for true",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: eq, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 0
       }
     },
     "expect": {
@@ -289,18 +319,63 @@
     }
   },
   {
-    "name": "the number 1 is not true",
-    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 1}\n    decision: block\n",
+    "name": "true can stand for 1, so a rule asks a person",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: eq, value: 1}\n    decision: require_approval\n",
     "call": {
       "agent": "a",
       "tool": "t",
       "args": {
-        "x": true
+        "actual": true
       }
     },
     "expect": {
-      "decision": "allow",
+      "decision": "require_approval",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "true can stand for 1, but no rule allows it for that",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: eq, value: 1}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": true
+      }
+    },
+    "expect": {
+      "decision": "block",
       "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "false can stand for 0, so a rule with neq does not allow it",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: 0}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": false
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "true may be something else than 1, so a rule with neq blocks it",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: 1}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": true
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
     }
   },
   {
@@ -376,13 +451,13 @@
     }
   },
   {
-    "name": "contains with true looks for the word true",
-    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: contains, value: true}\n    decision: block\n",
+    "name": "contains with true in quotes looks for the word",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: contains, value: \"true\"}\n    decision: block\n",
     "call": {
       "agent": "a",
       "tool": "t",
       "args": {
-        "x": "it is true"
+        "actual": "it is true"
       }
     },
     "expect": {
@@ -391,19 +466,55 @@
     }
   },
   {
-    "name": "contains with 1.0 looks for 1",
-    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: contains, value: 1.0}\n    decision: block\n",
+    "name": "contains with true without quotes is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: contains, value: true}\n    decision: block\n",
     "call": {
       "agent": "a",
       "tool": "t",
       "args": {
-        "x": "a1b"
+        "actual": "it is true"
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "contains with 1.0 in quotes looks for exactly that",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: contains, value: \"1.0\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "a1b"
       }
     },
     "expect": {
-      "decision": "block",
-      "matchedPolicyId": "rule"
+      "decision": "allow",
+      "matchedPolicyId": null
     }
+  },
+  {
+    "name": "contains with 1.0 without quotes is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: contains, value: 1.0}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "a1b"
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "not_contains with a number without quotes is refused",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: not_contains, value: 42}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "a1b"
+      }
+    },
+    "expect": "refused"
   },
   {
     "name": "a longer path",
@@ -560,8 +671,8 @@
     }
   },
   {
-    "name": "contains for a number is never met",
-    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: contains, value: 42}\n    decision: block\n",
+    "name": "contains is never met by a number",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: contains, value: \"42\"}\n    decision: block\n",
     "call": {
       "agent": "a",
       "tool": "t",
@@ -575,8 +686,8 @@
     }
   },
   {
-    "name": "not_contains for a number is never met",
-    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: not_contains, value: 7}\n    decision: block\n",
+    "name": "not_contains is never met by a number",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: not_contains, value: \"7\"}\n    decision: block\n",
     "call": {
       "agent": "a",
       "tool": "t",
@@ -727,13 +838,73 @@
     }
   },
   {
-    "name": "a number is not equal to a text, so a rule with neq allows it",
+    "name": "a number cannot be compared with a text, so a rule with neq does not allow it",
     "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: production}\n    decision: allow\n",
     "call": {
       "agent": "a",
       "tool": "t",
       "args": {
         "actual": 5
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "a number cannot be compared with a text, so a rule with neq blocks it",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: production}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 5
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "the text true cannot be compared with true, so a rule with neq does not allow it",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: true}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "true"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "another number is not equal, so a rule with neq allows it",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: 5}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 6
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "false is not true, so a rule with neq allows it",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: neq, value: true}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": false
       }
     },
     "expect": {

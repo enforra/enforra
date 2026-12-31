@@ -23,8 +23,8 @@ const sensitiveKeys: ReadonlySet<string> = new Set(["pass", "pwd"]);
 const secretShapes: readonly RegExp[] = [
   /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|$)/g,
   /\bBearer\s+[-._~+/A-Za-z0-9]{16,}=*/gi,
-  /\b(?:sk|rk|whsec)[-_](?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}/g, // "sk-learn-extra-model" has no digit
-  /\b(?:gh[opsur]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-)(?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}/g,
+  /\b(?:sk|rk|whsec)[-_](?=[a-z_-]{0,100}[A-Z0-9])[A-Za-z0-9_-]{16,}/g, // "sk-learn-extra-model" has no digit
+  /\b(?:gh[opsur]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-)[A-Za-z0-9_-]{16,}/g,
   /\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}/g,
   /\bGOCSPX-[A-Za-z0-9_-]{20,}/g,
   /\bya29\.[A-Za-z0-9_-]{20,}/g,
@@ -41,13 +41,14 @@ const urlCredentials = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@:?#]*:[^\s/@?#]+@/g
  */
 const secretName =
   "\\b[\\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)" +
-  "(?:[-_]?(?:access|key|id|value|hash|[0-9]+)){0,3}";
+  "(?:[-_]?(?:access|key|id|value|hash|[0-9]{1,6})){0,3}";
 const scheme = "(?:(?:Bearer|Basic|Digest|Token|ApiKey|Api-Key|Key|OAuth|Negotiate)\\s+)?";
+const afterQuotes = "[^\\s&,;:}\\]\"'\\\\]*"; // password="a"b
 const secretValue = [
   "\\[REDACTED\\]", // so that a second time changes nothing
-  '\\\\+"[^]*?\\\\+"',
-  '"(?:\\\\.|[^"\\\\])*"',
-  "'(?:\\\\.|[^'\\\\])*'",
+  `\\\\+"[^]*?\\\\+"${afterQuotes}`,
+  `"(?:\\\\.|[^"\\\\])*"${afterQuotes}`,
+  `'(?:\\\\.|[^'\\\\])*'${afterQuotes}`,
   "[^\\s&]+"
 ].join("|");
 const namedSecret = new RegExp(

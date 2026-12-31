@@ -40,6 +40,7 @@ VALID_OPERATORS = {
     "not_includes",
 }
 NUMERIC_OPERATORS = {"gt", "gte", "lt", "lte"}
+TEXT_OPERATORS = {"contains", "not_contains"}
 
 # In a match, "*" stands for every agent or every tool.
 ANY_NAME = "*"
@@ -297,6 +298,8 @@ def _parse_condition(raw: Any, rule_id: str) -> PolicyCondition:
         raise ValueError(f"policy {rule_id} condition value must be a text, a finite number, or a boolean")
     if operator in NUMERIC_OPERATORS and not _is_number(value):
         raise ValueError(f"policy {rule_id} operator {operator} needs a number without quotes")
+    if operator in TEXT_OPERATORS and not isinstance(value, str):  # without quotes, 2.0 would be looked for as "2"
+        raise ValueError(f"policy {rule_id} operator {operator} needs a text: put the value in quotes")
     return PolicyCondition(field=field, operator=operator, value=value)
 
 
@@ -342,13 +345,15 @@ def _evaluate_condition(
     if actual is _MISSING:
         return False
 
+    # A text, a number and True or False can only be compared with their own kind, and None, a list or an object with none.
+    # What cannot be compared can stop a call, and never let one through.
+    stops = decision in {"block", "require_approval"}
     if condition.operator == "eq":
-        return _is_same_value(actual, condition.value)
+        return _is_same_value(actual, condition.value) or (stops and _is_switch(actual, condition.value))
     if condition.operator == "neq":
-        # None, a list or an object cannot be compared with a text. That can stop a call, and never let one through.
-        if not isinstance(actual, (str, bool)) and not _is_number(actual):
-            return decision in {"block", "require_approval"}
-        return not _is_same_value(actual, condition.value)
+        if _kind(actual) == _kind(condition.value):
+            return not _is_same_value(actual, condition.value)
+        return stops
     if condition.operator == "gt":
         return _compare_numbers(actual, condition.value, lambda left, right: left > right)
     if condition.operator == "gte":
@@ -374,6 +379,19 @@ def _evaluate_condition(
 def _is_number(value: Any) -> bool:
     """Decimal is how Python programs count money. To Python, True is a number as well, and here it is not."""
     return isinstance(value, (Real, Decimal)) and not isinstance(value, bool)
+
+
+def _kind(value: Any) -> str:
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, str):
+        return "text"
+    return "number" if _is_number(value) else "other"
+
+
+def _is_switch(actual: Any, expected: str | int | float | bool) -> bool:
+    """Many programs write 1 for True and 0 for False."""
+    return {_kind(actual), _kind(expected)} == {"boolean", "number"} and bool(actual == expected)
 
 
 def _is_same_value(actual: Any, expected: str | int | float | bool) -> bool:

@@ -32,7 +32,7 @@ Condition fields use dot paths rooted at `args` or `context`, such as `args.amou
 - `conditions`: optional flat list of condition checks, or an object with `all` and/or `any` groups.
 - `field`: dot-path into either `args.*` or `context.*`.
 - `operator`: one of `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `includes`, `not_includes`.
-- `value`: literal value used by the operator. `gt`, `gte`, `lt` and `lte` need a number without quotes.
+- `value`: literal value used by the operator. `gt`, `gte`, `lt` and `lte` need a number without quotes, `contains` and `not_contains` a text.
 
 Evaluation behavior:
 
@@ -69,7 +69,7 @@ A `block` rule that never matches is worse than an error, because nobody notices
 
 - a misspelled or unknown field, such as `condition` instead of `conditions`
 - a condition whose `field` does not start with `args.` or `context.`
-- a number in quotes for `gt`, `gte`, `lt` or `lte`
+- a number in quotes for `gt`, `gte`, `lt` or `lte`, or a number without quotes for `contains` or `not_contains`
 - an unquoted `yes`, `no`, `on` or `off`. Some programs read it as `true` or `false`, and others as a text. Write `true` or `false`, or put it in quotes. The same goes for numbers such as `007` and `1_000`
 
 ## Missing values and other types
@@ -82,7 +82,10 @@ A condition is only met when the value is there and has the right type. Otherwis
 | no `amount` at all, or another name such as `total` | not met                  |
 | `amount: "900"`, a text                             | not met                  |
 
-`null` usually means that nobody knows the value, as with `os.environ.get("APP_ENV")` in Python. So `neq` is met for it in a rule that blocks or asks, and never in a rule that lets the call run. The same goes for a list and an object: `["production"]` is not the text `production`, but a tool may take it for that.
+A text, a number and `true` or `false` can only be compared with their own kind, and `null`, a list or an object with none. What cannot be compared can stop a call, and never let one through:
+
+- `neq` is met for it in a rule that blocks or asks, and not in a rule that lets the call run. With `neq` `production`, an `allow` rule is met for `staging`, but not for `null`, which usually means that nobody knows, nor for `["production"]`, which a tool may take for the text.
+- Many programs write `1` for `true` and `0` for `false`. So `eq` `true` is met for `1` in a rule that blocks or asks, and not in a rule that lets the call run.
 
 So do not rely on a `block` rule alone. Let `defaults.decision` be `block`, and allow what you know:
 

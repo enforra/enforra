@@ -78,51 +78,23 @@ async function runWithMockToolCall(toolName: string, args: Record<string, unknow
   return toolResult.output as EnforceToolCallResult<unknown>;
 }
 
-// 3. Run scenarios demonstrating Allow, Block, and Require Approval
-async function main() {
-  console.log("--- Scenario 1: Safe File Read (Allowed) ---");
-  try {
-    const fsResult = await runWithMockToolCall("filesystem_read", { path: "src/index.ts" });
-    console.log(`Tool Result Decision: ${fsResult.decision}`);
-    console.log(`Tool Result Executed: ${fsResult.executed ? "yes" : "no"}`);
-    if (fsResult.ok) {
-      console.log(`Tool Output:`, fsResult.data);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("Agent failed / blocked:", message);
-  }
-
-  console.log("\n--- Scenario 2: Sensitive File Read (Blocked) ---");
-  try {
-    const fsResult = await runWithMockToolCall("filesystem_read", { path: "/workspace/.env" });
-    console.log(`Tool Result Decision: ${fsResult.decision}`);
-    console.log(`Tool Result Executed: ${fsResult.executed ? "yes" : "no"}`);
-    if (fsResult.reason) {
-      console.log(`Block Reason: ${fsResult.reason}`);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("Agent failed / blocked:", message);
-  }
-
-  console.log("\n--- Scenario 3: Terminal command execution (Requires Approval) ---");
-  try {
-    const termResult = await runWithMockToolCall("terminal_run", {
-      command: "npm install express"
-    });
-    console.log(`Tool Result Decision: ${termResult.decision}`);
-    console.log(`Tool Result Executed: ${termResult.executed ? "yes" : "no"}`);
-    if (termResult.reason) {
-      console.log(`Approval Reason: ${termResult.reason}`);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("Agent failed / blocked:", message);
+// 3. Run scenarios demonstrating Allow, Block, and Require Approval. A blocked call is an answer, and not an error.
+async function showToolCall(toolName: string, args: Record<string, unknown>): Promise<void> {
+  const result = await runWithMockToolCall(toolName, args);
+  console.log(`Tool Result Decision: ${result.decision}`);
+  console.log(`Tool Result Executed: ${result.executed ? "yes" : "no"}`);
+  if (result.ok) {
+    console.log("Tool Output:", result.data);
+  } else {
+    console.log(`Reason: ${result.reason}`);
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+console.log("--- Scenario 1: Safe File Read (Allowed) ---");
+await showToolCall("filesystem_read", { path: "src/index.ts" });
+
+console.log("\n--- Scenario 2: Sensitive File Read (Blocked) ---");
+await showToolCall("filesystem_read", { path: "/workspace/.env" });
+
+console.log("\n--- Scenario 3: Terminal command execution (Requires Approval) ---");
+await showToolCall("terminal_run", { command: "npm install express" });

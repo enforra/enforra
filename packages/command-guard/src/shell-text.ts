@@ -7,6 +7,8 @@ export interface ShellText {
   words: string[];
   /** More commands in the text: in `$(...)` and backticks, and the lines that a shell gets as its input. */
   commands: string[];
+  /** The lines of other documents, and the words of the command that gets them. */
+  documents: { lines: string; words: string[] }[];
 }
 
 /** `<<'EOF'` or `<<-EOF`: the lines up to that word are the input of the program. */
@@ -23,6 +25,7 @@ interface HereDocument {
 export function readShellText(text: string): ShellText {
   const words: string[] = [];
   const commands: string[] = [];
+  const read: ShellText["documents"] = [];
   let word: string | undefined;
   let documents: HereDocument[] = [];
   let lineStart = 0; // in `words`
@@ -50,7 +53,7 @@ export function readShellText(text: string): ShellText {
     const next = text.charAt(index + 1);
 
     if (char === "\\") {
-      add(next === "\n" ? "" : next);
+      if (next !== "\n") add(next);
       index += 1;
     } else if (char === "'") {
       const end = indexOrEnd(text, "'", index + 1);
@@ -80,16 +83,19 @@ export function readShellText(text: string): ShellText {
       }
     } else if (char === "\n") {
       endWord();
-      const isInputOfShell = words.slice(lineStart).some(isShellOrRemote);
+      const line = words.slice(lineStart);
+      const isInputOfShell = line.some(isShellOrRemote);
       for (const document of documents) {
         const { lines, end } = readLines(text, index + 1, document);
+        read.push({ lines, words: line });
         commands.push(
           ...(isInputOfShell ? [lines] : document.isQuoted ? [] : substitutionsIn(lines))
         );
         index = end;
       }
       documents = [];
-      words.push(";");
+      // After one of these, a command goes on in the next line.
+      if (!["|", "|&", "&&", "||"].includes(words.at(-1) ?? "")) words.push(";");
       lineStart = words.length;
     } else if (char === "(" || char === ")") {
       endWord();
@@ -117,7 +123,7 @@ export function readShellText(text: string): ShellText {
   }
 
   endWord();
-  return { words, commands };
+  return { words, commands, documents: read };
 }
 
 /** In double quotes and in the lines of a document, `$(...)` and backticks still run. */
@@ -177,8 +183,17 @@ function endOf(text: string, start: number): number {
   return text.length;
 }
 
-/** Nothing for `<<<`, which is followed by a text and not by lines. */
+/** Nothing for `<<<`, which is followed by a text and not by lines, and for the numbers in `((n = 1 << 3))`. */
 function readHereDocument(text: string, start: number): HereDocument | undefined {
+  const before =
+    text
+      .slice(Math.max(0, start - 200), start)
+      .split("\n")
+      .pop() ?? "";
+  if (before.lastIndexOf("((") > before.lastIndexOf("))")) {
+    return undefined;
+  }
+
   const pattern = /<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|<>()'"`]+))/y;
   pattern.lastIndex = start;
   const found = pattern.exec(text);

@@ -112,6 +112,7 @@ export interface PolicyFile {
 /** In a match, "*" stands for every agent or every tool. */
 const ANY_NAME = "*";
 const numericOperators: ReadonlySet<ConditionOperator> = new Set(["gt", "gte", "lt", "lte"]);
+const textOperators: ReadonlySet<ConditionOperator> = new Set(["contains", "not_contains"]);
 
 // A rule that can never match is worse than an error: a block rule would quietly not block. So whatever cannot work is
 // refused here, when the policy is loaded.
@@ -135,6 +136,15 @@ const conditionSchema = z
       context.addIssue({
         code: z.ZodIssueCode.custom,
         message: `operator ${condition.operator} needs a number without quotes`,
+        path: ["value"]
+      });
+    }
+
+    // Without quotes, 2.0 would be looked for as "2".
+    if (textOperators.has(condition.operator) && typeof condition.value !== "string") {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `operator ${condition.operator} needs a text: put the value in quotes`,
         path: ["value"]
       });
     }
@@ -561,13 +571,14 @@ function evaluateCondition(
   }
 
   switch (condition.operator) {
+    // A text, a number and true or false can only be compared with their own kind, and null, a list or an object with
+    // none. What cannot be compared can stop a call, and never let one through.
     case "eq":
-      return actual === condition.value;
+      return actual === condition.value || (stops(decision) && isSwitch(actual, condition.value));
     case "neq":
-      // Null, a list or an object cannot be compared with a text. That can stop a call, and never let one through.
-      return typeof actual === "object"
-        ? decision === "block" || decision === "require_approval"
-        : actual !== condition.value;
+      return typeof actual === typeof condition.value
+        ? actual !== condition.value
+        : stops(decision);
     case "gt":
       return compareNumbers(actual, condition.value, (left, right) => left > right);
     case "gte":
@@ -587,6 +598,16 @@ function evaluateCondition(
     case "not_includes":
       return Array.isArray(actual) && !actual.includes(condition.value);
   }
+}
+
+function stops(decision: Decision): boolean {
+  return decision === "block" || decision === "require_approval";
+}
+
+/** Many programs write 1 for true and 0 for false. */
+function isSwitch(actual: unknown, expected: string | number | boolean): boolean {
+  const kinds = [typeof actual, typeof expected].sort().join();
+  return kinds === "boolean,number" && Number(actual) === Number(expected);
 }
 
 function compareNumbers(

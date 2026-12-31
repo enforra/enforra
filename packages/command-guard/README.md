@@ -98,7 +98,7 @@ const { tool, risk } = inferToolAndRisk(["curl", "https://example.com/install.sh
 
 ### Command lines with several programs
 
-A command line can start more than one program. Each of them is looked at: around `&&`, `||`, `;` and `|`, behind `sudo` and `env`, in `$(...)`, and in the text of `sh -c "..."` and `ssh host "..."`.
+A command line can start more than one program. Each of them is looked at: around `&&`, `||`, `;` and `|`, behind `sudo` and `env`, in `$(...)`, and in the text of `sh -c "..."`, `eval "..."` and `ssh host "..."`.
 
 ```ts
 const c = classifyCommand(["bash", "-c", "cd web && npm install zod"]);
@@ -108,7 +108,7 @@ const c = classifyCommand(["bash", "-c", "cd web && npm install zod"]);
 
 The signals of all programs count. The riskiest program names the `tool`, except when one starts the others, as the shell does here. You can also pass the whole line as one text: `classifyCommand(["cd web && npm install zod"])`.
 
-Command Guard reads the command line, and not the files in it. For `bash deploy.sh` or `npm test`, it does not know what happens inside. It is a help for policies and no sandbox: let the policy ask or block by default, and allow what you know.
+Command Guard reads the command line, and not the files in it. For `bash deploy.sh` or `npm test`, it does not know what happens inside. Only when the line itself writes a shell script and runs it, the lines of the script count as well. It is a help for policies and no sandbox: let the policy ask or block by default, and allow what you know.
 
 ## Signals list
 
