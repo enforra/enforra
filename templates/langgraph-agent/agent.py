@@ -66,51 +66,21 @@ workflow.add_edge(START, "tools")
 workflow.add_edge("tools", END)
 graph = workflow.compile()
 
+def show_tool_call(name: str, args: dict) -> None:
+    """A blocked call is an answer, and not an error."""
+    tool_call = {"name": name, "args": args, "id": "call_01", "type": "tool_call"}
+    response = graph.invoke({"messages": [AIMessage(content="", tool_calls=[tool_call])]})
+    print("Response:", response["messages"][-1].content)
+
 def main():
     print("--- Scenario 1: Allowed Filesystem Read (safe path) ---")
-    try:
-        response = graph.invoke({
-            "messages": [
-                AIMessage(
-                    content="",
-                    tool_calls=[{"name": "read_file", "args": {"path": "/workspace/src/app.ts"}, "id": "call_01", "type": "tool_call"}]
-                )
-            ]
-        })
-        tool_msg = response["messages"][-1]
-        print("Response:", tool_msg.content)
-    except Exception as e:
-        print("Blocked/Failed:", str(e))
+    show_tool_call("read_file", {"path": "/workspace/src/app.ts"})
 
     print("\n--- Scenario 2: Blocked Filesystem Read (.env file) ---")
-    try:
-        response = graph.invoke({
-            "messages": [
-                AIMessage(
-                    content="",
-                    tool_calls=[{"name": "read_file", "args": {"path": "/workspace/.env"}, "id": "call_02", "type": "tool_call"}]
-                )
-            ]
-        })
-        tool_msg = response["messages"][-1]
-        print("Response:", tool_msg.content)
-    except Exception as e:
-        print("Blocked/Failed:", str(e))
+    show_tool_call("read_file", {"path": "/workspace/.env"})
 
     print("\n--- Scenario 3: Terminal command requiring approval ---")
-    try:
-        response = graph.invoke({
-            "messages": [
-                AIMessage(
-                    content="",
-                    tool_calls=[{"name": "run_command", "args": {"command": "npm install express"}, "id": "call_03", "type": "tool_call"}]
-                )
-            ]
-        })
-        tool_msg = response["messages"][-1]
-        print("Response:", tool_msg.content)
-    except Exception as e:
-        print("Blocked/Failed:", str(e))
+    show_tool_call("run_command", {"command": "npm install express"})
 
 if __name__ == "__main__":
     main()
