@@ -20,6 +20,8 @@ The example evaluates:
 
 ## Run
 
+In the main folder of the repository, after `pnpm install` and `pnpm build`:
+
 ```bash
 pnpm demo:mcp-style
 ```

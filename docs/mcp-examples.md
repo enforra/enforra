@@ -1,6 +1,6 @@
 # Real-world MCP Governance Examples
 
-This guide provides an overview of the three Model Context Protocol (MCP) tool handler governance examples available in this repository.
+This guide provides an overview of the three Model Context Protocol (MCP) tool handler governance examples available in this repository. They call the guarded handlers directly. To see a real MCP server and client, start with the [example for the official MCP SDK](../examples/integrations/mcp-node/README.md).
 
 > [!IMPORTANT]
 > **Enforra is not an MCP gateway or proxy.**

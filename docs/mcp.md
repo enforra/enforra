@@ -36,77 +36,74 @@ graph TD
 
 ## Usage Example
 
-Wrap your tool execution handlers with `guardMcpTool`:
+This is a whole MCP server with one tool, made with version 2 of the official MCP SDK. The [example](../examples/integrations/mcp-node/README.md) has such a server, a client that calls it, and the [policy.yaml](../examples/integrations/mcp-node/policy.yaml) for it.
+
+```bash
+npm install @enforra/mcp @enforra/sdk-node @modelcontextprotocol/server zod
+```
 
 ```typescript
-import { createEnforraClient } from "@enforra/sdk-node";
 import { guardMcpTool } from "@enforra/mcp";
+import { createEnforraClient } from "@enforra/sdk-node";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
 
 const enforra = await createEnforraClient({
-  policyPath: "./policies/mcp-tools.yaml"
+  policyPath: "./policy.yaml"
 });
 
-// Guard an MCP filesystem read tool
-const readToolHandler = guardMcpTool(enforra, {
-  agent: "mcp-agent",
-  tool: "mcp.filesystem.read",
-  // Map arguments to context if needed
-  context: (args) => ({
-    environment: process.env.NODE_ENV || "development"
-  }),
-  execute: async (args: { path: string }) => {
-    // Your actual tool execution logic here
-    return fs.promises.readFile(args.path, "utf-8");
+// Guard the tool: `execute` only runs when the policy allows the call.
+const refundCustomer = guardMcpTool(enforra, {
+  agent: "support-agent",
+  tool: "refund_customer",
+  // What your application knows, and not the model. It can also be a function of the arguments.
+  context: { environment: process.env.NODE_ENV ?? "development" },
+  execute: async ({ amount }: { amount: number }) => {
+    // Your actual tool logic here
+    return `$${amount.toFixed(2)} refunded`;
   }
 });
 
-// In your MCP server handler registration
-mcpServer.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args } = request.params;
+const server = new McpServer({ name: "shop", version: "1.0.0" });
+server.registerTool(
+  "refund_customer",
+  {
+    description: "Refund an amount in dollars to the customer.",
+    inputSchema: z.object({ amount: z.number() })
+  },
+  // This is a normal MCP result: { isError: boolean, content: [{ type: "text", text: string }] }
+  // TypeScript only accepts it as a plain object, so it is copied into one.
+  async (args) => ({ ...(await refundCustomer(args)) })
+);
 
-  if (name === "mcp.filesystem.read") {
-    const result = await readToolHandler(args);
-
-    // Returns a compatible result that can be returned directly:
-    // { isError: boolean, content: [{ type: "text", text: string }] }
-    return result;
-  }
-});
+await server.connect(new StdioServerTransport());
 ```
 
 ### Wrapping with `wrapMcpTool`
 
-You can also use `wrapMcpTool` to directly wrap handlers for standard MCP server frameworks. It supports retrieving default agent configurations initialized on the Enforra client:
+`wrapMcpTool` does the same, and its options have other names. You can leave out the agent. It then takes the one of the client:
 
 ```typescript
-import { createEnforraClient } from "@enforra/sdk-node";
 import { wrapMcpTool } from "@enforra/mcp";
+import { createEnforraClient } from "@enforra/sdk-node";
 
 const enforra = await createEnforraClient({
-  policyPath: "./policies/mcp-tools.yaml",
-  agent: "coding-agent" // Set default agent
+  policyPath: "./policy.yaml",
+  agent: "support-agent" // for every tool that names none itself
 });
 
-// Register tool wrapper
-const getIssueHandler = wrapMcpTool(enforra, {
-  toolName: "github.get_issue",
-  handler: async (args: { issueId: string }) => {
-    return fetchGitHubIssue(args.issueId);
-  }
-});
-
-// Integrate with standard MCP request handler
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args } = request.params;
-  if (name === "github.get_issue") {
-    return await getIssueHandler(args);
-  }
+const refundCustomer = wrapMcpTool(enforra, {
+  toolName: "refund_customer",
+  handler: async ({ amount }: { amount: number }) => `$${amount.toFixed(2)} refunded`
 });
 ```
 
 ## Real-world MCP examples
 
-For comprehensive demonstrations of MCP-style tool handler governance, explore the following examples:
+Start with the [server and client made with the official MCP SDK](../examples/integrations/mcp-node/README.md).
+
+These examples have more tools and rules. They call the guarded handlers directly, without a server:
 
 - [MCP Coding Agent](../examples/mcp/mcp-coding-agent)
 - [MCP GitHub Agent](../examples/mcp/mcp-github-agent)
