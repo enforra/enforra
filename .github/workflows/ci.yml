@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -108,10 +109,13 @@ jobs:
       fail-fast: false
       matrix:
         # The tests of a framework that is not installed are skipped, so each of them gets a run of its own.
-        framework:
-          - langchain==1.7.1 langgraph==1.3.6
-          - openai-agents==0.30.0
-          - crewai==1.15.54
+        include:
+          - framework: langchain==1.7.1 langgraph==1.3.6
+            tests: tests
+          - framework: openai-agents==0.30.0
+            tests: tests/test_openai_agents.py
+          - framework: crewai==1.15.54
+            tests: tests/test_crewai.py
 
     steps:
       - name: Checkout
@@ -126,4 +130,4 @@ jobs:
         working-directory: plugins/python
         run: |
           python3 -m pip install -e . pytest ${{ matrix.framework }}
-          python3 -m pytest
+          python3 -m pytest ${{ matrix.tests }}
