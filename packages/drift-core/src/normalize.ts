@@ -1,75 +1,85 @@
+import { hideSecrets, sanitizeEndpoint } from "./endpoint.js";
 import type { ToolDefinition } from "./types.js";
 
-/**
- * Sanitize an endpoint string by stripping query parameters, hash fragments,
- * and userinfo (username:password) from URLs. This ensures secrets are not
- * stored in baselines.
- */
-export function sanitizeEndpoint(endpoint: string | undefined): string | undefined {
-  if (endpoint === undefined) {
-    return undefined;
-  }
-  try {
-    const url = new URL(endpoint);
-    url.search = "";
-    url.hash = "";
-    url.username = "";
-    url.password = "";
-    return url.toString();
-  } catch {
-    // Non-URL endpoints (e.g. "local://filesystem"): strip query/hash and userinfo naively
-    const base = endpoint.split(/[?#]/)[0] ?? "";
-    const protoIndex = base.indexOf("://");
-    const authStartIndex = protoIndex !== -1 ? protoIndex + 3 : 0;
-    const firstSlashIndex = base.indexOf("/", authStartIndex);
-    const authEndIndex = firstSlashIndex !== -1 ? firstSlashIndex : base.length;
+/** The input schema as Enforra and MCP call it, as the Anthropic API does, and as the OpenAI API does. */
+const schemaNames = ["inputSchema", "input_schema", "parameters"] as const;
 
-    const authority = base.substring(authStartIndex, authEndIndex);
-    const atIndex = authority.indexOf("@");
-    if (atIndex !== -1) {
-      const cleanAuth = authority.substring(atIndex + 1);
-      const proto = protoIndex !== -1 ? base.substring(0, authStartIndex) : "";
-      const path = firstSlashIndex !== -1 ? base.substring(firstSlashIndex) : "";
-      return proto + cleanAuth + path;
-    }
-    return base;
-  }
-}
+const knownFields: ReadonlySet<string> = new Set([
+  "name",
+  "description",
+  "permissions",
+  "capabilities",
+  "riskTags",
+  "endpoint",
+  "server",
+  "metadata"
+]);
+const knownServerFields: ReadonlySet<string> = new Set(["name", "endpoint"]);
 
-/** Normalize a tool definition for deterministic hashing and comparisons. */
+/** Normalize a tool definition for deterministic hashing and comparisons. An empty field (null) counts as missing. */
 export function normalizeTool(tool: ToolDefinition): ToolDefinition {
   const normalized: ToolDefinition = {
     name: tool.name
   };
+  const schemaName = usedSchemaName(tool);
 
-  if (tool.description !== undefined) {
+  if (isGiven(tool.description)) {
     normalized.description = tool.description;
   }
-  if (tool.inputSchema !== undefined) {
-    normalized.inputSchema = tool.inputSchema;
+  if (schemaName !== undefined) {
+    normalized.inputSchema = tool[schemaName] as Record<string, unknown>;
   }
-  if (tool.permissions !== undefined) {
+  if (isGiven(tool.permissions)) {
     normalized.permissions = [...tool.permissions].sort();
   }
-  if (tool.capabilities !== undefined) {
+  if (isGiven(tool.capabilities)) {
     normalized.capabilities = [...tool.capabilities].sort();
   }
-  if (tool.riskTags !== undefined) {
+  if (isGiven(tool.riskTags)) {
     normalized.riskTags = [...tool.riskTags].sort();
   }
-  if (tool.endpoint !== undefined) {
+  if (isGiven(tool.endpoint)) {
     normalized.endpoint = sanitizeEndpoint(tool.endpoint);
   }
-  if (tool.server !== undefined) {
+  if (isGiven(tool.server)) {
     normalized.server = {
-      name: tool.server.name,
-      endpoint: sanitizeEndpoint(tool.server.endpoint)
+      name: tool.server.name ?? undefined,
+      endpoint: sanitizeEndpoint(tool.server.endpoint ?? undefined)
     };
   }
-  if (tool.metadata !== undefined) {
+  if (isGiven(tool.metadata)) {
     normalized.metadata = tool.metadata;
   }
   return normalized;
+}
+
+/** Everything that `normalizeTool` leaves out. A change in there has to be seen, whatever it means. */
+export function collectOtherFields(tool: ToolDefinition): Record<string, unknown> {
+  const schemaName = usedSchemaName(tool);
+  const server = Object.entries(tool.server ?? {})
+    .filter(([name]) => !knownServerFields.has(name))
+    .map(([name, value]): [string, unknown] => [`server.${name}`, value]);
+  const own = Object.entries(tool).filter(
+    ([name]) =>
+      (!knownFields.has(name) && name !== schemaName) ||
+      // Beside the endpoint of its server, the one of the tool is not compared elsewhere.
+      (name === "endpoint" && isGiven(tool.server?.endpoint))
+  );
+
+  return Object.fromEntries(
+    [...own, ...server]
+      .filter(([, value]) => isGiven(value))
+      .map(([name, value]) => [name, hideSecrets(name, value)])
+      .sort(([left], [right]) => String(left).localeCompare(String(right)))
+  );
+}
+
+function usedSchemaName(tool: ToolDefinition): (typeof schemaNames)[number] | undefined {
+  return schemaNames.find((name) => isRecord(tool[name]));
+}
+
+function isGiven<T>(value: T): value is NonNullable<T> {
+  return value !== undefined && value !== null;
 }
 
 /**

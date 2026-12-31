@@ -176,6 +176,7 @@ export function formatPolicyTestRun(result: PolicyTestRunResult): string {
 
     if (!testResult.passed) {
       lines.push(`  reason: ${testResult.reason}`);
+      lines.push(...testResult.errors.map((error) => `  problem: ${error}`));
       if (testResult.trace) {
         lines.push(...formatTraceLines(testResult.trace));
       }
@@ -203,8 +204,10 @@ export function formatPolicyTestRunJson(result: PolicyTestRunResult): string {
     expected: r.expectedDecision,
     actual: r.actualDecision,
     matchedPolicyId: r.actualMatchedPolicyId,
+    expectedMatchedPolicyId: r.expectedMatchedPolicyId,
     reason: r.reason,
-    passed: r.passed
+    passed: r.passed,
+    errors: r.errors
   }));
 
   return JSON.stringify(
@@ -231,7 +234,13 @@ function runPolicyTest(
   const errors: string[] = [];
 
   if (evaluation.decision !== testCase.expect.decision) {
-    errors.push(`expected decision ${testCase.expect.decision}, received ${evaluation.decision}`);
+    const hint =
+      evaluation.observedDecision === evaluation.decision
+        ? ""
+        : ` (the policy is in observe mode; enforced, it would be ${evaluation.observedDecision})`;
+    errors.push(
+      `expected decision ${testCase.expect.decision}, received ${evaluation.decision}${hint}`
+    );
   }
 
   if (

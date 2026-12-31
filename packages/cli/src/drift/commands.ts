@@ -16,6 +16,7 @@ import type {
   RiskProfile
 } from "@enforra/drift-core";
 import { loadPolicyFile } from "@enforra/policy-core";
+import { parseOptions } from "../options.js";
 import { formatDriftMarkdown, formatDriftText } from "./format.js";
 import type { CliDriftReport } from "./format.js";
 
@@ -32,17 +33,6 @@ export interface DriftCliIo {
   stdout?: Pick<typeof console, "log">;
   stderr?: Pick<typeof console, "error">;
   cwd?: string;
-}
-
-export interface DriftParsedOptions {
-  values: Map<string, string>;
-  flags: Set<string>;
-}
-
-export interface DriftOptionSpec {
-  commandName: string;
-  values?: string[];
-  flags?: string[];
 }
 
 const failLevelRank: Record<DriftFailLevel, number> = {
@@ -71,7 +61,7 @@ export async function runDriftBaseline(args: string[], io: DriftCliIo = {}): Pro
   const cwd = io.cwd ?? process.cwd();
 
   try {
-    const options = parseDriftOptions(args, {
+    const options = parseOptions(args, {
       commandName: "drift baseline",
       values: ["--tools", "--out"]
     });
@@ -79,7 +69,9 @@ export async function runDriftBaseline(args: string[], io: DriftCliIo = {}): Pro
     const toolsPath = options.values.get("--tools");
     if (toolsPath === undefined) {
       stderr.error("--tools is required");
-      stderr.error("Usage: enforra drift baseline --tools tools.json [--out baseline.json]");
+      stderr.error(
+        "Usage: npx @enforra/cli drift baseline --tools tools.json [--out baseline.json]"
+      );
       return 1;
     }
 
@@ -110,6 +102,11 @@ export async function runDriftBaseline(args: string[], io: DriftCliIo = {}): Pro
 
     stdout.log(`Baseline created: ${outPath}`);
     stdout.log(`Tools recorded: ${baseline.toolCount}`);
+    if (!options.values.has("--out")) {
+      stdout.log(
+        "This folder is usually in .gitignore. For a check in CI, use --out with a folder that you commit."
+      );
+    }
     return 0;
   } catch (error) {
     stderr.error(error instanceof Error ? error.message : String(error));
@@ -124,7 +121,7 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
   const cwd = io.cwd ?? process.cwd();
 
   try {
-    const options = parseDriftOptions(args, {
+    const options = parseOptions(args, {
       commandName: "drift check",
       values: [
         "--tools",
@@ -141,7 +138,7 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
     if (toolsPathInput === undefined) {
       stderr.error("--tools is required");
       stderr.error(
-        "Usage: enforra drift check --tools tools.json [--baseline baseline.json] [--format text|json|markdown] [--fail-on none|low|medium|high] [--policy policy.yaml] [--lint-rules rules.json] [--risk-profile profile.json]"
+        "Usage: npx @enforra/cli drift check --tools tools.json [--baseline baseline.json] [--format text|json|markdown] [--fail-on none|low|medium|high] [--policy policy.yaml] [--lint-rules rules.json] [--risk-profile profile.json]"
       );
       return 1;
     }
@@ -165,7 +162,7 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
       baselineContents = await readFile(baselinePath, "utf8");
     } catch {
       stderr.error(`Baseline file not found: ${baselinePath}`);
-      stderr.error("Run 'enforra drift baseline' first to create a baseline.");
+      stderr.error("Run 'npx @enforra/cli drift baseline' first to create a baseline.");
       return 1;
     }
 
@@ -275,49 +272,20 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
       stdout.log(formatDriftText(result));
     }
 
-    if (shouldFail(result, failOn)) {
-      return 1;
+    for (const notice of result.notices) {
+      stderr.error(`Note: ${notice}`);
+    }
+    if (riskProfile === undefined && failOn !== "none" && result.drifts.length > 0) {
+      stderr.error(
+        "Note: without --risk-profile, findings have no severity, and --fail-on never fails."
+      );
     }
 
-    return 0;
+    return shouldFail(result, failOn) ? 1 : 0;
   } catch (error) {
     stderr.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-}
-function parseDriftOptions(args: string[], spec: DriftOptionSpec): DriftParsedOptions {
-  const values = new Map<string, string>();
-  const flags = new Set<string>();
-  const allowedValues = new Set(spec.values ?? []);
-  const allowedFlags = new Set(spec.flags ?? []);
-
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (arg === undefined) {
-      continue;
-    }
-
-    if (allowedValues.has(arg)) {
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("--")) {
-        throw new Error(`${arg} requires a value`);
-      }
-      values.set(arg, value);
-      index += 1;
-      continue;
-    }
-
-    if (allowedFlags.has(arg)) {
-      flags.add(arg);
-      continue;
-    }
-
-    if (arg.startsWith("--")) {
-      throw new Error(`Unsupported option for ${spec.commandName}: ${arg}`);
-    }
-  }
-
-  return { values, flags };
 }
 
 function parseDriftReportFormat(format: string): DriftReportFormat {

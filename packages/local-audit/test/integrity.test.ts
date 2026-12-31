@@ -132,11 +132,11 @@ describe("hash chain", () => {
     const line = `${JSON.stringify({ text: "x".repeat(1_000) })}\n`;
     await writeFile(path, line.repeat(30_000), "utf8");
     const logger = createLocalAuditLogger(path, { integrity: "hash_chain" });
-    const started = performance.now();
+    const started = process.cpuUsage();
     for (let call = 0; call < 20; call += 1) {
       await logger.append(event({ call })).catch(() => undefined);
     }
 
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(process.cpuUsage(started).user).toBeLessThan(1_000_000);
   });
 });

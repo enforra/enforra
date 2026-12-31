@@ -380,7 +380,7 @@ This repository includes:
 - policy loading, validation, and evaluation
 - Node SDK wrapper for agent tool calls
 - local JSONL audit logging with redaction
-- local audit summaries with `enforra report`
+- local audit summaries with `npx @enforra/cli report`
 - optional hash-chain integrity for local audit logs
 - starter policy examples
 - runnable support, OpenAI-style, MCP-style, MCP tool guard, approval evidence, audit integrity, database guard, and benchmark demos

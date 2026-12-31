@@ -84,6 +84,33 @@ describe("policy simulator", () => {
     );
   });
 
+  it("says why a case failed when only the policy is another one", () => {
+    const result = runPolicyTests(
+      policyFile,
+      singleCase({ decision: "allow", matchedPolicyId: "wrong-policy" })
+    );
+    const [testCase] = JSON.parse(formatPolicyTestRunJson(result)).cases;
+
+    expect(formatPolicyTestRun(result)).toContain(
+      "problem: expected matchedPolicyId wrong-policy, received allow-search"
+    );
+    expect(testCase.expectedMatchedPolicyId).toBe("wrong-policy");
+    expect(testCase.errors).toEqual([
+      "expected matchedPolicyId wrong-policy, received allow-search"
+    ]);
+  });
+
+  it("names observe mode when it is the reason for another decision", () => {
+    const result = runPolicyTests(
+      { version: 1, mode: "observe", defaults: { decision: "block" }, policies: [] },
+      singleCase({ decision: "block" })
+    );
+
+    expect(result.results[0]?.errors).toEqual([
+      "expected decision block, received allow (the policy is in observe mode; enforced, it would be block)"
+    ]);
+  });
+
   it("passes when optional matchedPolicyId is omitted", () => {
     const result = runPolicyTests(policyFile, singleCase({ decision: "allow" }));
 

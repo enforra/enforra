@@ -79,10 +79,10 @@ describe("values that JSON does not know", () => {
   });
 
   it("takes no longer for a text that was made to be slow", () => {
-    const started = performance.now();
+    const started = process.cpuUsage();
     redactErrorMessage("a-".repeat(100_000));
     redactErrorMessage("-----BEGIN PRIVATE KEY-----".repeat(5_000));
     redactPayload({ text: "eyJ".repeat(50_000) });
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(process.cpuUsage(started).user).toBeLessThan(2_000_000);
   });
 });

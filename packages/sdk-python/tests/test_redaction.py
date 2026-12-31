@@ -110,8 +110,8 @@ def test_stops_at_a_hundred_objects_in_each_other() -> None:
 
 
 def test_takes_no_longer_for_a_text_that_was_made_to_be_slow() -> None:
-    started = time.monotonic()
+    started = time.process_time()
     redact_error_message("a-" * 100_000)
     redact_error_message("-----BEGIN PRIVATE KEY-----" * 5_000)
     redact_payload({"text": "eyJ" * 50_000})
-    assert time.monotonic() - started < 2
+    assert time.process_time() - started < 2

@@ -23,6 +23,21 @@ describe("manifest", () => {
       ).toThrow("non-empty 'name'");
     });
 
+    it.each([
+      [{ permissions: "admin" }, "'permissions' must be an array of strings"],
+      [{ capabilities: ["shell", 5] }, "'capabilities' must be an array of strings"],
+      [{ riskTags: { production: true } }, "'riskTags' must be an array of strings"],
+      [{ description: ["Read"] }, "'description' must be a string"],
+      [{ endpoint: 443 }, "'endpoint' must be a string"],
+      [{ inputSchema: "object" }, "'inputSchema' must be an object"],
+      [{ server: "https://mcp.example.com" }, "'server' must be an object"],
+      [{ server: { endpoint: 443 } }, "'server.endpoint' must be a string"]
+    ])("names the tool and the field of a wrong type: %j", (fields, problem) => {
+      expect(() =>
+        parseToolManifest(JSON.stringify({ tools: [{ name: "a.tool", ...fields }] }))
+      ).toThrow(`Tool 'a.tool': ${problem}`);
+    });
+
     it("rejects duplicate tool names fail clearly", () => {
       expect(() =>
         parseToolManifest(

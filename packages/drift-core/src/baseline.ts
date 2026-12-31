@@ -7,15 +7,21 @@ import type {
 } from "./types.js";
 import { deterministicHash } from "./fingerprint.js";
 import {
-  normalizeTool,
-  sanitizeEndpoint,
+  collectOtherFields,
   extractRequiredArgs,
-  extractSensitiveArgs
+  extractSensitiveArgs,
+  normalizeTool
 } from "./normalize.js";
 
 /** Create a baseline tool entry from a tool definition. */
 export function createBaselineTool(tool: ToolDefinition): BaselineTool {
   const normalized = normalizeTool(tool);
+  const otherFields = Object.fromEntries(
+    Object.entries(collectOtherFields(tool)).map(([name, value]) => [
+      name,
+      deterministicHash(value)
+    ])
+  );
 
   const fingerprint = deterministicHash({
     name: normalized.name,
@@ -26,11 +32,11 @@ export function createBaselineTool(tool: ToolDefinition): BaselineTool {
     riskTags: normalized.riskTags,
     endpoint: normalized.endpoint,
     server: normalized.server,
-    metadata: normalized.metadata
+    metadata: normalized.metadata,
+    otherFields: Object.keys(otherFields).length === 0 ? undefined : otherFields
   });
 
-  const serverEndpoint = normalized.server?.endpoint ?? normalized.endpoint;
-  const sanitizedServerEndpoint = sanitizeEndpoint(serverEndpoint);
+  const endpoint = normalized.server?.endpoint ?? normalized.endpoint;
 
   const entry: BaselineTool = {
     name: normalized.name,
@@ -42,15 +48,14 @@ export function createBaselineTool(tool: ToolDefinition): BaselineTool {
     riskTags: [...(normalized.riskTags ?? [])].sort(),
     requiredArgs: extractRequiredArgs(normalized.inputSchema),
     sensitiveArgs: extractSensitiveArgs(normalized.inputSchema),
-    metadataFingerprint: deterministicHash(normalized.metadata)
+    metadataFingerprint: deterministicHash(normalized.metadata),
+    otherFields
   };
 
-  if (normalized.server !== undefined || sanitizedServerEndpoint !== undefined) {
+  if (normalized.server !== undefined || endpoint !== undefined) {
     entry.server = {
       name: normalized.server?.name,
-      endpointFingerprint: sanitizedServerEndpoint
-        ? deterministicHash(sanitizedServerEndpoint)
-        : undefined
+      endpointFingerprint: endpoint ? deterministicHash(endpoint) : undefined
     };
   }
 

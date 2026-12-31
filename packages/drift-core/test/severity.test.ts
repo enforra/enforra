@@ -76,5 +76,14 @@ describe("severity", () => {
         validateRiskProfile({ driftSeverities: { schema_changed: "invalid-severity" } })
       ).toThrow();
     });
+
+    it("refuses names that it does not know", () => {
+      expect(() => validateRiskProfile({ highRiskCapability: ["shell"] })).toThrow(
+        "Risk profile has an unknown name 'highRiskCapability'"
+      );
+      expect(() => validateRiskProfile({ driftSeverities: { new_tools: "high" } })).toThrow(
+        "driftSeverities has an unknown name 'new_tools'"
+      );
+    });
   });
 });

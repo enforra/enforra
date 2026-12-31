@@ -12,6 +12,10 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **Arguments:** dates, `Decimal`, sets, maps, large integers and an object that contains itself no longer stop a tool or disappear from the log.
 - **Python:** when the audit log cannot be written, `run_tool` returns a result with `audit_failed` instead of raising an error, as the documents say. The result of a tool that ran is no longer lost.
 - **sdk-node:** the `agent` of `createEnforraClient` counts for `enforceToolCall`.
+- **cli:** a command refuses a word, a second value and an option that it does not know. Before, `test --cases cases/*.yaml` tested only the first file, and `audit verify archive.jsonl` checked another log and said "valid". `--help` lists the options.
+- **cli, `report`:** a call counts once. Before, every call that ran counted twice. For observe mode, the report says what would have been blocked. JSON has the new numbers under `calls`, and the others stay as they were. `--since` takes ISO dates only.
+- **cli and drift-core, `drift`:** a change in a field that Enforra does not know, such as `annotations`, is reported. `input_schema` and `parameters` count as the schema. Fields of a wrong type and misspelled names in a risk profile are errors. Endpoints that are commands are compared as a whole, and passwords and keys in them are neither stored nor printed. A name from a high-risk list also counts when an existing tool gets it. **Record your baseline again after the update.**
+- **policy-simulator:** a failed case always says why, also in JSON.
 - **mcp:** pictures, resources, `structuredContent` and `_meta` of a tool are passed on. When a tool ran and only the audit log failed, the agent hears that it ran, and does not repeat it.
 
 ## Plugins 0.3.0 — 2026-12-30

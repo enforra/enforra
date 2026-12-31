@@ -10,15 +10,14 @@ This roadmap covers the open source local runtime core.
 - [x] Optional audit hash-chain integrity (tamper-evident)
 - [x] Framework integration examples (LangGraph, OpenAI Agents SDK, Vercel AI SDK, MCP)
 - [x] Published to npm (@enforra/sdk-node, @enforra/mcp, @enforra/cli) and PyPI (enforra)
+- [x] `init`, `report` and `drift` in the CLI
+- [x] Cross-framework demo: one policy file enforced identically across LangGraph, OpenAI Agents SDK, and Vercel AI SDK
 
 ## Near-term
 
-- [ ] More policy condition operator
-- [ ] `enforra init` CLI command to scaffold `.enforra/policies/` in any project
-- [ ] `enforra report` CLI command for human-readable audit summary from local JSONL
+- [ ] More policy condition operators
 - [ ] Expanded policy pack library: payments, database writes, filesystem, email, Slack, GitHub, package installs
-- [ ] Policy packs ship with test cases so teams can run `enforra test` in CI against real scenarios
-- [ ] Cross-framework demo: one policy file enforced identically across LangGraph, OpenAI Agents SDK, and Vercel AI SDK
+- [ ] Policy packs ship with test cases so teams can run `npx @enforra/cli test` in CI against real scenarios
 - [ ] Larger benchmark corpus and filesystem audit measurements
 
 ## Standard layer
