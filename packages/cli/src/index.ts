@@ -11,6 +11,7 @@ import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
+import { parseSince } from "./since.js";
 import {
   countBy,
   oneEventPerCall,
@@ -127,7 +128,7 @@ Commands:
                      --policy <file>, --cases <file>, --trace, --json
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown, --agent <name>, --tool <name>,
-                     --decision allow|block|require_approval|log_only, --since <ISO date>
+                     --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>
   audit verify     Verify hash-chain audit log integrity
                      --path <file>
   drift baseline   Record approved tool baseline
@@ -301,7 +302,7 @@ function parseReportFormat(format: string): ReportFormat {
 
 function parseReportFilters(options: ParsedOptions): ReportFilters {
   const sinceInput = options.values.get("--since");
-  const since = sinceInput === undefined ? undefined : parseIsoDate(sinceInput);
+  const since = sinceInput === undefined ? undefined : parseSince(sinceInput, new Date());
 
   const decisionInput = options.values.get("--decision");
   const decision = decisionInput === undefined ? undefined : parseAuditDecision(decisionInput);
@@ -312,27 +313,6 @@ function parseReportFilters(options: ParsedOptions): ReportFilters {
     tool: options.values.get("--tool"),
     decision
   };
-}
-
-/** `Date` also takes "12/06/2026" and "last week 3", and makes something else of them than one means. */
-function parseIsoDate(input: string): Date {
-  const day =
-    /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(
-      input
-    )?.[1];
-  const date = new Date(input);
-  const dayExists = day !== undefined && isoDay(new Date(`${day}T00:00:00Z`)) === day;
-  if (!dayExists || Number.isNaN(date.getTime())) {
-    throw new Error(
-      "--since must be a valid ISO date or timestamp, such as 2026-06-12 or 2026-06-12T10:30:00Z"
-    );
-  }
-
-  return date;
-}
-
-function isoDay(date: Date): string | undefined {
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 10);
 }
 
 function parseAuditDecision(decision: string): AuditDecision {

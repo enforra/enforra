@@ -73,9 +73,10 @@ Other filters:
 npx @enforra/cli report --agent coding-agent
 npx @enforra/cli report --tool terminal.run
 npx @enforra/cli report --since 2026-06-12T10:30:00Z
+npx @enforra/cli report --since 24h
 ```
 
-Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `--since` takes an ISO date such as `2026-06-12`, or a timestamp as above.
+Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `--since` takes an ISO date such as `2026-06-12`, a timestamp as above, or a relative duration: a whole number with `m`, `h` or `d` (for example `30m`, `24h` or `7d`), counted back from now.
 
 If a field is absent from an audit event, the report handles it gracefully. For example, Node audit events use `tool` and `matchedPolicyId`, while Python audit events use `tool_name` and `matched_policy_id`.
 
