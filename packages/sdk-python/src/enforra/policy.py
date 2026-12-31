@@ -175,7 +175,7 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
 
     match = PolicyMatch(
         agent=_optional_non_empty_string(match_raw.get("agent"), "match.agent"),
-        tool=_optional_non_empty_string(match_raw.get("tool"), "match.tool"),
+        tool=_optional_tool_name(match_raw.get("tool")),
     )
 
     if match.agent is None and match.tool is None and raw.get("conditions") is None:
@@ -203,6 +203,15 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
         conditions=conditions,
         decision=decision,
     )
+
+
+def _optional_tool_name(value: Any) -> str | None:
+    name = _optional_non_empty_string(value, "match.tool")
+    if name is not None and name != "*" and "*" in name:
+        raise ValueError(
+            f'match.tool "{name}": patterns are not supported, use the exact name, or "*" for all'
+        )
+    return name
 
 
 def _parse_conditions(
