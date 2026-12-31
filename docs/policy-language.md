@@ -20,7 +20,7 @@ policies:
 
 Supported decisions are `allow`, `block`, `require_approval`, and `log_only`.
 
-Supported condition operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, and `not_contains`.
+Supported condition operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `includes`, and `not_includes`.
 
 Condition fields use dot paths rooted at `args` or `context`, such as `args.amount`, `args.recipient`, or `context.environment`. A flat condition array means all conditions must pass. Grouped conditions can express `all`, `any`, or both.
 
@@ -31,7 +31,7 @@ Condition fields use dot paths rooted at `args` or `context`, such as `args.amou
 - `priority`: optional positive integer. Lower numbers evaluate first.
 - `conditions`: optional flat list of condition checks, or an object with `all` and/or `any` groups.
 - `field`: dot-path into either `args.*` or `context.*`.
-- `operator`: one of `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`.
+- `operator`: one of `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `includes`, `not_includes`.
 - `value`: literal value used by the operator. `gt`, `gte`, `lt` and `lte` need a number without quotes.
 
 Evaluation behavior:
@@ -46,9 +46,9 @@ Evaluation behavior:
 
 ## Texts and lists
 
-In a text, `contains` and `not_contains` look for a part of it. In a list, they look for a whole entry: `["package_install"]` contains `package_install`, but not `package`.
+`contains` and `not_contains` look for a part of a text. `includes` and `not_includes` look for a whole entry of a list: `["package_install"]` includes `package_install`, but not `package`.
 
-So a rule can use the signals that [`@enforra/command-guard`](../packages/command-guard/README.md) finds in a command:
+With `includes`, a rule can use the signals that [`@enforra/command-guard`](../packages/command-guard/README.md) finds in a command:
 
 ```yaml
 - id: approve-package-changes
@@ -56,12 +56,12 @@ So a rule can use the signals that [`@enforra/command-guard`](../packages/comman
     tool: terminal.run
   conditions:
     - field: args.signals
-      operator: contains
+      operator: includes
       value: package_mutation
   decision: require_approval
 ```
 
-For a number, an object or a missing value, neither of the two is met.
+For any other kind of value, none of the four is met. So a rule for a text does not open when the model sends a list instead: with `not_contains` `".env"`, a call with the path `["/workspace/.env"]` is not allowed.
 
 ## A policy that cannot work does not load
 
@@ -70,8 +70,7 @@ A `block` rule that never matches is worse than an error, because nobody notices
 - a misspelled or unknown field, such as `condition` instead of `conditions`
 - a condition whose `field` does not start with `args.` or `context.`
 - a number in quotes for `gt`, `gte`, `lt` or `lte`
-
-Policies are YAML 1.2. There, `NO`, `yes` and `12:30` are texts, and only `true` and `false` are booleans.
+- an unquoted `yes`, `no`, `on` or `off`. Some programs read it as `true` or `false`, and others as a text. Write `true` or `false`, or put it in quotes. The same goes for numbers such as `007` and `1_000`
 
 ## Missing values and other types
 
@@ -83,7 +82,7 @@ A condition is only met when the value is there and has the right type. Otherwis
 | no `amount` at all, or another name such as `total` | not met                  |
 | `amount: "900"`, a text                             | not met                  |
 
-`null` is a value: it is not equal to anything, so `neq` is met.
+`null` usually means that nobody knows the value, as with `os.environ.get("APP_ENV")` in Python. So `neq` is met for it in a rule that blocks or asks, and never in a rule that lets the call run. The same goes for a list and an object: `["production"]` is not the text `production`, but a tool may take it for that.
 
 So do not rely on a `block` rule alone. Let `defaults.decision` be `block`, and allow what you know:
 

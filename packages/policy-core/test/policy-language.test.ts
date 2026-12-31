@@ -45,6 +45,36 @@ describe("errors of a policy that cannot work", () => {
     ).toThrow(/field must start with .*args\..*context\./);
   });
 
+  it.each([
+    ["{field: args.b, operator: equals, value: 1}", "operator", /expected one of "eq"\|"neq"/],
+    ["{field: args.b, operator: eq, value: [1, 2]}", "value", /a text, a number, true or false/],
+    ["{field: args.b, operator: eq}", "value", /a text, a number, true or false/],
+    ["{field: args.b, operator: gt, value: 1, valeu: 2}", undefined, /"valeu"/]
+  ])("names the condition with the mistake in %s", (condition, field, message) => {
+    const fine = "{field: args.a, operator: eq, value: 1}";
+    const list = `[${fine}, ${condition}]`;
+
+    for (const [conditions, path] of [
+      [list, [1]],
+      [`{any: ${list}}`, ["any", 1]]
+    ] as const) {
+      expect(load(`    match: {tool: t}\n    conditions: ${conditions}`)).toThrow(
+        expect.objectContaining({
+          issues: [
+            expect.objectContaining({
+              path: ["policies", 0, "conditions", ...path, ...(field === undefined ? [] : [field])],
+              message: expect.stringMatching(message)
+            })
+          ]
+        })
+      );
+    }
+  });
+
+  it.each(["", "[]", "{}", "text"])("refuses conditions that are empty or no list: %s", (empty) => {
+    expect(load(`    match: {tool: t}\n    conditions: ${empty}`)).toThrow();
+  });
+
   it("says that a number must not stand in quotes", () => {
     expect(
       load(
