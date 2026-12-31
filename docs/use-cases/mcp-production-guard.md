@@ -12,7 +12,7 @@ When an agent invokes tools such as shell execution or filesystem access through
 - `tool` (`mcp.shell.run`, `mcp.filesystem.read`, `mcp.filesystem.write`, and tools you register)
 - `args.path`, `args.command`
 - `context.environment` (demo derives this from `isProd` in handler args)
-- `context.approved`: whether your application knows the MCP server. It is not in `args`, because the model writes them
+- `context.approved`: whether your application knows the MCP server. It is not in `args`, because the model writes them. Every rule that lets a tool run asks for it, so a call without it is blocked
 
 ## Policy behavior
 
@@ -22,8 +22,9 @@ When an agent invokes tools such as shell execution or filesystem access through
 | `mcp.filesystem.write`                            | `require_approval` | no           |
 | `mcp.filesystem.read` with `/safe/` in path       | `allow`            | yes          |
 | `mcp.filesystem.read` outside safe path (default) | `block`            | no           |
+| any tool of a server that is not known (default)  | `block`            | no           |
 
-In `development`, `mcp.shell.run` is `allow` per [policies/starter/mcp-tools.yaml](../../policies/starter/mcp-tools.yaml) but is not exercised in the four-scenario demo loop.
+In `development`, `mcp.shell.run` of a known server is `allow` per [policies/starter/mcp-tools.yaml](../../policies/starter/mcp-tools.yaml) but is not exercised in the four-scenario demo loop.
 
 ## Run the example
 

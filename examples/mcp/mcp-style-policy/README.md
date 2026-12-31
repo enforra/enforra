@@ -51,7 +51,7 @@ Audit log written to .enforra/audit.jsonl
 
 ## Why Each Decision Happens
 
-- `mcp.read` has `args.approved: true`, so it matches `allow-approved-read-only-tools` and executes.
+- `mcp.read` has `context.approved: true`, so it matches `allow-approved-read-only-tools` and executes.
 - `mcp.write` matches `approve-write-tools`, so it is marked as requiring approval and does not execute.
 - `shell.execute` matches `block-shell-execution`, so it is blocked and does not execute.
 

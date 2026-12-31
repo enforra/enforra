@@ -31,15 +31,16 @@ policies:
       tool: github.create_issue
     decision: require_approval
 
-  - id: allow-comment-non-prod
-    description: Allow comments on non-production repositories
+  # With "neq production", this would also be allowed in "prod", "live" or "Production".
+  - id: allow-comment-development
+    description: Allow comments on development repositories only
     match:
       agent: github-agent
       tool: github.comment
     conditions:
       - field: context.repo_environment
-        operator: neq
-        value: production
+        operator: eq
+        value: development
     decision: allow
 
   - id: log-repo-status

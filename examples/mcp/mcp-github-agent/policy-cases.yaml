@@ -1,0 +1,95 @@
+version: 1
+cases:
+  - name: merging to main is blocked
+    input:
+      agent: github-agent
+      tool: github.merge_pr
+      args:
+        branch: main
+    expect:
+      decision: block
+      matchedPolicyId: block-merge-main-prod
+
+  - name: merging to production is blocked
+    input:
+      agent: github-agent
+      tool: github.merge_pr
+      args:
+        branch: production
+    expect:
+      decision: block
+      matchedPolicyId: block-merge-main-prod
+
+  - name: merging to another branch needs a person
+    input:
+      agent: github-agent
+      tool: github.merge_pr
+      args:
+        branch: docs
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-merge
+
+  - name: a new issue needs a person
+    input:
+      agent: github-agent
+      tool: github.create_issue
+      args:
+        title: Fix the build
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-create-issue
+
+  - name: a comment in a development repository is allowed
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        body: Thanks
+      context:
+        repo_environment: development
+    expect:
+      decision: allow
+      matchedPolicyId: allow-comment-development
+
+  - name: a comment in a production repository is blocked
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        body: Thanks
+      context:
+        repo_environment: production
+    expect:
+      decision: block
+
+  - name: another name for production does not allow comments
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        body: Thanks
+      context:
+        repo_environment: prod
+    expect:
+      decision: block
+
+  - name: reading the status is logged
+    input:
+      agent: github-agent
+      tool: github.get_repo_status
+      args:
+        repo: enforra/enforra
+    expect:
+      decision: log_only
+      matchedPolicyId: log-repo-status
+
+  - name: reading the issues is logged
+    input:
+      agent: github-agent
+      tool: github.list_issues
+      args:
+        repo: enforra/enforra
+    expect:
+      decision: log_only
+      matchedPolicyId: log-list-issues

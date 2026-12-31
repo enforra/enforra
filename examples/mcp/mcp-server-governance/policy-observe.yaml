@@ -35,13 +35,14 @@ policies:
         value: production
     decision: block
 
-  - id: allow-db-delete-non-prod
-    description: Allow deleting database rows in non-production
+  # With "neq production", this would also be allowed in "prod", "live" or "Production".
+  - id: allow-db-delete-development
+    description: Allow deleting database rows in development only
     match:
       agent: internal-agent
       tool: database.delete_rows
     conditions:
       - field: context.environment
-        operator: neq
-        value: production
+        operator: eq
+        value: development
     decision: allow

@@ -58,15 +58,16 @@ policies:
   #   decision: log_only
 
   # The starter MCP policy only allows servers that your application knows, using context.approved.
-  # Keep this example commented because approval metadata is application-defined.
+  # Ask for it in every rule that lets a tool run. A rule that blocks with "neq true" is not enough:
+  # when your application says nothing, the field is missing, and no condition on it is met.
   # Never read it from args: they come from the model, which could approve itself.
   #
-  # - id: block-unknown-mcp-servers
-  #   priority: 1
+  # - id: allow-reads-of-known-servers
   #   match:
   #     agent: mcp-agent
+  #     tool: mcp.read
   #   conditions:
   #     - field: context.approved
-  #       operator: neq
+  #       operator: eq
   #       value: true
-  #   decision: block
+  #   decision: allow

@@ -91,3 +91,58 @@ cases:
     expect:
       decision: block
       matchedPolicyId: block-parent-folders
+
+  - name: nothing runs when the application does not know the server, mcp.read
+    input:
+      agent: mcp-agent
+      tool: mcp.read
+      args:
+        server: unknown
+      context:
+        environment: development
+    expect:
+      decision: block
+
+  - name: nothing runs when the application does not know the server, mcp.write
+    input:
+      agent: mcp-agent
+      tool: mcp.write
+      args:
+        server: unknown
+      context:
+        environment: development
+    expect:
+      decision: block
+
+  - name: nothing runs when the application does not know the server, mcp.filesystem.read
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+      args:
+        path: /safe/config.json
+      context:
+        environment: development
+    expect:
+      decision: block
+
+  - name: nothing runs when the application does not know the server, mcp.filesystem.write
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.write
+      args:
+        path: /safe/app.log
+      context:
+        environment: development
+    expect:
+      decision: block
+
+  - name: nothing runs when the application does not know the server, mcp.shell.run
+    input:
+      agent: mcp-agent
+      tool: mcp.shell.run
+      args:
+        command: ls
+      context:
+        environment: development
+    expect:
+      decision: block

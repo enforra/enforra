@@ -14,6 +14,9 @@ policies:
           value: src/
         - field: args.path
           operator: not_contains
+          value: ".."
+        - field: args.path
+          operator: not_contains
           value: .env
     decision: allow
 

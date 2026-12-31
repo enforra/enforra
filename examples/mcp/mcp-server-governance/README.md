@@ -22,13 +22,14 @@ In enforce mode, the MCP-style tool handler starts, Enforra evaluates policy bef
 
 ## Policy Behavior Table
 
-| Tool                   | Condition / Match       | Expected Decision  | Description                         |
-| ---------------------- | ----------------------- | ------------------ | ----------------------------------- |
-| `analytics.run_report` | Any call                | `allow`            | Safe tool allowed                   |
-| `email.send`           | Any call                | `require_approval` | Require approval for outbound email |
-| `customer.export_data` | Any call                | `require_approval` | Require approval for data export    |
-| `database.delete_rows` | Environment is non-prod | `allow`            | Allow delete in dev/staging         |
-| `database.delete_rows` | Environment is prod     | `block`            | Block database delete in production |
+| Tool                   | Condition / Match              | Expected Decision  | Description                         |
+| ---------------------- | ------------------------------ | ------------------ | ----------------------------------- |
+| `analytics.run_report` | Any call                       | `allow`            | Safe tool allowed                   |
+| `email.send`           | Any call                       | `require_approval` | Require approval for outbound email |
+| `customer.export_data` | Any call                       | `require_approval` | Require approval for data export    |
+| `database.delete_rows` | Environment is `development`   | `allow`            | Allow delete in development         |
+| `database.delete_rows` | Environment is `production`    | `block`            | Block database delete in production |
+| `database.delete_rows` | Any other environment, or none | `block`            | The default decision                |
 
 ## Audit Log Path
 

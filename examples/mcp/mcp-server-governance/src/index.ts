@@ -101,7 +101,7 @@ console.log(`Decision: ${deleteProdRes.decision}`);
 console.log(`Executed: ${deleteProdRes.executed ? "Yes" : "No"}`);
 console.log(`Response: ${deleteProdRes.content[0]?.text}\n`);
 
-// Scenario 4b: database delete allowed in non-production
+// Scenario 4b: database delete allowed in development
 console.log("--- Scenario 4b: Delete Rows in Dev (Allowed) ---");
 const deleteDevRes = await deleteRowsEnforce({ table: "customers", isProd: false });
 console.log(`Table: customers (development environment)`);

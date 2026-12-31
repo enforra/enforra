@@ -101,7 +101,7 @@ console.log(`Decision: ${createRes.decision}`);
 console.log(`Executed: ${createRes.executed ? "Yes" : "No"}`);
 console.log(`Response: ${createRes.content[0]?.text}\n`);
 
-// Scenario 3: comment allowed on non-production repo
+// Scenario 3: comment allowed on development repo
 console.log("--- Scenario 3: Add Comment on Non-Prod Repo (Allowed) ---");
 const commentResDev = await commentHandler({
   repo: "enforra/enforra-dev",
@@ -113,7 +113,7 @@ console.log(`Decision: ${commentResDev.decision}`);
 console.log(`Executed: ${commentResDev.executed ? "Yes" : "No"}`);
 console.log(`Response: ${JSON.stringify(commentResDev.data)}\n`);
 
-// Scenario 4: comment blocked on production repo (since only non-prod repos are allowed, default is block)
+// Scenario 4: comment blocked on production repo (since only development repos are allowed, default is block)
 console.log("--- Scenario 4: Add Comment on Prod Repo (Blocked) ---");
 const commentResProd = await commentHandler({
   repo: "enforra/enforra-prod",

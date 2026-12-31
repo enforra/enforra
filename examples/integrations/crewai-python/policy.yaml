@@ -3,10 +3,17 @@ defaults:
   decision: block
 policies:
   - id: allow-safe-reads
+    description: Allow reading files in the workspace
     match:
       agent: coding-agent
       tool: filesystem.read
     conditions:
+      - field: args.path
+        operator: contains
+        value: "/workspace/"
+      - field: args.path
+        operator: not_contains
+        value: ".."
       - field: args.path
         operator: not_contains
         value: ".env"

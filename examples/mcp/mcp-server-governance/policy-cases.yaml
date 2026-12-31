@@ -1,0 +1,75 @@
+version: 1
+cases:
+  - name: a report can be run
+    input:
+      agent: internal-agent
+      tool: analytics.run_report
+      args:
+        reportName: Q2-Revenue
+    expect:
+      decision: allow
+      matchedPolicyId: allow-analytics-report
+
+  - name: an email needs a person
+    input:
+      agent: internal-agent
+      tool: email.send
+      args:
+        to: user@example.com
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-email
+
+  - name: an export of customer data needs a person
+    input:
+      agent: internal-agent
+      tool: customer.export_data
+      args:
+        customerId: cus_9988
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-export
+
+  - name: rows in production cannot be deleted
+    input:
+      agent: internal-agent
+      tool: database.delete_rows
+      args:
+        table: customers
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-db-delete-prod
+
+  - name: rows in development can be deleted
+    input:
+      agent: internal-agent
+      tool: database.delete_rows
+      args:
+        table: customers
+      context:
+        environment: development
+    expect:
+      decision: allow
+      matchedPolicyId: allow-db-delete-development
+
+  - name: another name for production does not open the database
+    input:
+      agent: internal-agent
+      tool: database.delete_rows
+      args:
+        table: customers
+      context:
+        environment: prod
+    expect:
+      decision: block
+
+  - name: without an environment, nothing is deleted
+    input:
+      agent: internal-agent
+      tool: database.delete_rows
+      args:
+        table: customers
+    expect:
+      decision: block

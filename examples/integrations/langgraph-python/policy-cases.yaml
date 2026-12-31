@@ -1,11 +1,11 @@
 version: 1
 cases:
-  - name: a safe file can be read
+  - name: a file in the workspace can be read
     input:
       agent: coding-agent
       tool: filesystem.read
       args:
-        path: /workspace/src/app.py
+        path: /workspace/docs/guide.md
     expect:
       decision: allow
       matchedPolicyId: allow-safe-reads
@@ -16,6 +16,33 @@ cases:
       tool: filesystem.read
       args:
         path: /workspace/.env
+    expect:
+      decision: block
+
+  - name: a private key cannot
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /workspace/.ssh/private_key
+    expect:
+      decision: block
+
+  - name: a file outside of the workspace cannot
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /home/kim/notes.txt
+    expect:
+      decision: block
+
+  - name: a path that leads out of the workspace cannot
+    input:
+      agent: coding-agent
+      tool: filesystem.read
+      args:
+        path: /workspace/../home/kim/notes.txt
     expect:
       decision: block
 
