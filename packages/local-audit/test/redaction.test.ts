@@ -82,6 +82,7 @@ describe("values that JSON does not know", () => {
   it("takes no longer for a text that was made to be slow", () => {
     const started = process.cpuUsage();
     redactErrorMessage("a-".repeat(100_000));
+    redactErrorMessage(`token${"0".repeat(100_000)}`);
     redactErrorMessage("-----BEGIN PRIVATE KEY-----".repeat(5_000));
     for (const text of ["eyJ", "eyJ-", "sk-", 'password=\\"', 'password="\\\\', "token:"]) {
       redactPayload({ text: text.repeat(150_000 / text.length) });
