@@ -10,8 +10,11 @@ import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
 import { factsAbout } from "./facts.js";
+import { factsAboutScripts, type Script } from "./scripts.js";
 import { Keeper, placeholdersIn, sameName } from "./texts.js";
 
 export type Args = Record<string, unknown>;
@@ -29,6 +32,11 @@ export type GuardOptions = {
   approvalTimeoutSeconds?: number;
   /** Facts about every call that your rules look at, such as { team: 'billing' }. They are sent as they are. */
   context?: Args;
+  /**
+   * The folder on this computer in which your tools run commands, such as '.'. With it, the scripts that a command starts
+   * are read here, and Enforra learns whether they delete data, read secrets, use the network or hide what they do.
+   */
+  commandFolder?: string;
   /** Names of arguments whose value never leaves this process, besides the texts. */
   hide?: readonly string[];
   /** Names of arguments that are sent as they are, although they are texts. */
@@ -72,6 +80,17 @@ export class NoDecision extends Blocked {
 
   constructor(problem: string) {
     super(`no decision, so the call did not run. ${problem}`);
+  }
+}
+
+/** Enforra decided about a script as it was then. */
+class ScriptChanged extends Blocked {
+  override readonly name = "ScriptChanged";
+
+  constructor() {
+    super(
+      "the script changed after it was checked, so the call did not run. Run it again to check the new one."
+    );
   }
 }
 
@@ -131,6 +150,7 @@ export class Guard {
   readonly #enforra: Client;
   readonly #apiKey: string;
   readonly #context: Args;
+  readonly #commandFolder: string | undefined;
   readonly #hide: ReadonlySet<string>;
   readonly #send: ReadonlySet<string>;
   readonly #registered = new Set<string>();
@@ -166,6 +186,10 @@ export class Guard {
       throw new Error("ENFORRA_APPROVAL_WAIT_SECONDS must be a number of seconds.");
     }
     this.#context = options.context ?? {};
+    this.#commandFolder =
+      options.commandFolder === undefined
+        ? undefined
+        : resolve(options.commandFolder.replace(/^~(?=[/\\]|$)/u, homedir()));
     this.#hide = namesOf(options.hide);
     this.#send = namesOf(options.send);
     const sentLog = setting(options.sentLog, "ENFORRA_SENT_LOG").replace(/^~(?=[/\\])/u, homedir());
@@ -198,6 +222,11 @@ export class Guard {
   ): Promise<Result> {
     const keeper = new Keeper(this.#apiKey, this.#hide, this.#send);
     const sent = keeper.sent(plain(args)) as Args;
+    const scriptsOf = async (given: Args): Promise<Script | undefined> =>
+      this.#commandFolder === undefined
+        ? undefined
+        : factsAboutScripts(toolName, plain(given), this.#commandFolder, this.#apiKey);
+    const script = await scriptsOf(args);
     if (new TextEncoder().encode(JSON.stringify(sent)).length > MAX_ARGUMENT_BYTES) {
       throw new NoDecision("The arguments are too large to check, Enforra reads up to 128 KB.");
     }
@@ -229,15 +258,18 @@ export class Guard {
         action: toolId(toolName),
         input: sent,
         context: {
-          ...withFacts({ ...this.#context, ...context }, keeper.kept),
+          ...withFacts({ ...this.#context, ...context }, keeper.kept, script),
           environment: this.environment
         }
       },
-      async (effective): Promise<void> => {
+      async (effective, { enforcementMode }): Promise<void> => {
         signal?.throwIfAborted();
         try {
           const given = restore(args, sent, effective, keeper.names) as Args;
           stopWithoutTexts(given, args, keeper.names);
+          if (enforcementMode !== "observe" && !isDeepStrictEqual(await scriptsOf(given), script))
+            throw new ScriptChanged();
+          signal?.throwIfAborted(); // the scripts took a moment to read
           ran = { result: await execute(given) };
         } catch (error) {
           ran = { error };
@@ -440,20 +472,22 @@ function stopWithoutTexts(given: Args, args: Args, names: ReadonlyMap<string, st
   }
 }
 
-/** Adds what the rules may know about the texts. A yes from the developer stays a yes. */
-function withFacts(context: Args, texts: readonly string[]): Args {
-  if (texts.length === 0) return context;
-  const facts = Object.entries(factsAbout(texts));
-  const more = ["content", "message"].flatMap((group) => {
-    // rules about emails and chats look under "message"
-    const given = context[group] === undefined ? {} : context[group];
-    if (!isRecord(given)) return [];
+/** Adds what the rules may know about the texts and the scripts. A yes from the developer stays a yes. */
+function withFacts(context: Args, texts: readonly string[], script: Script | undefined): Args {
+  const facts = texts.length > 0 ? factsAbout(texts) : undefined;
+  const groups = { ...(facts && { content: facts, message: facts }), ...(script && { script }) }; // rules about emails and chats look under "message"
+  const more = Object.entries(groups).flatMap(([group, found]) => {
+    const own = context[group] === undefined ? {} : context[group];
+    if (!isRecord(own) && group !== "script") return [];
+    const given = isRecord(own) ? own : {};
     return [
       [
         group,
         {
           ...given,
-          ...Object.fromEntries(facts.map(([name, found]) => [name, found || given[name] || false]))
+          ...Object.fromEntries(
+            Object.entries(found).map(([name, value]) => [name, value || given[name] || false])
+          )
         }
       ]
     ];

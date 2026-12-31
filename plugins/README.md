@@ -4,7 +4,7 @@ These plugins connect an agent you already have to an account at [Enforra Cloud]
 
 | Plugin                               | Install                                                       | For                                                         |
 | :----------------------------------- | :------------------------------------------------------------ | :---------------------------------------------------------- |
-| [claude-code](claude-code/README.md) | `/plugin install enforra-guard --marketplace enforra/enforra` | Claude Code                                                 |
+| [claude-code](claude-code/README.md) | `/plugin install enforra-guard --marketplace enforra/enforra` | Claude Code, and [Codex](claude-code/CODEX.md)              |
 | [python](python/README.md)           | `pip install enforra-guard`                                   | LangChain, CrewAI, OpenAI Agents SDK, any other Python code |
 | [node](node/README.md)               | `npm install @enforra/guard`                                  | LangChain, OpenAI Agents SDK, any other Node.js code        |
 
@@ -18,7 +18,11 @@ Then use the runtime in [packages](../packages). It works on your own computer, 
 
 Sent are the name of each tool and the arguments your rules have to read, such as names, addresses, amounts, paths and commands, and also the names and descriptions of the agent's tools. Never what a tool returned, your prompts or what the model says. Each README has the whole list, how to keep more to yourself, and how to see everything that was sent.
 
-Without an answer from Enforra, a tool does not run. Only the plugin for Claude Code lets calls that only read go on, and says so.
+Without an answer from Enforra, a tool does not run. Only the plugin for Claude Code and Codex lets calls that only read go on, and says so.
+
+## Scripts
+
+From version 0.3 on, the plugins look into the scripts that a command starts, on your computer. `python3 cleanup.py` only shows a name, so Enforra gets a yes or a no: does it delete data, read keys, use the network, hide code, or could it not be read? No line of a script is sent. [What a script does](claude-code/README.md#what-a-script-does) has the details, and what the plugins cannot see.
 
 ## Grok Bot
 

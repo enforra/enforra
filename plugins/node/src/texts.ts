@@ -15,7 +15,7 @@ import { createHmac } from "node:crypto";
 
 // The lists ----------------------------------------------------------------------------------------------------------
 
-const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/u));
+export const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/u));
 
 /** Names of texts. The last word of a name decides: "email_body" and "emailBody" are texts like "body". */
 const TEXTS = words(`
@@ -63,7 +63,7 @@ export function sameName(name: string): string {
   );
 }
 
-const lastWord = (name: string): string => name.slice(name.lastIndexOf("_") + 1);
+export const lastWord = (name: string): string => name.slice(name.lastIndexOf("_") + 1);
 
 const END_THAT_SAYS_NOTHING = new RegExp(
   `(?:(?:^|_)(?:${SAY_NOTHING}|(?:${LANGUAGES})(?:_(?:${REGIONS}))?)|(?:^|_|(?<=[a-z]))[0-9]+)+$`,
@@ -71,7 +71,7 @@ const END_THAT_SAYS_NOTHING = new RegExp(
 );
 
 /** The name without an end that says nothing. Nothing is left of "en", of "2" and of "$". */
-const meaningOf = (name: string): string =>
+export const meaningOf = (name: string): string =>
   /\p{L}/u.test(name) ? name.replace(END_THAT_SAYS_NOTHING, "") : "";
 
 function isNamedAsText(name: string): boolean {

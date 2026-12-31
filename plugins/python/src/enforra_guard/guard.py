@@ -29,10 +29,11 @@ from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
+from .commands import facts_about_scripts
 from .facts import facts_about
 from .texts import Keeper, placeholders, same_name
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -58,6 +59,15 @@ class NoDecision(Blocked):
     """Enforra gave no usable answer, so the tool call must not run either."""
 
 
+class ScriptChanged(Blocked):
+    """Enforra decided about a script as it was then."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "the script changed after it was checked, so the call did not run. Run it again to check the new one."
+        )
+
+
 class _Problem(Exception):
     """A request to Enforra that did not work, and why."""
 
@@ -70,6 +80,9 @@ class Permit:
     # Only set when a person approved the call. Enforra then wants to hear how it went.
     event_id: str | None = None
     binding: str | None = None
+    # The tool, when the scripts that it starts must still be the same as soon as it runs, and what was found in them.
+    tool: str | None = None
+    script: dict[str, Any] | None = None
 
 
 class Guard:
@@ -82,6 +95,9 @@ class Guard:
     environment       "development" unless you say otherwise
     approval_timeout  how many seconds a call waits for a person, 600 unless you say otherwise
     context           facts about every call that your rules look at, such as {"team": "billing"}. Sent as they are
+    command_folder    the folder on this computer in which your tools run commands, such as ".". With it, the scripts that
+                      a command starts are read here, and Enforra learns whether they delete data, read secrets, use the
+                      network or hide what they do
     hide              names of arguments whose value never leaves this process, besides the texts
     send              names of arguments that are sent as they are, although they are texts
     sent_log          a file on this computer that gets a line for each request, with everything that was sent
@@ -98,6 +114,7 @@ class Guard:
         api_base: str | None = None,
         approval_timeout: float | None = None,
         context: Mapping[str, Any] | None = None,
+        command_folder: str | os.PathLike[str] | None = None,
         hide: Iterable[str] = (),
         send: Iterable[str] = (),
         sent_log: str | os.PathLike[str] | None = None,
@@ -120,6 +137,7 @@ class Guard:
         except ValueError:
             raise ValueError("ENFORRA_APPROVAL_WAIT_SECONDS must be a number of seconds.") from None
         self.context = _plain(context or {})
+        self.command_folder = command_folder and os.path.abspath(os.path.expanduser(command_folder))
         self.hide, self.send = _names(hide), _names(send)
         self.sent_log = os.path.expanduser(_setting(sent_log, "ENFORRA_SENT_LOG"))
 
@@ -149,7 +167,7 @@ class Guard:
         `failure` is for tools that return their errors: it gets the result and returns a short name for what went
         wrong, such as "NotFound", or None. Enforra gets that name. Errors that are raised need nothing.
         """
-        return self.use(self.ask(tool_name, args, context), execute, failure)
+        return self.use(self._ask(tool_name, args, context), execute, failure)
 
     async def arun(
         self,
@@ -161,15 +179,27 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """The same as run() for async code."""
-        return await self.ause(await self.aask(tool_name, args, context), execute, failure)
+        return await self.ause(await self._aask(tool_name, args, context), execute, failure)
 
     # The same in two steps: ask, then use the permit. For frameworks that call us before and after a tool. ----------
 
     def ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
         """Returns once the call may run. Raises Blocked when it may not."""
+        permit = self._ask(tool_name, args, context)
+        self._stop_when_changed(permit)
+        return permit
+
+    async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
+        """The same as ask() for async code."""
+        permit = await self._aask(tool_name, args, context)
+        await self._astop_when_changed(permit)
+        return permit
+
+    def _ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
         with _logged(tool_name):
             sent, keeper = self._without_texts(args)
-            decision = self._decide(tool_name, sent, keeper.kept, context)
+            script = self._look_into_scripts(tool_name, args)
+            decision = self._decide(tool_name, sent, keeper.kept, context, script)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
@@ -177,13 +207,13 @@ class Guard:
                     self._stop_when_late(deadline, status)
                     time.sleep(self.poll_seconds)
                 self._claim(permit)
-            return permit
+            return self._with_script(permit, tool_name, script, decision)
 
-    async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
-        """The same as ask() for async code."""
+    async def _aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
         with _logged(tool_name):
             sent, keeper = self._without_texts(args)
-            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context)
+            script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
+            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
@@ -191,7 +221,7 @@ class Guard:
                     self._stop_when_late(deadline, status)
                     await asyncio.sleep(self.poll_seconds)
                 await asyncio.to_thread(self._claim, permit)
-            return permit
+            return self._with_script(permit, tool_name, script, decision)
 
     def use(
         self,
@@ -200,6 +230,7 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """Runs an allowed call and reports how it went. Use a permit once."""
+        self._stop_when_changed(permit)
         try:
             result = execute(permit.args)
         except BaseException as error:
@@ -215,6 +246,7 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """The same as use() for async code."""
+        await self._astop_when_changed(permit)
         try:
             result = execute(permit.args)
             if inspect.isawaitable(result):
@@ -311,8 +343,57 @@ class Guard:
         keeper = Keeper(self._api_key, self.hide, self.send)
         return keeper.sent(_plain(args)), keeper
 
+    def _look_into_scripts(self, tool_name: str, args: Mapping[str, Any]) -> dict[str, Any] | None:
+        if not self.command_folder:
+            return None
+        return facts_about_scripts(tool_name, _plain(args), str(self.command_folder), self._api_key)
+
+    def _with_script(
+        self, permit: Permit, tool_name: str, script: dict[str, Any] | None, decision: Mapping[str, Any]
+    ) -> Permit:
+        """A project that only watches stops nothing, also when the script is another one by now."""
+        is_watching = not self.command_folder or decision.get("enforcement_mode") == "observe"
+        return permit if is_watching else replace(permit, tool=tool_name, script=script)
+
+    def _stop_when_changed(self, permit: Permit) -> None:
+        """The decision is about the script as it was. Somebody may have taken minutes for a yes, and the file can be
+        another one by now."""
+        if permit.tool is None or self._look_into_scripts(permit.tool, permit.args) == permit.script:
+            return
+        self.report(permit, ScriptChanged.__name__)
+        with _logged(permit.tool):
+            raise ScriptChanged()
+
+    async def _astop_when_changed(self, permit: Permit) -> None:
+        """The same for async code. A call that is given up meanwhile does not run, and Enforra gets to know that once:
+        from the look itself while it goes on, and otherwise from here."""
+        turn = threading.Lock()
+        is_over = is_given_up = False
+
+        def look() -> None:
+            nonlocal is_over
+            self._stop_when_changed(permit)
+            with turn:
+                is_over = True
+            if is_given_up:
+                self.report(permit, asyncio.CancelledError.__name__)
+
+        try:
+            await asyncio.shield(asyncio.to_thread(look))  # a look that has not begun yet would be given up as well
+        except asyncio.CancelledError:
+            with turn:
+                is_given_up = not is_over
+            if not is_given_up:
+                asyncio.get_running_loop().run_in_executor(None, self.report, permit, asyncio.CancelledError.__name__)
+            raise
+
     def _decide(
-        self, tool_name: str, sent: dict[str, Any], texts: list[str], context: Mapping[str, Any] | None
+        self,
+        tool_name: str,
+        sent: dict[str, Any],
+        texts: list[str],
+        context: Mapping[str, Any] | None,
+        script: dict[str, Any] | None,
     ) -> dict[str, Any]:
         self._wait_for_registration()
         body = {
@@ -320,7 +401,7 @@ class Guard:
             "tool_name": _tool_id(tool_name),
             "args_summary": sent,
             "context": {
-                **_with_facts({**self.context, **_plain(context or {})}, texts),
+                **_with_facts({**self.context, **_plain(context or {})}, texts, script),
                 "environment": self.environment,
                 "enforra_guard": {"version": 1, "placement": "execution_boundary"},
             },
@@ -495,15 +576,19 @@ def _stop_without_texts(given: Mapping[str, Any], args: Mapping[str, Any], names
             raise Blocked(f"a rule changed the arguments, and the text in {where} could not be put back.")
 
 
-def _with_facts(context: dict[str, Any], texts: list[str]) -> dict[str, Any]:
-    """Adds what the rules may know about the texts. A yes from the developer stays a yes."""
-    if not texts:
-        return context
-    facts, more = facts_about(texts), {}
-    for group in ("content", "message"):  # rules about emails and chats look for the same facts under "message"
+def _with_facts(context: dict[str, Any], texts: list[str], script: dict[str, Any] | None) -> dict[str, Any]:
+    """Adds what the rules may know about the texts and the scripts. A yes from the developer stays a yes."""
+    groups = {"script": script} if script else {}
+    if texts:  # rules about emails and chats look for the same facts under "message"
+        groups["content"] = groups["message"] = facts_about(texts)
+    more = {}
+    for group, facts in groups.items():
         given = context.get(group, {})
-        if isinstance(given, dict):
-            more[group] = {**given, **{name: found or given.get(name) or False for name, found in facts.items()}}
+        if not isinstance(given, dict):
+            if group != "script":
+                continue
+            given = {}
+        more[group] = {**given, **{name: found or given.get(name) or False for name, found in facts.items()}}
     return {**context, **more}
 
 

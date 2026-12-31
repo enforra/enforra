@@ -26,6 +26,7 @@ export type Rule = {
   location?: string;
   /** This body as it is. */
   raw?: string;
+  enforcementMode?: "observe";
   delayMs?: number;
 };
 
@@ -176,8 +177,12 @@ export class FakeEnforra {
         : rule.effectiveArgs;
     const answer: Json = {
       decision: rule.decision,
-      should_execute: rule.decision === "allow" || rule.decision === "log_only",
+      should_execute:
+        rule.decision === "allow" ||
+        rule.decision === "log_only" ||
+        rule.enforcementMode === "observe",
       reason: rule.reason,
+      enforcement_mode: rule.enforcementMode ?? "enforce",
       runtime_event_id: id,
       ...(effective ? { effective_args: effective } : {})
     };

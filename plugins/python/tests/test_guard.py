@@ -463,6 +463,42 @@ def test_a_call_cancelled_while_it_runs_is_reported(enforra):
     assert enforra.bodies("result")[0]["error_message"] == "CancelledError"
 
 
+@pytest.mark.parametrize("has_changed", [False, True])
+@pytest.mark.parametrize("comes_first", ["the end", "the look"])
+def test_a_call_cancelled_while_its_script_is_looked_at_again_is_reported_once(enforra, monkeypatch, has_changed, comes_first):
+    enforra.rules["issue_refund"] = approval("approved")
+    begins, ends = threading.Event(), threading.Event()
+    guard, tool = Guard("a"), Tool()
+    really = guard._stop_when_changed
+
+    def look(permit):
+        begins.set()
+        ends.wait(5)
+        if has_changed:
+            guard.report(permit, "ScriptChanged")
+            raise RuntimeError("changed")
+        really(permit)
+
+    monkeypatch.setattr(guard, "_stop_when_changed", look)
+
+    async def main():
+        call = asyncio.ensure_future(guard.arun("issue_refund", {}, tool))
+        while not begins.is_set():
+            await asyncio.sleep(0.005)
+        if comes_first == "the look":
+            ends.set()
+            time.sleep(0.1)  # it is over by now, and the call has not heard of it yet
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        ends.set()
+        await asyncio.sleep(0.3)
+
+    asyncio.run(main())
+    assert tool.calls == []
+    assert [body["error_message"] for body in enforra.bodies("result")] == ["ScriptChanged" if has_changed else "CancelledError"]
+
+
 # The tools of the agent ----------------------------------------------------------------------------------------------
 
 REFUND = {"name": "issue refund!", "description": "x" * 2000, "input_schema": {"type": "object"}, "system": "shop"}

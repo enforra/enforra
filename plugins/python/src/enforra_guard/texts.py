@@ -81,17 +81,17 @@ _END_THAT_SAYS_NOTHING = re.compile(
 
 
 @lru_cache(maxsize=1024)
-def _meaning(name: str) -> str:
+def meaning(name: str) -> str:
     """The name without an end that says nothing. Nothing is left of "en", of "2" and of "$"."""
     return _END_THAT_SAYS_NOTHING.sub("", name) if re.search(r"[^\W\d_]", name) else ""
 
 
-def _last_word(name: str) -> str:
+def last_word(name: str) -> str:
     return name.rsplit("_", 1)[-1]
 
 
 def _is_named_as_a_text(name: str) -> bool:
-    return _last_word(_meaning(name)) in TEXTS or name in PARTS_OF_FILES
+    return last_word(meaning(name)) in TEXTS or name in PARTS_OF_FILES
 
 
 def _looks_like_a_text(value: str) -> bool:
@@ -107,10 +107,10 @@ def _is_a_text(name: str, value: str) -> bool:
         return False
     if _is_named_as_a_text(name):
         return True
-    name = _meaning(name)
-    if _last_word(name) in EMAILS:
+    name = meaning(name)
+    if last_word(name) in EMAILS:
         return not _are_addresses(value)
-    if name in READ_BY_RULES or _last_word(name) in READ_BY_RULES_AS_LAST_WORD:
+    if name in READ_BY_RULES or last_word(name) in READ_BY_RULES_AS_LAST_WORD:
         return False
     return _looks_like_a_text(value)
 
@@ -158,7 +158,7 @@ class Keeper:
 
     def _name_inside(self, name: str, key: str) -> str:
         own = same_name(key) if len(key) <= LONGEST_VALUE else ""
-        return own if _meaning(own) or own in self._hide | self._send else name
+        return own if meaning(own) or own in self._hide | self._send else name
 
     def _key(self, key: str, wanted: bool) -> str:
         """Even the name of a value can be a text, such as the sentence a translation belongs to."""

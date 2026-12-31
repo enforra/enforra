@@ -1,5 +1,14 @@
 # Changelog
 
+## Plugins 0.3.0 — 2026-12-30
+
+- **A look into scripts.** `python3 cleanup.py` shows a name, and not what happens. The plugins now read the scripts that a command starts, on your computer, and answer yes or no: does it delete data, read keys, use the network, hide what it does, or could it not be read? No line of a script is sent. Code that stands in the command itself is sent with the command.
+- They follow `npm run` and `python3 -m`, the files of your project that a script imports, and the scripts that it starts. They read bash, sh, zsh and PowerShell.
+- **A script that changes after the check does not run.** The plugin looks again right before the command starts. What it cannot see then, such as a script that the command itself downloads, is listed in the [guide](plugins/claude-code/README.md#what-a-script-does). A project that only watches is never stopped.
+- **A plugin for Codex**, in the same folder as the one for Claude Code. See `plugins/claude-code/CODEX.md`.
+- In the packages for Python and Node.js, `command_folder` and `commandFolder` turn this on. Without them, no script is read.
+- **Look at this when you use Auto-Approval.** A person is now asked about a command whose script deletes data, reads keys, hides something or could not be read. A rule that allows exactly this command settles it.
+
 ## Plugins 0.2.0 — 2026-12-26
 
 - **Texts stay on your computer.** Enforra no longer gets the body of an email, a message, a comment or the content of a file, only its length and a fingerprint. Your tool gets everything, as before.
