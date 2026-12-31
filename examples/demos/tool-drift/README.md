@@ -18,7 +18,7 @@ We have two tool manifests:
 - `tools-current.json`: The current tool definitions, showing three types of drift:
   1. **New Tool**: `terminal.run` (new shell execution tool).
   2. **Sensitive Argument**: `filesystem.read` gains a `sudo` parameter.
-  3. **Risk Tag**: `database.query` declares a `production-risk` capability.
+  3. **Risk Tag**: `database.query` declares a `production-risk` capability and risk tag.
 
 ## Running the Demo
 
@@ -42,10 +42,16 @@ Output:
 
 ```
 Enforra drift check
-Baseline file: .enforra/tool-baseline.json
-Tools file: examples/demos/tool-drift/tools-approved.json
-Checked at: ...
-Total tools: 2 (Baseline: 2)
+
+Baseline: .enforra/tool-baseline.json
+Tools:    examples/demos/tool-drift/tools-approved.json
+Checked:  ...
+
+Baseline tools: 2
+Current tools:  2
+
+Summary:
+  Total:  0
 
 No drift detected.
 ```
@@ -63,6 +69,7 @@ This will report:
 - `[MEDIUM] filesystem.read: schema_changed` (input schema has changed since baseline)
 - `[MEDIUM] filesystem.read: sensitive_args_added` (sensitive arguments added: [sudo])
 - `[HIGH] database.query: capabilities_expanded` (capabilities expanded: added [production-risk])
+- `[MEDIUM] database.query: risk_tags_added` (risk tags added: [production-risk])
 - `[HIGH] terminal.run: new_tool` (tool is new and has high-risk capabilities)
 
 ### 4. Output Formats

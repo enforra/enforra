@@ -1,0 +1,81 @@
+name: Templates
+
+# These folders are not part of the workspace. So they are used here as a stranger uses them, with the packages from npm
+# and PyPI. Once a week, because those change without a pull request.
+on:
+  pull_request:
+    paths:
+      - templates/**
+      - examples/integrations/**
+      - .github/workflows/templates.yml
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        folder:
+          - templates/node-agent
+          - templates/mcp-server
+          - templates/vercel-ai-sdk-agent
+          - examples/integrations/vercel-ai-sdk-node
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install, check the types, run, and test the policy
+        working-directory: ${{ matrix.folder }}
+        run: |
+          npm install --no-audit --no-fund
+          npx --no -- tsc --noEmit
+          npm start
+          npx --yes @enforra/cli test --policy policy.yaml --cases policy-cases.yaml
+
+  python:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - folder: templates/python-agent
+            program: agent.py
+          - folder: templates/langgraph-agent
+            program: agent.py
+          - folder: examples/integrations/autogen-python
+            program: example.py
+          - folder: examples/integrations/crewai-python
+            program: example.py
+          - folder: examples/integrations/langgraph-python
+            program: example.py
+          - folder: examples/integrations/openai-agents-python
+            program: example.py
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install and run
+        working-directory: ${{ matrix.folder }}
+        run: |
+          python3 -m pip install -r requirements.txt
+          python3 ${{ matrix.program }}

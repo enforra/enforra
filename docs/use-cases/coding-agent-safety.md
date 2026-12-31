@@ -29,6 +29,7 @@ Primary demo (`pnpm demo:mcp-coding`):
 | Write file                | `require_approval` | no            |
 | `npm install` in terminal | `require_approval` | no            |
 | `rm -rf` in terminal      | `block`            | no            |
+| Any other command         | `block` (default)  | no            |
 
 Secondary demo (`pnpm demo:openai-style`) uses `enforceToolCall` with `repo.search` → `allow`, `email.send` to external recipient → `require_approval`, `customer.export` in production → `block`.
 

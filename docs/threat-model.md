@@ -233,6 +233,6 @@ Current limitations:
 - no append-only storage guarantee
 - no built-in log shipping
 
-Hash-chain mode can detect modified, deleted, or reordered events when the chain is verified later. A local attacker with filesystem access can rewrite the entire file and recompute hashes.
+Hash-chain mode can detect modified or reordered events, and deleted ones between others, when the chain is verified later. It cannot see that events are missing at the end of the file. A local attacker with filesystem access can rewrite the entire file and recompute hashes.
 
 For stronger audit guarantees, applications should export logs to their own append-only or centralized logging system.

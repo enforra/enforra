@@ -79,10 +79,11 @@ Tests are not optional. Every change to policy behavior, SDK execution semantics
 
 Each class or module must have its own dedicated test file. Do not consolidate unrelated tests.
 
-- `packages/policy-core/src/evaluator.ts` → `packages/policy-core/src/__tests__/evaluator.test.ts`
-- `packages/local-audit/src/redactor.ts` → `packages/local-audit/src/__tests__/redactor.test.ts`
-- `packages/sdk-node/src/enforce.ts` → `packages/sdk-node/src/__tests__/enforce.test.ts`
-- Python: `packages/sdk-python/enforra/enforce.py` → `packages/sdk-python/tests/test_enforce.py`
+- `packages/local-audit/src/redaction.ts` → `packages/local-audit/test/redaction.test.ts`
+- `packages/cli/src/options.ts` → `packages/cli/test/options.test.ts`
+- Python: `packages/sdk-python/src/enforra/redaction.py` → `packages/sdk-python/tests/test_redaction.py`
+
+What Node and Python have to do in the same way stands in `packages/test-vectors`. Add a case there first.
 
 One file per class. One `describe` block per class or function group.
 

@@ -9,12 +9,13 @@
     "test:policy": "npx @enforra/cli test --policy policy.yaml --cases policy-cases.yaml"
   },
   "dependencies": {
-    "@enforra/sdk-node": "^0.2.1",
-    "ai": "^4.0.0",
-    "zod": "^3.23.8"
+    "@enforra/sdk-node": "^0.3.0",
+    "ai": "^6.0.191",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@enforra/cli": "^0.1.2",
+    "@enforra/cli": "^0.2.0",
+    "@types/node": "^20.19.25",
     "tsx": "^4.19.0",
     "typescript": "^5.6.2"
   }

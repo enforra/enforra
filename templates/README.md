@@ -40,10 +40,10 @@ sequenceDiagram
         Enforra-->>Agent: Result (decision: allow)
     else decision is block
         Note over Enforra: Block execution
-        Enforra-->>Agent: Error (decision: block)
+        Enforra-->>Agent: Result, not executed (decision: block)
     else decision is require_approval
         Note over Enforra: Require human approval
-        Enforra-->>Agent: Error/Pending (decision: require_approval)
+        Enforra-->>Agent: Result, not executed (decision: require_approval)
     end
 ```
 

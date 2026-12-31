@@ -18,8 +18,9 @@ This runs:
 
 1. `pnpm format:check` — check formatting without modifying files
 2. `pnpm build` — build all packages and examples
-3. `pnpm test` — run all tests
-4. `pnpm lint` — run ESLint
+3. `pnpm typecheck` — check the types of all packages, tests and examples
+4. `pnpm test` — run all tests
+5. `pnpm lint` — run ESLint
 
 ### Full OSS verification
 
@@ -31,6 +32,9 @@ This runs `pnpm verify` and then the demo verification suite:
 
 - `pnpm demo:observe`
 - `pnpm demo:mcp-guard`
+- `pnpm demo:mcp-coding`
+- `pnpm demo:mcp-github`
+- `pnpm demo:mcp-governance`
 
 ## Python SDK
 

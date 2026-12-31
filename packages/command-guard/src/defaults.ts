@@ -1,3 +1,116 @@
+// ─── How a command line is read ─────────────────────────────────────────────
+
+/** Programs that start the command behind them. */
+export const COMMAND_STARTERS = [
+  "sudo",
+  "env",
+  "command",
+  "exec",
+  "nice",
+  "nohup",
+  "time",
+  "timeout",
+  "xargs"
+];
+
+/** Words of a shell that can stand before a program. */
+export const SHELL_KEYWORDS = ["if", "then", "elif", "else", "while", "until", "do", "!", "{", "}"];
+
+/** They change nothing and send nothing. Beside other programs, they are not worth a question. */
+export const NEUTRAL_EXECUTABLES = [
+  "[",
+  "basename",
+  "cd",
+  "command",
+  "cut",
+  "date",
+  "dirname",
+  "echo",
+  "exit",
+  "export",
+  "false",
+  "grep",
+  "jq",
+  "ls",
+  "printf",
+  "pwd",
+  "set",
+  "sleep",
+  "sort",
+  "test",
+  "tr",
+  "true",
+  "type",
+  "uniq",
+  "wait",
+  "wc",
+  "which"
+];
+
+/** Options whose value is the next word. Without them, `web` is the subcommand of `npm --prefix web install`. */
+export const OPTIONS_WITH_VALUE: Readonly<Record<string, readonly string[]>> = {
+  git: ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"],
+  npm: [
+    "-C",
+    "--prefix",
+    "-w",
+    "--workspace",
+    "--registry",
+    "--userconfig",
+    "--globalconfig",
+    "--cache",
+    "--loglevel",
+    "--omit",
+    "--include"
+  ],
+  pnpm: [
+    "-C",
+    "--dir",
+    "-F",
+    "--filter",
+    "--filter-prod",
+    "--registry",
+    "--loglevel",
+    "--reporter",
+    "--workspace-concurrency"
+  ],
+  yarn: ["--cwd", "--registry", "--cache-folder", "--modules-folder"],
+  bun: ["--cwd", "--config", "--registry"],
+  npx: ["-p", "--package", "-w", "--workspace", "--prefix", "--registry", "--cache"],
+  pnpx: ["-p", "--package"],
+  bunx: ["-p", "--package"],
+  aws: ["--profile", "--region", "--output", "--endpoint-url", "--query", "--ca-bundle"],
+  az: ["--subscription", "-o", "--output", "--query"],
+  docker: ["-H", "--host", "-c", "--context", "--config", "-l", "--log-level"],
+  gcloud: ["--project", "--account", "--configuration", "--format", "--region", "--zone"],
+  helm: ["-n", "--namespace", "--kube-context", "--kubeconfig"],
+  kubectl: [
+    "-n",
+    "--namespace",
+    "--context",
+    "--kubeconfig",
+    "--cluster",
+    "--user",
+    "--as",
+    "-s",
+    "--server"
+  ],
+  ssh: ["-b", "-c", "-D", "-E", "-F", "-i", "-J", "-L", "-l", "-m", "-o", "-p", "-R", "-W"],
+  terraform: [],
+  sudo: ["-C", "-D", "-g", "--group", "-h", "--host", "-p", "--prompt", "-R", "-u", "--user"],
+  env: ["-C", "--chdir", "-u", "--unset"],
+  nice: ["-n", "--adjustment"],
+  time: ["-f", "--format", "-o", "--output"],
+  timeout: ["-k", "--kill-after", "-s", "--signal"],
+  xargs: ["-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"],
+  bash: ["-O", "-o", "--init-file", "--rcfile"],
+  zsh: ["-o"],
+  sh: ["-o"],
+  node: ["-r", "--require", "--import", "--loader", "-C", "--conditions", "--env-file"],
+  python: ["-W", "-X"],
+  python3: ["-W", "-X"]
+};
+
 // ─── Shell & Interpreter Defaults ──────────────────────────────────────────
 
 export const SHELL_EXECUTABLES = ["sh", "bash", "zsh", "ksh", "csh", "tcsh", "fish", "dash"];
@@ -34,6 +147,20 @@ export const PIPE_RUNTIMES = [
   "deno",
   "bun"
 ];
+
+/** With one of these, a runtime has its program, and what comes through a pipe is data. */
+export const INLINE_PROGRAM_OPTIONS: Readonly<Record<string, RegExp>> = {
+  bun: /^(?:-[ep]+|--(?:eval|print)(?:=.*)?)$/,
+  deno: /^eval$/,
+  node: /^(?:-[ep]+|--(?:eval|print)(?:=.*)?)$/,
+  nodejs: /^(?:-[ep]+|--(?:eval|print)(?:=.*)?)$/,
+  perl: /^-[a-zA-Z0-9]*e$/,
+  php: /^-[rf]$/,
+  python: /^-[a-zA-Z]*[cm]$/,
+  python2: /^-[a-zA-Z]*[cm]$/,
+  python3: /^-[a-zA-Z]*[cm]$/,
+  ruby: /^-[a-zA-Z0-9]*e$/
+};
 
 // ─── Secrets & Sensitive Path Defaults ──────────────────────────────────────
 
@@ -88,6 +215,33 @@ export const DEFAULT_INFRA_COMMANDS = [
   "helm"
 ];
 
+/** After one of these, the other words are names, such as `deploy` in `kubectl get deploy`. */
+export const INFRA_READ_OPERATIONS = [
+  "build",
+  "describe",
+  "diff",
+  "events",
+  "explain",
+  "get",
+  "history",
+  "images",
+  "info",
+  "inspect",
+  "list",
+  "logs",
+  "ls",
+  "plan",
+  "ps",
+  "pull",
+  "search",
+  "show",
+  "stats",
+  "status",
+  "top",
+  "validate",
+  "version"
+];
+
 export const INFRA_DELETE_OPERATIONS = ["delete", "destroy", "terminate", "rm"];
 
 export const INFRA_WRITE_OPERATIONS = [
@@ -99,6 +253,31 @@ export const INFRA_WRITE_OPERATIONS = [
   "deploy",
   "rollback"
 ];
+
+/** What only one of them calls so. `docker restart` is everyday work, and `kubectl rollout restart` changes a service. */
+export const INFRA_OPERATIONS_OF: Readonly<
+  Record<string, { deletes?: readonly string[]; writes?: readonly string[] }>
+> = {
+  docker: { deletes: ["prune"] },
+  helm: { deletes: ["uninstall"], writes: ["install", "upgrade"] },
+  kubectl: {
+    writes: [
+      "annotate",
+      "cordon",
+      "drain",
+      "edit",
+      "label",
+      "patch",
+      "replace",
+      "restart",
+      "scale",
+      "taint",
+      "uncordon",
+      "undo"
+    ]
+  },
+  terraform: { writes: ["import", "taint", "untaint"] }
+};
 
 // ─── Network Defaults ───────────────────────────────────────────────────────
 
@@ -130,13 +309,18 @@ export const FILE_READ_EXECUTABLES = ["cat", "less", "head", "tail", "more"];
 
 export const FILE_DELETE_EXECUTABLES = ["rm", "rmdir"];
 
-export const FILE_WRITE_EXECUTABLES = ["cp", "mv", "touch", "mkdir", "dd", "mkfs"];
+export const FILE_WRITE_EXECUTABLES = ["cp", "mv", "touch", "mkdir", "dd", "mkfs", "tee"];
 
 export const SHELL_GLOBAL_DESTRUCTIVE_PATTERNS = ["rm -rf", "rm -fr", "dd if=", "mkfs"];
 
 // ─── Package Manager Defaults ───────────────────────────────────────────────
 
-export const PACKAGE_MANAGER_EXECUTABLES = ["npm", "pnpm", "yarn", "bun", "npx"];
+export const PACKAGE_MANAGER_EXECUTABLES = ["npm", "pnpm", "yarn", "bun", "npx", "pnpx", "bunx"];
+
+/** They run a package without a subcommand. */
+export const PACKAGE_RUNNER_EXECUTABLES = ["npx", "pnpx", "bunx"];
+
+export const PACKAGE_EXECUTION_SUBCOMMANDS = ["dlx", "exec", "x", "create"];
 
 export const PACKAGE_INSTALL_SUBCOMMANDS = ["install", "i", "add", "ci", "setup"];
 
@@ -149,11 +333,74 @@ export const PACKAGE_MUTATION_SUBCOMMANDS = [
   "upgrade"
 ];
 
+/** They change no packages. Listed so that `npm --fund false install zod` is not taken for `npm false`. */
+export const PACKAGE_OTHER_SUBCOMMANDS = [
+  "audit",
+  "build",
+  "cache",
+  "config",
+  "dev",
+  "info",
+  "init",
+  "link",
+  "list",
+  "login",
+  "ls",
+  "outdated",
+  "pack",
+  "publish",
+  "run",
+  "start",
+  "store",
+  "test",
+  "version",
+  "view",
+  "why",
+  "workspace",
+  "workspaces"
+];
+
 // ─── Git Defaults ───────────────────────────────────────────────────────────
 
-export const GIT_READ_SUBCOMMANDS = ["clone", "pull", "fetch", "checkout", "diff", "log", "status"];
+export const GIT_READ_SUBCOMMANDS = [
+  "clone",
+  "pull",
+  "fetch",
+  "checkout",
+  "diff",
+  "log",
+  "status",
+  "blame",
+  "describe",
+  "grep",
+  "ls-files",
+  "remote",
+  "rev-parse",
+  "shortlog",
+  "show"
+];
 
-export const GIT_WRITE_SUBCOMMANDS = ["push", "commit", "add", "branch", "merge", "rebase", "tag"];
+export const GIT_WRITE_SUBCOMMANDS = [
+  "push",
+  "commit",
+  "add",
+  "branch",
+  "merge",
+  "rebase",
+  "tag",
+  "am",
+  "apply",
+  "cherry-pick",
+  "clean",
+  "init",
+  "mv",
+  "reset",
+  "restore",
+  "revert",
+  "rm",
+  "stash",
+  "switch"
+];
 
 export const GIT_NETWORK_READ_SUBCOMMANDS = ["clone", "pull", "fetch"];
 
@@ -164,5 +411,18 @@ export const GIT_EXTERNAL_TRANSFER_SUBCOMMANDS = ["push"];
 export const PRIVILEGE_EXECUTABLES = ["sudo", "su", "chown", "chmod"];
 
 export const PRIVILEGE_COMMAND_TOKENS = ["sudo", "su", "chown"];
+
+/** Their arguments are texts and names. In a commit message, `sudo` is a word. */
+export const TEXT_EXECUTABLES = [
+  "echo",
+  "egrep",
+  "fgrep",
+  "git",
+  "grep",
+  "man",
+  "printf",
+  "rg",
+  "which"
+];
 
 export const DANGEROUS_CHMOD_MODES = ["777", "a+w", "o+w"];

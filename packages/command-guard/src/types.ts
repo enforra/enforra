@@ -77,11 +77,15 @@ export type CommandDetectorResult = {
   matchedDetectors?: string[];
 };
 
+/** One program with its arguments. In `cd web && npm install zod`, a detector is asked about both programs. */
 export type CommandDetectorInput = {
+  /** The name of the program, without its folder. `argv[0]` has it as it was given. */
   executable: string;
   subcommand: string;
   command: string;
   argv: string[];
+  /** It reads what the program before it writes, as in `a | b`. */
+  isPiped?: boolean;
   options: NormalizedCommandGuardOptions;
 };
 

@@ -1,6 +1,10 @@
 import type { ToolManifest, BaselineFile } from "./types.js";
 import { isRecord } from "./normalize.js";
 
+const listFields = ["permissions", "capabilities", "riskTags"];
+const textFields = ["description", "endpoint"];
+const objectFields = ["inputSchema", "server"];
+
 /** Parse and validate a tool manifest JSON string. */
 export function parseToolManifest(contents: string): ToolManifest {
   const parsed = JSON.parse(contents) as unknown;
@@ -17,6 +21,7 @@ export function parseToolManifest(contents: string): ToolManifest {
     if (!isRecord(tool) || typeof tool["name"] !== "string" || tool["name"].length === 0) {
       throw new Error("Each tool must have a non-empty 'name' string");
     }
+    checkFieldTypes(tool, `Tool '${tool["name"]}'`);
   }
 
   // Validate no duplicate tool names
@@ -30,6 +35,41 @@ export function parseToolManifest(contents: string): ToolManifest {
   }
 
   return parsed as unknown as ToolManifest;
+}
+
+/** Without this, a text such as "admin" would be read as a list of five letters. An empty field (null) is fine. */
+function checkFieldTypes(tool: Record<string, unknown>, where: string): void {
+  const refuse = (field: string, expected: string): never => {
+    throw new Error(`${where}: '${field}' must be ${expected}`);
+  };
+
+  for (const field of listFields) {
+    const value = tool[field] ?? [];
+    if (!Array.isArray(value) || !value.every(isText)) {
+      refuse(field, "an array of strings");
+    }
+  }
+  for (const field of textFields) {
+    if (!isText(tool[field] ?? "")) {
+      refuse(field, "a string");
+    }
+  }
+  for (const field of objectFields) {
+    if (!isRecord(tool[field] ?? {})) {
+      refuse(field, "an object");
+    }
+  }
+
+  const server = tool["server"];
+  for (const field of isRecord(server) ? ["name", "endpoint"] : []) {
+    if (isRecord(server) && !isText(server[field] ?? "")) {
+      refuse(`server.${field}`, "a string");
+    }
+  }
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
 }
 
 /** Parse and validate a baseline JSON string. */

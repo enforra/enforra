@@ -7,11 +7,24 @@ import type {
   MetadataWarning,
   RiskProfile
 } from "./types.js";
-import { deterministicHash } from "./fingerprint.js";
-import { sanitizeEndpoint, extractRequiredArgs, extractSensitiveArgs } from "./normalize.js";
+import { createBaselineTool } from "./baseline.js";
+import { describeEndpoint } from "./endpoint.js";
 import { detectCapabilityMetadataMismatches } from "./metadata-lint.js";
-import { newToolSeverity, driftSeverity } from "./severity.js";
+import {
+  createOlderBaselineTool,
+  fieldsOlderVersionMissed,
+  isFromOlderVersion
+} from "./older-baseline.js";
+import { addedSeverity, newToolSeverity, driftSeverity } from "./severity.js";
 import { analyzePolicyImpact } from "./policy-impact.js";
+
+/** Where a server runs. A change in one of them is a change of the endpoint. */
+const endpointFields: ReadonlySet<string> = new Set([
+  "endpoint",
+  "server.url",
+  "server.command",
+  "server.args"
+]);
 
 /** Compare a current tool definition against a baseline tool entry. */
 export function compareTool(
@@ -20,10 +33,13 @@ export function compareTool(
   riskProfile?: RiskProfile
 ): DriftFinding[] {
   const findings: DriftFinding[] = [];
+  const now = isFromOlderVersion(baseline)
+    ? createOlderBaselineTool(current)
+    : createBaselineTool(current);
+  const otherFields = changedOtherFields(now, baseline);
 
   // 1. Schema drift
-  const currentSchemaHash = deterministicHash(current.inputSchema);
-  if (currentSchemaHash !== baseline.schemaFingerprint) {
+  if (now.schemaFingerprint !== baseline.schemaFingerprint) {
     findings.push({
       tool: current.name,
       type: "schema_changed",
@@ -33,8 +49,7 @@ export function compareTool(
   }
 
   // 2. Description drift
-  const currentDescHash = deterministicHash(current.description);
-  if (currentDescHash !== baseline.descriptionFingerprint) {
+  if (now.descriptionFingerprint !== baseline.descriptionFingerprint) {
     findings.push({
       tool: current.name,
       type: "description_changed",
@@ -44,7 +59,7 @@ export function compareTool(
   }
 
   // 3. Required args drift (added/removed)
-  const currentReq = extractRequiredArgs(current.inputSchema);
+  const currentReq = now.requiredArgs;
   const baselineReq = baseline.requiredArgs ?? [];
   const addedReq = currentReq.filter((r) => !baselineReq.includes(r)).sort();
   const removedReq = baselineReq.filter((r) => !currentReq.includes(r)).sort();
@@ -66,7 +81,7 @@ export function compareTool(
   }
 
   // 4. Sensitive args drift (added)
-  const currentSens = extractSensitiveArgs(current.inputSchema);
+  const currentSens = now.sensitiveArgs;
   const baselineSens = baseline.sensitiveArgs ?? [];
   const addedSens = currentSens.filter((s) => !baselineSens.includes(s)).sort();
   if (addedSens.length > 0) {
@@ -79,7 +94,7 @@ export function compareTool(
   }
 
   // 5. Permissions drift (expanded/reduced)
-  const currentPerms = [...(current.permissions ?? [])].sort();
+  const currentPerms = now.permissions;
   const baselinePerms = [...(baseline.permissions ?? [])].sort();
   const addedPerms = currentPerms.filter((p) => !baselinePerms.includes(p)).sort();
   const removedPerms = baselinePerms.filter((p) => !currentPerms.includes(p)).sort();
@@ -87,7 +102,12 @@ export function compareTool(
     findings.push({
       tool: current.name,
       type: "permissions_expanded",
-      severity: driftSeverity("permissions_expanded", riskProfile),
+      severity: addedSeverity(
+        "permissions_expanded",
+        addedPerms,
+        riskProfile?.highRiskPermissions,
+        riskProfile
+      ),
       detail: `permissions expanded: added [${addedPerms.join(", ")}]`
     });
   }
@@ -101,7 +121,7 @@ export function compareTool(
   }
 
   // 6. Capabilities drift (expanded/reduced)
-  const currentCaps = [...(current.capabilities ?? [])].sort();
+  const currentCaps = now.capabilities;
   const baselineCaps = [...(baseline.capabilities ?? [])].sort();
   const addedCaps = currentCaps.filter((c) => !baselineCaps.includes(c)).sort();
   const removedCaps = baselineCaps.filter((c) => !currentCaps.includes(c)).sort();
@@ -109,7 +129,12 @@ export function compareTool(
     findings.push({
       tool: current.name,
       type: "capabilities_expanded",
-      severity: driftSeverity("capabilities_expanded", riskProfile),
+      severity: addedSeverity(
+        "capabilities_expanded",
+        addedCaps,
+        riskProfile?.highRiskCapabilities,
+        riskProfile
+      ),
       detail: `capabilities expanded: added [${addedCaps.join(", ")}]`
     });
   }
@@ -123,7 +148,7 @@ export function compareTool(
   }
 
   // 7. Risk tags drift (added/removed)
-  const currentTags = [...(current.riskTags ?? [])].sort();
+  const currentTags = now.riskTags;
   const baselineTags = [...(baseline.riskTags ?? [])].sort();
   const addedTags = currentTags.filter((t) => !baselineTags.includes(t)).sort();
   const removedTags = baselineTags.filter((t) => !currentTags.includes(t)).sort();
@@ -131,7 +156,12 @@ export function compareTool(
     findings.push({
       tool: current.name,
       type: "risk_tags_added",
-      severity: driftSeverity("risk_tags_added", riskProfile),
+      severity: addedSeverity(
+        "risk_tags_added",
+        addedTags,
+        riskProfile?.highRiskRiskTags,
+        riskProfile
+      ),
       detail: `risk tags added: [${addedTags.join(", ")}]`
     });
   }
@@ -145,35 +175,18 @@ export function compareTool(
   }
 
   // 8. Endpoint drift
-  const currentEndpoint = sanitizeEndpoint(current.server?.endpoint ?? current.endpoint);
-  const currentEndpointHash = currentEndpoint ? deterministicHash(currentEndpoint) : undefined;
-  const baselineEndpointHash = baseline.server?.endpointFingerprint;
-  const currentServerName = current.server?.name;
-  const baselineServerName = baseline.server?.name;
-
-  if (
-    (currentEndpointHash ?? "") !== (baselineEndpointHash ?? "") ||
-    (currentServerName ?? "") !== (baselineServerName ?? "")
-  ) {
-    let detail = `endpoint changed: baseline=${baselineEndpointHash ? "changed" : "(none)"} current=${currentEndpoint ? currentEndpoint : "(none)"}`;
-    if ((currentServerName ?? "") !== (baselineServerName ?? "")) {
-      if ((currentEndpointHash ?? "") !== (baselineEndpointHash ?? "")) {
-        detail = `endpoint and server name changed: baselineEndpoint=${baselineEndpointHash ? "changed" : "(none)"} currentEndpoint=${currentEndpoint ? currentEndpoint : "(none)"}, baselineServer=${baselineServerName ?? "(none)"} currentServer=${currentServerName ?? "(none)"}`;
-      } else {
-        detail = `server name changed: baseline=${baselineServerName ?? "(none)"} current=${currentServerName ?? "(none)"}`;
-      }
-    }
+  const endpointDetail = describeEndpointChange(current, now, baseline, otherFields);
+  if (endpointDetail !== undefined) {
     findings.push({
       tool: current.name,
       type: "endpoint_changed",
       severity: driftSeverity("endpoint_changed", riskProfile),
-      detail
+      detail: endpointDetail
     });
   }
 
   // 9. Metadata drift
-  const currentMetadataHash = deterministicHash(current.metadata);
-  if ((currentMetadataHash ?? "") !== (baseline.metadataFingerprint ?? "")) {
+  if (now.metadataFingerprint !== (baseline.metadataFingerprint ?? "")) {
     findings.push({
       tool: current.name,
       type: "metadata_changed",
@@ -181,7 +194,64 @@ export function compareTool(
       detail: "metadata has changed since baseline"
     });
   }
+
+  // 10. Drift in fields that Enforra does not know
+  const unknownFields = otherFields.filter((name) => !endpointFields.has(name));
+  if (unknownFields.length > 0) {
+    findings.push({
+      tool: current.name,
+      type: "other_fields_changed",
+      severity: driftSeverity("other_fields_changed", riskProfile),
+      detail: `other fields changed since baseline: [${unknownFields.join(", ")}]`
+    });
+  }
   return findings;
+}
+
+/** The names of the fields that are new, gone or different. A baseline of an older version cannot tell. */
+function changedOtherFields(now: BaselineTool, baseline: BaselineTool): string[] {
+  const before = baseline.otherFields;
+  if (before === undefined) {
+    return [];
+  }
+
+  const current = now.otherFields ?? {};
+  return [...new Set([...Object.keys(before), ...Object.keys(current)])]
+    .filter((name) => before[name] !== current[name])
+    .sort();
+}
+
+function describeEndpointChange(
+  tool: ToolDefinition,
+  now: BaselineTool,
+  baseline: BaselineTool,
+  otherFields: string[]
+): string | undefined {
+  const endpoint = tool.server?.endpoint ?? tool.endpoint;
+  const currentEndpoint = endpoint ? describeEndpoint(endpoint) : "(none)";
+  const baselineEndpoint = baseline.server?.endpointFingerprint ? "changed" : "(none)";
+  const currentServer = now.server?.name ?? "(none)";
+  const baselineServer = baseline.server?.name ?? "(none)";
+  const endpointChanged =
+    (now.server?.endpointFingerprint ?? "") !== (baseline.server?.endpointFingerprint ?? "");
+  const serverChanged = currentServer !== baselineServer;
+  const fields = otherFields.filter((name) => endpointFields.has(name));
+  const parts: string[] = [];
+
+  if (endpointChanged && serverChanged) {
+    parts.push(
+      `endpoint and server name changed: baselineEndpoint=${baselineEndpoint} currentEndpoint=${currentEndpoint}, baselineServer=${baselineServer} currentServer=${currentServer}`
+    );
+  } else if (endpointChanged) {
+    parts.push(`endpoint changed: baseline=${baselineEndpoint} current=${currentEndpoint}`);
+  } else if (serverChanged) {
+    parts.push(`server name changed: baseline=${baselineServer} current=${currentServer}`);
+  }
+  if (fields.length > 0) {
+    parts.push(`endpoint fields changed: [${fields.join(", ")}]`);
+  }
+
+  return parts.length === 0 ? undefined : parts.join("; ");
 }
 
 /** Check tool definition drift from baseline. */
@@ -263,6 +333,7 @@ export function checkToolDrift(input: CheckToolDriftInput): DriftCheckResult {
   const low = hasRisk ? drifts.filter((d) => d.severity === "low").length : undefined;
 
   return {
+    notices: noticesAbout(baselineMap, currentManifest.tools),
     summary: {
       baselineTools: baseline.tools.length,
       currentTools: currentManifest.tools.length,
@@ -275,4 +346,23 @@ export function checkToolDrift(input: CheckToolDriftInput): DriftCheckResult {
     affectedPolicies,
     metadataWarnings
   };
+}
+
+/** Without this, "no drift" would sound as if everything had been compared. */
+function noticesAbout(baseline: Map<string, BaselineTool>, tools: ToolDefinition[]): string[] {
+  const olderTools = tools.filter((tool) => {
+    const entry = baseline.get(tool.name);
+    return entry !== undefined && isFromOlderVersion(entry);
+  });
+  if (olderTools.length === 0) {
+    return [];
+  }
+
+  const fields = [...new Set(olderTools.flatMap(fieldsOlderVersionMissed))].sort();
+  return [
+    "The baseline is from an older version of Enforra, which did not store everything." +
+      (fields.length === 0
+        ? " Record it again to have everything compared."
+        : ` Not every change can be seen in: ${fields.join(", ")}. Record it again to have them compared.`)
+  ];
 }

@@ -3,7 +3,18 @@ import YAML from "yaml";
 import { z } from "zod";
 
 const decisions = ["allow", "block", "require_approval", "log_only"] as const;
-const operators = ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "not_contains"] as const;
+const operators = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "contains",
+  "not_contains",
+  "includes",
+  "not_includes"
+] as const;
 
 export type Decision = (typeof decisions)[number];
 export type ConditionOperator = (typeof operators)[number];
@@ -98,11 +109,46 @@ export interface PolicyFile {
   policies: PolicyRule[];
 }
 
-const conditionSchema = z.object({
-  field: z.string().min(1),
-  operator: z.enum(operators),
-  value: z.union([z.string(), z.number(), z.boolean()])
-});
+/** In a match, "*" stands for every agent or every tool. */
+const ANY_NAME = "*";
+const numericOperators: ReadonlySet<ConditionOperator> = new Set(["gt", "gte", "lt", "lte"]);
+const textOperators: ReadonlySet<ConditionOperator> = new Set(["contains", "not_contains"]);
+
+// A rule that can never match is worse than an error: a block rule would quietly not block. So whatever cannot work is
+// refused here, when the policy is loaded.
+const conditionSchema = z
+  .object({
+    field: z.string().min(1),
+    operator: z.enum(operators),
+    value: z.union([z.string(), z.number(), z.boolean()], "must be a text, a number, true or false")
+  })
+  .strict()
+  .superRefine((condition, context) => {
+    if (!isRootedField(condition.field)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `field must start with "args." or "context.", received "${condition.field}"`,
+        path: ["field"]
+      });
+    }
+
+    if (numericOperators.has(condition.operator) && typeof condition.value !== "number") {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `operator ${condition.operator} needs a number without quotes`,
+        path: ["value"]
+      });
+    }
+
+    // Without quotes, 2.0 would be looked for as "2".
+    if (textOperators.has(condition.operator) && typeof condition.value !== "string") {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `operator ${condition.operator} needs a text: put the value in quotes`,
+        path: ["value"]
+      });
+    }
+  });
 
 const conditionGroupSchema = z
   .object({
@@ -119,10 +165,28 @@ const conditionGroupSchema = z
     }
   });
 
+const conditionListSchema = z.array(conditionSchema).min(1);
+
+/** A union would only say "Invalid input", and not in which condition the mistake is. */
+const conditionsSchema = z.unknown().transform((conditions, context): PolicyRule["conditions"] => {
+  const { data, error } = Array.isArray(conditions)
+    ? conditionListSchema.safeParse(conditions)
+    : conditionGroupSchema.safeParse(conditions);
+  error?.issues.forEach((issue) => context.addIssue({ ...issue }));
+  return data;
+});
+
+const matchNameSchema = z
+  .string()
+  .min(1)
+  .refine((name) => name === ANY_NAME || !name.includes(ANY_NAME), {
+    message: 'patterns are not supported: use the exact name, or "*" for all'
+  });
+
 const policyMatchSchema = z
   .object({
-    agent: z.string().min(1).optional(),
-    tool: z.string().min(1).optional()
+    agent: matchNameSchema.optional(),
+    tool: matchNameSchema.optional()
   })
   .strict();
 
@@ -132,7 +196,7 @@ const policyRuleSchema = z
     description: z.string().optional(),
     priority: z.number().int().positive().optional(),
     match: policyMatchSchema,
-    conditions: z.union([z.array(conditionSchema).min(1), conditionGroupSchema]).optional(),
+    conditions: conditionsSchema.optional(),
     decision: z.enum(decisions)
   })
   .strict()
@@ -171,8 +235,40 @@ export async function loadPolicyFile(path: string): Promise<PolicyFile> {
 }
 
 export function parsePolicyYaml(source: string): PolicyFile {
-  const parsed = YAML.parse(source) as unknown;
-  return policyFileSchema.parse(parsed);
+  return policyFileSchema.parse(readYaml(source));
+}
+
+/** Without quotes, YAML 1.1 reads them as true, false or another number, and YAML 1.2 as a text or as they stand there. */
+const readInTwoWays =
+  /^(?:yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|[-+]?0[0-9_]*[0-9]|[-+]?[0-9]+_[0-9_]*(?:\.[0-9_]*)?|0b[01_]+)$/;
+
+/** A rule with `value: yes` never matched `true` here, and always did in other programs. So nobody has to guess. */
+function readYaml(source: string): unknown {
+  const lineCounter = new YAML.LineCounter();
+  const document = YAML.parseDocument(source, { lineCounter });
+  const [problem] = document.errors;
+  if (problem !== undefined) {
+    throw problem;
+  }
+
+  YAML.visit(document, {
+    Scalar: (_key, { type, source: text = "", range }) => {
+      if (type === "PLAIN" && readInTwoWays.test(text)) {
+        const { line } = lineCounter.linePos(range?.[0] ?? 0);
+        throw new Error(`policy file, line ${line}: ${howToWrite(text)}`);
+      }
+    }
+  });
+  return document.toJS() as unknown;
+}
+
+function howToWrite(text: string): string {
+  const other = /^(?:yes|on)$/i.test(text)
+    ? "true"
+    : /^(?:no|off)$/i.test(text)
+      ? "false"
+      : "the number in the usual way";
+  return `write ${other}, or put "${text}" in quotes. Without quotes, programs read it in two ways`;
 }
 
 export function evaluatePolicy(
@@ -265,7 +361,7 @@ export function evaluatePolicyWithTrace(
 
 function tracePolicyRule(policy: PolicyRule, input: ToolCallInput): PolicyRuleTrace {
   const matchChecks = traceMatchChecks(policy.match, input);
-  const conditionTrace = traceConditions(policy.conditions, input);
+  const conditionTrace = traceConditions(policy, input);
   const checks = [...matchChecks, ...conditionTrace.checks];
   const matchPassed = matchChecks.every((check) => check.passed);
   const matched = matchPassed && conditionTrace.passed;
@@ -313,7 +409,7 @@ function traceMatchChecks(match: PolicyMatch, input: ToolCallInput): PolicyCheck
   const checks: PolicyCheckTrace[] = [];
 
   if (match.agent !== undefined) {
-    const passed = input.agent === match.agent;
+    const passed = matchesName(match.agent, input.agent);
     checks.push({
       type: "agent",
       field: "agent",
@@ -326,7 +422,7 @@ function traceMatchChecks(match: PolicyMatch, input: ToolCallInput): PolicyCheck
   }
 
   if (match.tool !== undefined) {
-    const passed = match.tool === "*" || input.tool === match.tool;
+    const passed = matchesName(match.tool, input.tool);
     checks.push({
       type: "tool",
       field: "tool",
@@ -341,6 +437,10 @@ function traceMatchChecks(match: PolicyMatch, input: ToolCallInput): PolicyCheck
   return checks;
 }
 
+function matchesName(expected: string, actual: string): boolean {
+  return expected === ANY_NAME || expected === actual;
+}
+
 interface ConditionTraceResult {
   checks: PolicyCheckTrace[];
   failureChecks: PolicyCheckTrace[];
@@ -348,7 +448,7 @@ interface ConditionTraceResult {
 }
 
 function traceConditions(
-  conditions: PolicyCondition[] | PolicyConditionGroup | undefined,
+  { conditions, decision }: PolicyRule,
   input: ToolCallInput
 ): ConditionTraceResult {
   if (conditions === undefined) {
@@ -360,7 +460,7 @@ function traceConditions(
   }
 
   if (Array.isArray(conditions)) {
-    const checks = conditions.map((condition) => traceConditionCheck(condition, input));
+    const checks = conditions.map((condition) => traceConditionCheck(condition, input, decision));
     return {
       checks,
       failureChecks: checks.filter((check) => !check.passed),
@@ -368,12 +468,13 @@ function traceConditions(
     };
   }
 
-  return traceConditionGroup(conditions, input);
+  return traceConditionGroup(conditions, input, decision);
 }
 
 function traceConditionGroup(
   conditions: PolicyConditionGroup,
-  input: ToolCallInput
+  input: ToolCallInput,
+  decision: Decision
 ): ConditionTraceResult {
   const checks: PolicyCheckTrace[] = [];
   const failureChecks: PolicyCheckTrace[] = [];
@@ -381,7 +482,7 @@ function traceConditionGroup(
 
   if (conditions.all !== undefined) {
     const allChecks = conditions.all.map((condition) =>
-      traceConditionCheck(condition, input, "all")
+      traceConditionCheck(condition, input, decision, "all")
     );
     const allPassed = allChecks.every((check) => check.passed);
     const summary = createConditionGroupCheck("all", allChecks, allPassed);
@@ -394,7 +495,7 @@ function traceConditionGroup(
 
   if (conditions.any !== undefined) {
     const anyChecks = conditions.any.map((condition) =>
-      traceConditionCheck(condition, input, "any")
+      traceConditionCheck(condition, input, decision, "any")
     );
     const anyPassed = anyChecks.some((check) => check.passed);
     const summary = createConditionGroupCheck("any", anyChecks, anyPassed);
@@ -438,10 +539,11 @@ function createConditionGroupCheck(
 function traceConditionCheck(
   condition: PolicyCondition,
   input: ToolCallInput,
+  decision: Decision,
   group?: PolicyConditionGroupOperator
 ): PolicyCheckTrace {
   const actualValue = getPathValue(input, condition.field);
-  const passed = evaluateCondition(condition, actualValue);
+  const passed = evaluateCondition(condition, actualValue, decision);
 
   return {
     type: "condition",
@@ -459,16 +561,24 @@ function traceConditionCheck(
   };
 }
 
-function evaluateCondition(condition: PolicyCondition, actual: unknown): boolean {
+function evaluateCondition(
+  condition: PolicyCondition,
+  actual: unknown,
+  decision: Decision
+): boolean {
   if (actual === undefined) {
     return false;
   }
 
   switch (condition.operator) {
+    // A text, a number and true or false can only be compared with their own kind, and null, a list or an object with
+    // none. What cannot be compared can stop a call, and never let one through.
     case "eq":
-      return actual === condition.value;
+      return actual === condition.value || (stops(decision) && isSwitch(actual, condition.value));
     case "neq":
-      return actual !== condition.value;
+      return typeof actual === typeof condition.value
+        ? actual !== condition.value
+        : stops(decision);
     case "gt":
       return compareNumbers(actual, condition.value, (left, right) => left > right);
     case "gte":
@@ -477,11 +587,27 @@ function evaluateCondition(condition: PolicyCondition, actual: unknown): boolean
       return compareNumbers(actual, condition.value, (left, right) => left < right);
     case "lte":
       return compareNumbers(actual, condition.value, (left, right) => left <= right);
+    // Texts and lists have operators of their own. Otherwise, a model could send a path as a list with one path in it,
+    // and "contains no .env" would be true for that list.
     case "contains":
       return typeof actual === "string" && actual.includes(String(condition.value));
     case "not_contains":
       return typeof actual === "string" && !actual.includes(String(condition.value));
+    case "includes":
+      return Array.isArray(actual) && actual.includes(condition.value);
+    case "not_includes":
+      return Array.isArray(actual) && !actual.includes(condition.value);
   }
+}
+
+function stops(decision: Decision): boolean {
+  return decision === "block" || decision === "require_approval";
+}
+
+/** Many programs write 1 for true and 0 for false. */
+function isSwitch(actual: unknown, expected: string | number | boolean): boolean {
+  const kinds = [typeof actual, typeof expected].sort().join();
+  return kinds === "boolean,number" && Number(actual) === Number(expected);
 }
 
 function compareNumbers(
@@ -499,6 +625,15 @@ function compareNumbers(
   }
 
   return compare(actual, expected);
+}
+
+function isRootedField(field: string): boolean {
+  const [root, ...path] = field.split(".");
+  return (
+    (root === "args" || root === "context") &&
+    path.length > 0 &&
+    path.every((segment) => segment.length > 0)
+  );
 }
 
 function getPathValue(input: ToolCallInput, field: string): unknown {

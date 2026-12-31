@@ -23,8 +23,10 @@ npm start
 You should see:
 
 - Small Refund ($25) executes successfully.
-- Medium Refund ($150) throws an error indicating it requires approval.
-- Large Refund ($800) throws an error indicating it is blocked.
+- Medium Refund ($150) does not run. The decision is `require_approval`.
+- Large Refund ($800) does not run. The decision is `block`.
+
+`enforceToolCall` does not throw in these two cases. Your code has to look at `result.executed`.
 
 The events are written to `.enforra/audit.jsonl`.
 

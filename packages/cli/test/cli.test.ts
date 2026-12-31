@@ -164,6 +164,39 @@ cases:
     expect(output.errors.join("\n")).toContain("expected decision allow, received block");
   });
 
+  it("test command names each mistake in a policy file on a line of its own", async () => {
+    const dir = await createTempDir();
+    const output = createOutput();
+    await writePolicyFiles(
+      dir,
+      `version: 1
+policies:
+  - id: block-large-refunds
+    match: { tool: "stripe.*" }
+    conditions:
+      - { field: amount, operator: gt, value: 500 }
+      - { field: args.reason, operator: equals, value: fraud }
+    decision: block
+`,
+      starterCases()
+    );
+
+    const exitCode = await runCli(["test"], {
+      cwd: dir,
+      stdout: output.stdout,
+      stderr: output.stderr
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output.lines).toEqual([]);
+    expect(output.errors.join("\n").split("\n")).toEqual([
+      "The file has mistakes:",
+      '  policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all',
+      '  policies[0].conditions[0].field: field must start with "args." or "context.", received "amount"',
+      expect.stringMatching(/^ {2}policies\[0\]\.conditions\[1\]\.operator: .*expected one of "eq"/)
+    ]);
+  });
+
   it("audit verify passes valid hash-chain log", async () => {
     const dir = await createTempDir();
     const auditPath = join(dir, ".enforra/audit.jsonl");
@@ -416,6 +449,75 @@ cases:
     expect(output.lines.join("\n")).toContain("Allowed: 0");
   });
 
+  it.each([
+    ["Node", { tool: "refunds.create", matchedPolicyId: "allow-refunds" }],
+    ["Python", { tool_name: "refunds.create", matched_policy_id: "allow-refunds" }]
+  ])("report counts a call once, although %s writes two events for it", async (_name, names) => {
+    const output = await reportOf([
+      { agent: "support", ...names, decision: "allow", status: "decision_logged" },
+      { agent: "support", ...names, decision: "allow", status: "decision_logged" },
+      { agent: "support", ...names, decision: "allow", status: "failed" },
+      { agent: "support", ...names, decision: "allow", status: "executed" },
+      { agent: "support", ...names, decision: "block", status: "blocked" }
+    ]);
+
+    expect(output.text).toContain("Total events: 5\nTotal calls: 3\nAllowed: 2\nBlocked: 1");
+    expect(output.text).toContain("Ended with an error: 1");
+    expect(output.text).toContain("Top agents:\nsupport: 3");
+    expect(output.text).toContain("Top tools:\nrefunds.create: 3");
+    expect(output.json.calls).toMatchObject({ total: 3, allow: 2, block: 1, failed: 1 });
+    expect(output.json.summary).toMatchObject({ total: 5, allow: 4, block: 1 });
+  });
+
+  it("report counts a call whose first event is missing", async () => {
+    const output = await reportOf([
+      auditEvent({ status: "executed" }),
+      auditEvent({ tool: "github.create_issue", decision: "log_only", status: "logged" })
+    ]);
+
+    expect(output.json.calls).toMatchObject({ total: 2, allow: 1, log_only: 1 });
+  });
+
+  it("report shows what observe mode let run", async () => {
+    const observed = {
+      agent: "support",
+      tool: "refunds.create",
+      decision: "allow",
+      observed_decision: "block",
+      matchedPolicyId: "block-refunds"
+    };
+    const events = [
+      { ...observed, status: "decision_logged" },
+      { ...observed, status: "executed" },
+      { ...auditEvent(), observed_decision: "allow" }
+    ];
+    const everything = await reportOf(events);
+    const onlyBlocked = await reportOf(events, "--decision", "block");
+
+    expect(everything.text).toContain("Allowed: 2\nBlocked: 0");
+    expect(everything.text).toContain("Would have been blocked: 1");
+    expect(everything.text).toContain(
+      "Ran only because of observe mode:\n* support refunds.create\n  matched policy: block-refunds"
+    );
+    expect(everything.markdown).toContain("## Ran Only Because Of Observe Mode");
+    expect(onlyBlocked.json.calls).toMatchObject({ total: 1, allow: 1, wouldHaveBlocked: 1 });
+  });
+
+  it.each(["12/06/2026", "last week 3", "2026-02-31", "2026-13-01", "2026", ""])(
+    "report refuses --since %j instead of guessing a date",
+    async (since) => {
+      const output = createOutput();
+
+      const exitCode = await runCli(["report", "--audit", fixtureAuditPath, "--since", since], {
+        stdout: output.stdout,
+        stderr: output.stderr
+      });
+
+      expect(exitCode).toBe(1);
+      expect(output.errors.join("\n")).toContain("--since must be a valid ISO date");
+    }
+  );
+
   it("report since filter excludes missing and invalid timestamps", async () => {
     const dir = await createTempDir();
     const auditPath = join(dir, ".enforra/audit.jsonl");
@@ -531,6 +633,33 @@ cases:
     expect(exitCode).toBe(0);
     expect(output.lines.join("\n")).toContain("Enforra doctor");
     expect(output.lines.join("\n")).toContain("✓ Node.js >=20");
+    expect(output.lines.join("\n")).toContain(
+      "! @enforra/sdk-node is in package.json, but not in node_modules"
+    );
+  });
+
+  it("doctor finds the SDK in a folder above, as Node.js does", async () => {
+    const dir = await createTempDir();
+    const output = createOutput();
+    const project = join(dir, "packages/agent");
+    await mkdir(join(dir, "node_modules/@enforra/sdk-node"), { recursive: true });
+    await writeFile(join(dir, "node_modules/@enforra/sdk-node/package.json"), "{}", "utf8");
+    await mkdir(project, { recursive: true });
+
+    await runCli(["doctor"], { cwd: project, stdout: output.stdout });
+
+    expect(output.lines.join("\n")).toContain("✓ @enforra/sdk-node installed");
+  });
+
+  it("doctor goes on when package.json is broken, and says so", async () => {
+    const dir = await createTempDir();
+    const output = createOutput();
+    await writeFile(join(dir, "package.json"), "{ not json", "utf8");
+
+    const exitCode = await runCli(["doctor"], { cwd: dir, stdout: output.stdout });
+
+    expect(exitCode).toBe(0);
+    expect(output.lines.join("\n")).toContain("! package.json is not a valid JSON object");
   });
 
   it("test command outputs JSON when --json is provided", async () => {
@@ -581,6 +710,31 @@ async function writePolicyFiles(dir: string, policy: string, cases: string): Pro
   await mkdir(join(dir, "policies"), { recursive: true });
   await writeFile(join(dir, "policies/enforra.yaml"), policy, "utf8");
   await writeFile(join(dir, "policies/enforra.cases.yaml"), cases, "utf8");
+}
+
+async function reportOf(
+  events: Record<string, unknown>[],
+  ...options: string[]
+): Promise<{
+  text: string;
+  markdown: string;
+  json: { calls: Record<string, unknown>; summary: Record<string, unknown> };
+}> {
+  const auditPath = join(await createTempDir(), "audit.jsonl");
+  await writeAuditLog(auditPath, events);
+  const print = async (format: string): Promise<string> => {
+    const output = createOutput();
+    await runCli(["report", "--audit", auditPath, "--format", format, ...options], {
+      stdout: output.stdout
+    });
+    return output.lines.join("\n");
+  };
+
+  return {
+    text: await print("text"),
+    markdown: await print("markdown"),
+    json: JSON.parse(await print("json"))
+  };
 }
 
 async function writeAuditLog(path: string, events: Record<string, unknown>[]): Promise<void> {

@@ -26,6 +26,7 @@ Options:
 
 - `policyPath`: path to a local YAML policy file.
 - `auditPath`: optional path for local JSONL audit output. Defaults to `.enforra/audit.jsonl`.
+- `agent`: optional agent identifier for every call that names none itself.
 - `auditIntegrity`: optional local audit integrity mode. Defaults to `none`. Set to `hash_chain` to add SHA-256 chain metadata to each audit event.
 
 The SDK is not hardcoded to starter policies. Pass any valid local policy path.
@@ -51,7 +52,7 @@ const result = await enforra.enforceToolCall({
 
 Input:
 
-- `agent`: stable agent identifier.
+- `agent`: stable agent identifier. Optional when the client was created with an `agent`. When a policy has a rule for one agent and neither of them names one, the call is rejected with an error and `execute` does not run.
 - `tool`: stable tool name.
 - `args`: structured tool arguments.
 - `context`: optional structured runtime context.

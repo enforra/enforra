@@ -19,9 +19,29 @@ policies:
       agent: coding-agent
       tool: file.read
     conditions:
+      any:
+        - field: args.path
+          operator: contains
+          value: "private_key"
+        - field: args.path
+          operator: contains
+          value: ".pem"
+        - field: args.path
+          operator: contains
+          value: ".ssh"
+    decision: block
+
+  # "/workspace/../etc/hosts" contains "/workspace/" and is somewhere else.
+  # Better still, resolve the path in your application before you ask Enforra.
+  - id: block-parent-folders
+    description: Block paths that can lead out of the workspace again
+    match:
+      agent: coding-agent
+      tool: file.read
+    conditions:
       - field: args.path
         operator: contains
-        value: "private_key"
+        value: ".."
     decision: block
 
   - id: allow-repo-search

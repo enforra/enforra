@@ -1,0 +1,44 @@
+version: 1
+cases:
+  - name: a shell in production is blocked
+    input:
+      agent: mcp-agent
+      tool: mcp.shell.run
+      args:
+        command: ls
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-shell-run-production
+
+  - name: a shell anywhere else is blocked until you allow it
+    input:
+      agent: mcp-agent
+      tool: mcp.shell.run
+      args:
+        command: ls
+      context:
+        environment: staging
+    expect:
+      decision: block
+
+  - name: writing a file needs a person
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.write
+      args:
+        path: /tmp/a.txt
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-filesystem-write
+
+  - name: deleting a file is blocked
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.delete
+      args:
+        path: /tmp/a.txt
+    expect:
+      decision: block
+      matchedPolicyId: block-mcp-filesystem-delete

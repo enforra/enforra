@@ -59,6 +59,8 @@ match:
 
 Tool names are application-defined. Enforra does not require a specific naming scheme.
 
+Write the whole name, or `"*"` for every tool. Patterns such as `web.*` are not supported. The same goes for `match.agent`.
+
 ## Conditions
 
 Conditions add structured checks against `args` or `context`.
@@ -156,10 +158,12 @@ Supported operators:
 - `lte`
 - `contains`
 - `not_contains`
+- `includes`
+- `not_includes`
 
 Numeric comparison operators require numeric input values.
 
-`contains` and `not_contains` operate on string input values.
+`contains` and `not_contains` look for a part of a text, and need their value in quotes when it is a number. `includes` and `not_includes` look for a whole entry of a list.
 
 ## First Matching Policy Wins
 

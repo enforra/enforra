@@ -85,8 +85,8 @@ describe("diff", () => {
       const current: ToolManifest = { tools: [] };
 
       const result = checkToolDrift({ baseline, currentManifest: current, riskProfile });
-      expect(result.drifts[0].type).toBe("removed_tool");
-      expect(result.drifts[0].severity).toBe("high");
+      expect(result.drifts[0]?.type).toBe("removed_tool");
+      expect(result.drifts[0]?.severity).toBe("high");
     });
 
     it("detects server name identity drift", () => {
@@ -111,8 +111,8 @@ describe("diff", () => {
       };
       const result1 = checkToolDrift({ baseline, currentManifest: current1 });
       expect(result1.summary.driftFound).toBe(1);
-      expect(result1.drifts[0].type).toBe("endpoint_changed");
-      expect(result1.drifts[0].detail).toContain("server name changed");
+      expect(result1.drifts[0]?.type).toBe("endpoint_changed");
+      expect(result1.drifts[0]?.detail).toContain("server name changed");
 
       // Case 2: Server name same, endpoint changed
       const current2: ToolManifest = {
@@ -125,8 +125,8 @@ describe("diff", () => {
       };
       const result2 = checkToolDrift({ baseline, currentManifest: current2 });
       expect(result2.summary.driftFound).toBe(1);
-      expect(result2.drifts[0].type).toBe("endpoint_changed");
-      expect(result2.drifts[0].detail).toContain("endpoint changed");
+      expect(result2.drifts[0]?.type).toBe("endpoint_changed");
+      expect(result2.drifts[0]?.detail).toContain("endpoint changed");
 
       // Case 3: Both changed
       const current3: ToolManifest = {
@@ -139,8 +139,8 @@ describe("diff", () => {
       };
       const result3 = checkToolDrift({ baseline, currentManifest: current3 });
       expect(result3.summary.driftFound).toBe(1);
-      expect(result3.drifts[0].type).toBe("endpoint_changed");
-      expect(result3.drifts[0].detail).toContain("endpoint and server name changed");
+      expect(result3.drifts[0]?.type).toBe("endpoint_changed");
+      expect(result3.drifts[0]?.detail).toContain("endpoint and server name changed");
     });
 
     it("detects server name identity drift when manifests only include server name", () => {
@@ -163,8 +163,8 @@ describe("diff", () => {
       };
       const result = checkToolDrift({ baseline, currentManifest: current });
       expect(result.summary.driftFound).toBe(1);
-      expect(result.drifts[0].type).toBe("endpoint_changed");
-      expect(result.drifts[0].detail).toContain("server name changed");
+      expect(result.drifts[0]?.type).toBe("endpoint_changed");
+      expect(result.drifts[0]?.detail).toContain("server name changed");
     });
   });
 });

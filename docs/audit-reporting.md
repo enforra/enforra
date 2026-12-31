@@ -1,6 +1,6 @@
 # Audit Reporting
 
-`enforra report` turns a local Enforra JSONL audit log into a readable summary.
+`npx @enforra/cli report` turns a local Enforra JSONL audit log into a readable summary.
 
 It reads the audit file from disk, summarizes what agents attempted, which tools were evaluated, what decisions were returned, and which policies matched when that field is present. It does not send data anywhere and does not require Enforra Cloud.
 
@@ -11,13 +11,13 @@ Audit reports are useful for local development, PR evidence, and design partner 
 By default, the command reads `.enforra/audit.jsonl` and prints text:
 
 ```bash
-npx enforra report
+npx @enforra/cli report
 ```
 
 Use a custom audit path:
 
 ```bash
-npx enforra report --audit .enforra/audit.jsonl
+npx @enforra/cli report --audit .enforra/audit.jsonl
 ```
 
 ## Output Formats
@@ -25,38 +25,57 @@ npx enforra report --audit .enforra/audit.jsonl
 Text is the default format:
 
 ```bash
-npx enforra report --audit .enforra/audit.jsonl
+npx @enforra/cli report --audit .enforra/audit.jsonl
 ```
 
 JSON output is intended for scripts and local automation:
 
 ```bash
-npx enforra report --audit .enforra/audit.jsonl --format json
+npx @enforra/cli report --audit .enforra/audit.jsonl --format json
 ```
 
 Markdown output is suitable for pasting into an issue, PR, or security review:
 
 ```bash
-npx enforra report --audit .enforra/audit.jsonl --format markdown
+npx @enforra/cli report --audit .enforra/audit.jsonl --format markdown
 ```
+
+## Calls and Events
+
+A tool call that runs writes two events: one before the tool runs, and one afterwards. A call that is blocked or waits for approval writes one. The report counts calls. Only `Total events` counts the lines of the log.
+
+In JSON, `calls` has these numbers. `summary`, `agents`, `tools` and `decisions` count events.
+
+## Observe Mode
+
+In observe mode, nothing is stopped, so the decision of every call is `allow` or `log_only`. The report also says what enforcing would have done:
+
+```text
+Total calls: 2
+Allowed: 2
+Blocked: 0
+Would have been blocked: 1
+```
+
+Below, it lists the calls that ran only because of observe mode.
 
 ## Filters
 
-Filter by decision:
+Filter by decision. This also finds the calls of observe mode that would have got this decision:
 
 ```bash
-npx enforra report --decision block
+npx @enforra/cli report --decision block
 ```
 
 Other filters:
 
 ```bash
-npx enforra report --agent coding-agent
-npx enforra report --tool terminal.run
-npx enforra report --since 2026-06-12T10:30:00Z
+npx @enforra/cli report --agent coding-agent
+npx @enforra/cli report --tool terminal.run
+npx @enforra/cli report --since 2026-06-12T10:30:00Z
 ```
 
-Supported decisions are `allow`, `block`, `require_approval`, and `log_only`.
+Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `--since` takes an ISO date such as `2026-06-12`, or a timestamp as above.
 
 If a field is absent from an audit event, the report handles it gracefully. For example, Node audit events use `tool` and `matchedPolicyId`, while Python audit events use `tool_name` and `matched_policy_id`.
 
@@ -67,7 +86,7 @@ The report only includes safe event fields:
 - `timestamp`
 - `agent`
 - `tool`
-- `decision`
+- `decision`, and in observe mode the decision that enforcing would have made
 - matched policy ID when present
 - `reason` when present
 - `status` when present

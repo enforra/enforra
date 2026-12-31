@@ -1,6 +1,8 @@
 version: 1
 defaults:
   decision: block
+# A rule that looks for a text finds only this spelling. So no rule here allows all other commands:
+# whatever is not named is blocked by the default.
 policies:
   - id: block-terminal-rm-rf
     description: Block rm -rf command execution
@@ -24,11 +26,15 @@ policies:
         value: npm install
     decision: require_approval
 
-  - id: allow-other-terminal-run
-    description: Allow other terminal commands
+  - id: allow-terminal-git-status
+    description: Allow one command that only reads
     match:
       agent: coding-agent
       tool: terminal.run
+    conditions:
+      - field: args.command
+        operator: eq
+        value: git status
     decision: allow
 
   - id: block-env-read
@@ -55,6 +61,17 @@ policies:
         - field: args.path
           operator: contains
           value: .pem
+    decision: block
+
+  - id: block-parent-folders
+    description: Block paths that can lead out of /safe/ again
+    match:
+      agent: coding-agent
+      tool: filesystem.read
+    conditions:
+      - field: args.path
+        operator: contains
+        value: ".."
     decision: block
 
   - id: allow-safe-file-read

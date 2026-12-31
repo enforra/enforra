@@ -1,0 +1,24 @@
+version: 1
+cases:
+  - name: the customers table in production cannot be deleted
+    input:
+      agent: db-agent
+      tool: db.deleteTable
+      args:
+        table: customers
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-production-customer-delete
+
+  - name: no other table can be deleted, because the default decision is block
+    input:
+      agent: db-agent
+      tool: db.deleteTable
+      args:
+        table: logs
+      context:
+        environment: development
+    expect:
+      decision: block

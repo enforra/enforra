@@ -6,8 +6,19 @@ import {
   formatPolicyTestRun,
   formatPolicyTestRunJson
 } from "@enforra/policy-simulator";
-import { verifyAuditLog } from "@enforra/local-audit";
+import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
+import { describeError } from "./errors.js";
+import { asCode, printable } from "./printable.js";
+import { parseOptions, type ParsedOptions } from "./options.js";
+import {
+  countBy,
+  oneEventPerCall,
+  summarizeCalls,
+  type AuditDecision,
+  type CallEvent,
+  type CallSummary
+} from "./report-calls.js";
 
 export interface CliIo {
   stdout?: Pick<typeof console, "log">;
@@ -15,31 +26,11 @@ export interface CliIo {
   cwd?: string;
 }
 
-interface ParsedOptions {
-  values: Map<string, string>;
-  flags: Set<string>;
-  positionals: string[];
-}
-
-interface OptionSpec {
-  commandName: string;
-  flags?: string[];
-  values?: string[];
-  suggestions?: Record<string, string>;
-}
-
-type AuditDecision = "allow" | "block" | "require_approval" | "log_only";
-
 type ReportFormat = "text" | "json" | "markdown";
 
-interface SafeAuditEvent {
+interface SafeAuditEvent extends CallEvent {
   timestamp?: string;
-  agent?: string;
-  tool?: string;
-  decision?: AuditDecision;
-  matchedPolicyId?: string;
   reason?: string;
-  status?: string;
 }
 
 interface AuditReportSummary {
@@ -53,6 +44,8 @@ interface AuditReportSummary {
 
 interface AuditReport {
   auditFile: string;
+  calls: CallSummary;
+  /** From here on, events are counted. A call that ran has two. */
   summary: AuditReportSummary;
   agents: Record<string, number>;
   tools: Record<string, number>;
@@ -70,6 +63,7 @@ interface ReportFilters {
 const defaultPolicyPath = "policies/enforra.yaml";
 const defaultCasesPath = "policies/enforra.cases.yaml";
 const defaultAuditPath = ".enforra/audit.jsonl";
+const sdkPackage = "@enforra/sdk-node";
 
 export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
   const stdout = io.stdout ?? console;
@@ -109,6 +103,7 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
     }
 
     if (command === "doctor") {
+      parseOptions(args.slice(1), { commandName: "doctor" });
       return await runDoctor(cwd, stdout);
     }
 
@@ -117,7 +112,7 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
     stderr.error(helpText());
     return 1;
   } catch (error) {
-    stderr.error(error instanceof Error ? error.message : String(error));
+    stderr.error(describeError(error));
     return 1;
   }
 }
@@ -127,11 +122,19 @@ function helpText(): string {
 
 Commands:
   init             Create starter policy and test files
+                     --force
   test             Run policy tests
+                     --policy <file>, --cases <file>, --trace, --json
   report           Summarize local JSONL audit logs
+                     --audit <file>, --format text|json|markdown, --agent <name>, --tool <name>,
+                     --decision allow|block|require_approval|log_only, --since <ISO date>
   audit verify     Verify hash-chain audit log integrity
+                     --path <file>
   drift baseline   Record approved tool baseline
+                     --tools <file>, --out <file>
   drift check      Detect tool definition drift from baseline
+                     --tools <file>, --baseline <file>, --policy <file>, --risk-profile <file>,
+                     --lint-rules <file>, --fail-on none|low|medium|high, --format text|json|markdown
   doctor           Check local setup`;
 }
 
@@ -169,7 +172,7 @@ async function runInit(
   ${defaultCasesPath}
 
 Next:
-  enforra test --policy ${defaultPolicyPath} --cases ${defaultCasesPath}`);
+  npx @enforra/cli test --policy ${defaultPolicyPath} --cases ${defaultCasesPath}`);
 
   return 0;
 }
@@ -298,10 +301,7 @@ function parseReportFormat(format: string): ReportFormat {
 
 function parseReportFilters(options: ParsedOptions): ReportFilters {
   const sinceInput = options.values.get("--since");
-  const since = sinceInput === undefined ? undefined : new Date(sinceInput);
-  if (since !== undefined && Number.isNaN(since.getTime())) {
-    throw new Error("--since must be a valid ISO date or timestamp");
-  }
+  const since = sinceInput === undefined ? undefined : parseIsoDate(sinceInput);
 
   const decisionInput = options.values.get("--decision");
   const decision = decisionInput === undefined ? undefined : parseAuditDecision(decisionInput);
@@ -312,6 +312,27 @@ function parseReportFilters(options: ParsedOptions): ReportFilters {
     tool: options.values.get("--tool"),
     decision
   };
+}
+
+/** `Date` also takes "12/06/2026" and "last week 3", and makes something else of them than one means. */
+function parseIsoDate(input: string): Date {
+  const day =
+    /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(
+      input
+    )?.[1];
+  const date = new Date(input);
+  const dayExists = day !== undefined && isoDay(new Date(`${day}T00:00:00Z`)) === day;
+  if (!dayExists || Number.isNaN(date.getTime())) {
+    throw new Error(
+      "--since must be a valid ISO date or timestamp, such as 2026-06-12 or 2026-06-12T10:30:00Z"
+    );
+  }
+
+  return date;
+}
+
+function isoDay(date: Date): string | undefined {
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 10);
 }
 
 function parseAuditDecision(decision: string): AuditDecision {
@@ -354,6 +375,7 @@ function buildAuditReport(
 
   return {
     auditFile,
+    calls: summarizeCalls(events),
     summary: summarizeAuditEvents(events, skippedMalformedLines),
     agents: countBy(events, (event) => event.agent),
     tools: countBy(events, (event) => event.tool),
@@ -377,13 +399,18 @@ function parseAuditLine(line: string): Record<string, unknown> | undefined {
 }
 
 function toSafeAuditEvent(event: Record<string, unknown>): SafeAuditEvent {
+  const decision = getDecision(event, "decision");
+  const observedDecision = getDecision(event, "observed_decision");
+  const reason = getString(event, "reason");
+
   return removeUndefinedProperties({
     timestamp: getString(event, "timestamp"),
     agent: getString(event, "agent"),
     tool: getString(event, "tool") ?? getString(event, "tool_name"),
-    decision: getDecision(event, "decision"),
+    decision,
+    observedDecision: observedDecision === decision ? undefined : observedDecision,
     matchedPolicyId: getString(event, "matchedPolicyId") ?? getString(event, "matched_policy_id"),
-    reason: redactSensitiveText(getString(event, "reason")),
+    reason: reason === undefined ? undefined : redactErrorMessage(reason),
     status: getString(event, "status")
   });
 }
@@ -397,7 +424,11 @@ function matchesReportFilters(event: SafeAuditEvent, filters: ReportFilters): bo
     return false;
   }
 
-  if (filters.decision !== undefined && event.decision !== filters.decision) {
+  if (
+    filters.decision !== undefined &&
+    event.decision !== filters.decision &&
+    event.observedDecision !== filters.decision
+  ) {
     return false;
   }
 
@@ -433,32 +464,6 @@ function countDecision(events: SafeAuditEvent[], decision: AuditDecision): numbe
   return events.filter((event) => event.decision === decision).length;
 }
 
-function countBy(
-  events: SafeAuditEvent[],
-  valueForEvent: (event: SafeAuditEvent) => string | undefined
-): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const event of events) {
-    const value = valueForEvent(event);
-    if (value !== undefined) {
-      counts[value] = (counts[value] ?? 0) + 1;
-    }
-  }
-  return sortCounts(counts);
-}
-
-function sortCounts(counts: Record<string, number>): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(counts).sort(([leftKey, leftCount], [rightKey, rightCount]) => {
-      if (rightCount !== leftCount) {
-        return rightCount - leftCount;
-      }
-
-      return leftKey.localeCompare(rightKey);
-    })
-  );
-}
-
 function formatAuditReportText(report: AuditReport): string {
   const lines = [
     "Enforra audit report",
@@ -467,58 +472,61 @@ function formatAuditReportText(report: AuditReport): string {
     report.auditFile,
     "",
     "Summary:",
-    `Total events: ${report.summary.total}`,
-    `Allowed: ${report.summary.allow}`,
-    `Blocked: ${report.summary.block}`,
-    `Required approval: ${report.summary.require_approval}`,
-    `Logged only: ${report.summary.log_only}`
+    ...summaryRows(report).map(([label, count]) => `${label}: ${count}`)
   ];
 
-  if (report.summary.skippedMalformedLines > 0) {
-    lines.push(`Skipped malformed lines: ${report.summary.skippedMalformedLines}`);
-  }
-
-  lines.push("", "Top agents:", ...formatCountLines(report.agents));
-  lines.push("", "Top tools:", ...formatCountLines(report.tools));
+  lines.push("", "Top agents:", ...formatCountLines(report.calls.agents));
+  lines.push("", "Top tools:", ...formatCountLines(report.calls.tools));
   lines.push("", "Blocked actions:", ...formatActionLines(blockedEvents(report)));
   lines.push("", "Approval required:", ...formatActionLines(approvalRequiredEvents(report)));
 
-  return lines.join("\n");
+  const observed = observedEvents(report);
+  if (observed.length > 0) {
+    lines.push("", "Ran only because of observe mode:", ...formatActionLines(observed));
+  }
+
+  return lines.map(printable).join("\n");
+}
+
+/** What a person reads counts calls. Only the first and the last line are about the log itself. */
+function summaryRows({ calls, summary }: AuditReport): [string, number][] {
+  const rows: [string, number][] = [
+    ["Total events", summary.total],
+    ["Total calls", calls.total],
+    ["Allowed", calls.allow],
+    ["Blocked", calls.block],
+    ["Required approval", calls.require_approval],
+    ["Logged only", calls.log_only]
+  ];
+  const onlyWhenThereAreAny: [string, number][] = [
+    ["Ended with an error", calls.failed],
+    ["Would have been blocked", calls.wouldHaveBlocked],
+    ["Would have needed approval", calls.wouldHaveRequiredApproval],
+    ["Skipped malformed lines", summary.skippedMalformedLines]
+  ];
+
+  return [...rows, ...onlyWhenThereAreAny.filter(([, count]) => count > 0)];
 }
 
 function formatAuditReportMarkdown(report: AuditReport): string {
   const lines = [
     "# Enforra Audit Report",
     "",
-    `Audit file: \`${report.auditFile}\``,
+    `Audit file: ${asCode(report.auditFile)}`,
     "",
     "## Summary",
     "",
     "| Metric | Count |",
     "| --- | ---: |",
-    `| Total events | ${report.summary.total} |`,
-    `| Allowed | ${report.summary.allow} |`,
-    `| Blocked | ${report.summary.block} |`,
-    `| Required approval | ${report.summary.require_approval} |`,
-    `| Logged only | ${report.summary.log_only} |`,
-    `| Skipped malformed lines | ${report.summary.skippedMalformedLines} |`,
-    "",
-    "## Decision Counts",
-    "",
-    "| Decision | Count |",
-    "| --- | ---: |",
-    `| allow | ${report.decisions.allow} |`,
-    `| block | ${report.decisions.block} |`,
-    `| require_approval | ${report.decisions.require_approval} |`,
-    `| log_only | ${report.decisions.log_only} |`,
+    ...summaryRows(report).map(([label, count]) => `| ${label} | ${count} |`),
     "",
     "## Top Agents",
     "",
-    ...formatMarkdownCountLines(report.agents, "Agent"),
+    ...formatMarkdownCountLines(report.calls.agents, "Agent"),
     "",
     "## Top Tools",
     "",
-    ...formatMarkdownCountLines(report.tools, "Tool"),
+    ...formatMarkdownCountLines(report.calls.tools, "Tool"),
     "",
     "## Blocked Actions",
     "",
@@ -528,6 +536,16 @@ function formatAuditReportMarkdown(report: AuditReport): string {
     "",
     ...formatMarkdownActionLines(approvalRequiredEvents(report))
   ];
+
+  const observed = observedEvents(report);
+  if (observed.length > 0) {
+    lines.push(
+      "",
+      "## Ran Only Because Of Observe Mode",
+      "",
+      ...formatMarkdownActionLines(observed)
+    );
+  }
 
   return lines.join("\n");
 }
@@ -550,7 +568,7 @@ function formatMarkdownCountLines(counts: Record<string, number>, label: string)
   return [
     `| ${label} | Count |`,
     "| --- | ---: |",
-    ...entries.map(([name, count]) => `| \`${name}\` | ${count} |`)
+    ...entries.map(([name, count]) => `| ${asCode(name).replaceAll("|", "\\|")} | ${count} |`)
   ];
 }
 
@@ -577,12 +595,12 @@ function formatMarkdownActionLines(events: SafeAuditEvent[]): string[] {
   }
 
   return events.flatMap((event) => {
-    const lines = [`- ${formatEventHeader(event)}`];
+    const lines = [`- ${asCode(formatEventHeader(event))}`];
     if (event.reason !== undefined) {
-      lines.push(`  - reason: ${event.reason}`);
+      lines.push(`  - reason: ${asCode(event.reason)}`);
     }
     if (event.matchedPolicyId !== undefined) {
-      lines.push(`  - matched policy: \`${event.matchedPolicyId}\``);
+      lines.push(`  - matched policy: ${asCode(event.matchedPolicyId)}`);
     }
     return lines;
   });
@@ -600,6 +618,10 @@ function blockedEvents(report: AuditReport): SafeAuditEvent[] {
 
 function approvalRequiredEvents(report: AuditReport): SafeAuditEvent[] {
   return report.events.filter((event) => event.decision === "require_approval");
+}
+
+function observedEvents(report: AuditReport): SafeAuditEvent[] {
+  return oneEventPerCall(report.events).filter((event) => event.observedDecision !== undefined);
 }
 
 function resolveCliPath(cwd: string, inputPath: string): string {
@@ -641,14 +663,18 @@ async function runDoctor(cwd: string, stdout: Pick<typeof console, "log">): Prom
     lines.push("! .enforra not found in .gitignore");
   }
 
-  lines.push(await packageManagerLine(cwd));
-  lines.push(await sdkInstalledLine(cwd));
+  const packageJson = await readPackageJson(cwd);
+  lines.push(await packageManagerLine(cwd, packageJson));
+  lines.push(await sdkInstalledLine(cwd, packageJson));
 
   stdout.log(lines.join("\n"));
   return 0;
 }
 
-async function packageManagerLine(cwd: string): Promise<string> {
+async function packageManagerLine(
+  cwd: string,
+  packageJson: Record<string, unknown> | undefined
+): Promise<string> {
   if (await pathExists(join(cwd, "pnpm-lock.yaml"))) {
     return "✓ package manager detected: pnpm";
   }
@@ -659,7 +685,6 @@ async function packageManagerLine(cwd: string): Promise<string> {
     return "✓ package manager detected: npm";
   }
 
-  const packageJson = await readPackageJson(cwd);
   if (typeof packageJson?.packageManager === "string") {
     return `✓ package manager detected: ${packageJson.packageManager}`;
   }
@@ -667,75 +692,46 @@ async function packageManagerLine(cwd: string): Promise<string> {
   return "! package manager not detected";
 }
 
-async function sdkInstalledLine(cwd: string): Promise<string> {
-  const packageJson = await readPackageJson(cwd);
+async function sdkInstalledLine(
+  cwd: string,
+  packageJson: Record<string, unknown> | undefined
+): Promise<string> {
+  if (await isInstalled(cwd, sdkPackage)) {
+    return `✓ ${sdkPackage} installed`;
+  }
   if (packageJson === undefined) {
-    return "! package.json not found; install @enforra/sdk-node when adding enforcement";
+    return (await pathExists(join(cwd, "package.json")))
+      ? "! package.json is not a valid JSON object"
+      : `! package.json not found; install ${sdkPackage} when adding enforcement`;
   }
 
-  const dependencies = readRecord(packageJson.dependencies);
-  const devDependencies = readRecord(packageJson.devDependencies);
-  if (
-    dependencies["@enforra/sdk-node"] !== undefined ||
-    devDependencies["@enforra/sdk-node"] !== undefined
-  ) {
-    return "✓ @enforra/sdk-node installed";
-  }
+  const listed = [packageJson.dependencies, packageJson.devDependencies].some(
+    (dependencies) => isRecord(dependencies) && dependencies[sdkPackage] !== undefined
+  );
+  return listed
+    ? `! ${sdkPackage} is in package.json, but not in node_modules`
+    : `! ${sdkPackage} not found in package.json`;
+}
 
-  return "! @enforra/sdk-node not found in package.json";
+/** Looks where Node.js looks: in node_modules of this folder and of every folder above it. */
+async function isInstalled(cwd: string, packageName: string): Promise<boolean> {
+  for (let folder = resolve(cwd); ; folder = dirname(folder)) {
+    if (await pathExists(join(folder, "node_modules", packageName, "package.json"))) {
+      return true;
+    }
+    if (folder === dirname(folder)) {
+      return false;
+    }
+  }
 }
 
 async function readPackageJson(cwd: string): Promise<Record<string, unknown> | undefined> {
-  const contents = await readOptionalFile(join(cwd, "package.json"));
-  if (contents === undefined) {
+  try {
+    const parsed = JSON.parse(await readFile(join(cwd, "package.json"), "utf8")) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
     return undefined;
   }
-
-  const parsed = JSON.parse(contents) as unknown;
-  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-    ? (parsed as Record<string, unknown>)
-    : undefined;
-}
-
-function parseOptions(args: string[], spec: OptionSpec): ParsedOptions {
-  const values = new Map<string, string>();
-  const flags = new Set<string>();
-  const positionals: string[] = [];
-  const allowedFlags = new Set(spec.flags ?? []);
-  const allowedValues = new Set(spec.values ?? []);
-
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (arg === undefined) {
-      continue;
-    }
-
-    if (allowedFlags.has(arg)) {
-      flags.add(arg);
-      continue;
-    }
-
-    if (allowedValues.has(arg)) {
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("--")) {
-        throw new Error(`${arg} requires a value`);
-      }
-      values.set(arg, value);
-      index += 1;
-      continue;
-    }
-
-    if (arg.startsWith("--")) {
-      const suggestion = spec.suggestions?.[arg];
-      throw new Error(
-        `Unsupported option for ${spec.commandName}: ${arg}${suggestion === undefined ? "" : `. ${suggestion}`}`
-      );
-    }
-
-    positionals.push(arg);
-  }
-
-  return { values, flags, positionals };
 }
 
 async function pathExists(path: string): Promise<boolean> {
@@ -762,12 +758,6 @@ async function readOptionalFile(path: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
-}
-
-function readRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
 }
 
 function getString(record: Record<string, unknown>, key: string): string | undefined {
@@ -797,17 +787,6 @@ function removeUndefinedProperties(event: SafeAuditEvent): SafeAuditEvent {
   return Object.fromEntries(
     Object.entries(event).filter(([, value]) => value !== undefined)
   ) as SafeAuditEvent;
-}
-
-function redactSensitiveText(value: string | undefined): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  return value
-    .replace(/\bBearer\s+[-._~+/A-Za-z0-9]+=*/gi, "Bearer [REDACTED]")
-    .replace(/\b(token|api_key|apikey|authorization|password|secret)=([^&\s]+)/gi, "$1=[REDACTED]")
-    .replace(/\bsk_[A-Za-z0-9_=-]+/g, "[REDACTED]");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

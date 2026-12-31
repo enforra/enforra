@@ -7,8 +7,8 @@ This is concrete tool drift detection from local manifests. It does not analyze 
 ## How it works
 
 1. You export a **tool manifest** — a JSON file listing your tools, their schemas, permissions, capabilities, and endpoints.
-2. You run `enforra drift baseline` to record an approved snapshot.
-3. Later, you run `enforra drift check` to compare the current manifest against the baseline.
+2. You run `npx @enforra/cli drift baseline` to record an approved snapshot.
+3. Later, you run `npx @enforra/cli drift check` to compare the current manifest against the baseline.
 4. Enforra reports any changes with severity classification.
 
 ## Tool manifest format
@@ -36,17 +36,23 @@ The tool manifest is a JSON file with a `tools` array:
 }
 ```
 
-Each tool must have a `name`. All other fields are optional but recommended for richer drift detection.
+Each tool must have a `name`. All other fields are optional but recommended for richer drift detection. A field of the wrong type, such as `"permissions": "admin"` instead of a list, is an error.
+
+- The schema can also be called `input_schema`, as in the Anthropic API, or `parameters`, as in the OpenAI API.
+- Where a server runs can be in `endpoint`, or in `server` with `name`, `endpoint`, `url`, `command` and `args`.
+- Every other field, such as `title`, `annotations` or `outputSchema` of an MCP server, is compared as well. Enforra does not know what it means, so it only says that it changed.
 
 ## Commands
 
 ### Record a baseline
 
 ```bash
-enforra drift baseline --tools tools.json
+npx @enforra/cli drift baseline --tools tools.json --out enforra/tool-baseline.json
 ```
 
-This writes a baseline to `.enforra/tool-baseline.json` by default.
+Without `--out`, the baseline goes to `.enforra/tool-baseline.json`. That folder is usually in `.gitignore`, so for a check in CI choose another one and commit it.
+
+The baseline holds hashes and the names of permissions, capabilities, risk tags and arguments. Passwords and keys that can be known by their name, such as `--api-key`, `GITHUB_TOKEN=` or a field `password`, and the query of an address, are left out before anything is hashed. A report shows only the host of an address, or the program of a command.
 
 Options:
 
@@ -56,7 +62,7 @@ Options:
 ### Check for drift
 
 ```bash
-enforra drift check --tools tools.json --risk-profile examples/demos/tool-drift/risk-profile.json
+npx @enforra/cli drift check --tools tools.json --baseline enforra/tool-baseline.json --risk-profile enforra/risk-profile.json
 ```
 
 Options:
@@ -67,6 +73,7 @@ Options:
 - `--fail-on`: Minimum severity that causes a non-zero exit code. One of `none`, `low`, `medium`, `high`. Default: `medium`.
 - `--risk-profile`: Path to a risk profile JSON file to classify drift severity.
 - `--lint-rules`: Path to a rules JSON file to perform heuristic capability checks and detect metadata mismatches.
+- `--policy`: Path to a policy file. The report then names the rules that still let a changed tool run.
 
 ## Drift types detected
 
@@ -78,8 +85,19 @@ Options:
 | `endpoint_changed`             | High                         | Tool endpoint has changed                                                        |
 | `removed_tool`                 | High                         | A tool was in the baseline but is no longer present                              |
 | `schema_changed`               | Medium                       | The input schema has changed                                                     |
+| `required_args_added`          | Medium                       | An argument is now required                                                      |
+| `sensitive_args_added`         | Medium                       | A new argument has a name such as `token` or `sudo`                              |
+| `risk_tags_added`              | Medium                       | Risk tags have been added                                                        |
+| `other_fields_changed`         | Medium                       | A field changed that Enforra does not know, such as `annotations`                |
 | `description_changed`          | Low                          | The description has changed                                                      |
+| `metadata_changed`             | Low                          | The field `metadata` has changed                                                 |
+| `permissions_reduced`          | Low                          | Permissions are gone                                                             |
+| `capabilities_reduced`         | Low                          | Capabilities are gone                                                            |
+| `required_args_removed`        | Low                          | An argument is no longer required                                                |
+| `risk_tags_removed`            | Low                          | Risk tags are gone                                                               |
 | `new_tool`                     | Low                          | A new tool appeared that was not in the baseline                                 |
+
+A risk profile can give each of them another severity. A permission, a capability or a risk tag from its high-risk lists always makes the finding high, for a new tool and for one that gets it later.
 
 ## Severity and exit codes
 
@@ -128,7 +146,7 @@ A risk profile defines which capabilities, risk tags, and permissions are consid
 }
 ```
 
-If a risk profile is provided, the severity will be classified based on these settings. Without a risk profile, drift findings are returned with no assigned severity.
+A misspelled name is an error, because the severity would quietly stay as it was. If a risk profile is provided, the severity will be classified based on these settings. Without a risk profile, drift findings are returned with no assigned severity.
 
 ## Heuristic Metadata Linting
 
@@ -142,13 +160,30 @@ For example, using `examples/demos/tool-drift/metadata-lint-rules.json`:
 
 ## CI usage
 
-```bash
-# Record baseline once
-enforra drift baseline --tools tools.json
+Keep three files in your repository, for example in a folder `enforra`: the baseline, a risk profile and, if you want, lint rules. The two starter files above are a good beginning.
 
-# Check on every CI run using the starter risk profile
-enforra drift check --tools tools.json --risk-profile examples/demos/tool-drift/risk-profile.json --fail-on medium --format json
+In the risk profile, give `new_tool` at least `medium`. Otherwise a tool that nobody has approved does not fail the check:
+
+```json
+{
+  "highRiskCapabilities": ["shell", "delete", "payment", "network"],
+  "driftSeverities": {
+    "new_tool": "medium"
+  }
+}
 ```
+
+MCP servers list their tools without `capabilities`. With `--lint-rules`, Enforra guesses them from the name and the description, so a new `terminal.run` is high.
+
+```bash
+# Once, and again whenever you have approved a change
+npx @enforra/cli drift baseline --tools tools.json --out enforra/tool-baseline.json
+
+# In every CI run
+npx @enforra/cli drift check --tools tools.json --baseline enforra/tool-baseline.json --risk-profile enforra/risk-profile.json --lint-rules enforra/lint-rules.json --fail-on medium
+```
+
+Do not record the baseline in CI, or the check compares the tools with themselves.
 
 ## Limitations
 
@@ -156,3 +191,5 @@ enforra drift check --tools tools.json --risk-profile examples/demos/tool-drift/
 - It does not monitor live MCP servers or remote tool registries.
 - It does not analyze tool behavior or outputs — only tool definitions.
 - Capability inference is heuristic-based and may not capture all capabilities.
+- A change in the query of an address, or in a password or key, is not reported.
+- A baseline of version 0.1.0 does not hold everything. The check then names the fields in which it cannot see every change. Record the baseline again to have them compared.

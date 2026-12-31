@@ -10,11 +10,9 @@ We are actively looking for feedback from developers building production AI agen
 
 ## Community
 
-Want to talk directly with the team or explore becoming a design partner? Join our Slack or Discord community.
+Want to talk directly with the team or explore becoming a design partner? Join our Slack community.
 
 Slack: https://join.slack.com/t/enforra/shared_invite/zt-3xs2z71z5-9Cf_dqTbYRe3Z1WBiFvRRA
-
-Discord: https://discord.gg/PkXtk9C3q
 
 ## Security-sensitive feedback
 

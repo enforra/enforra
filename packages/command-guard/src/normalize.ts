@@ -1,4 +1,11 @@
-import type { CommandGuardOptions, NormalizedCommandGuardOptions } from "./types.js";
+import type { CommandPart } from "./parts.js";
+import { programName, wordsAfterOptions } from "./parts.js";
+import { OPTIONS_WITH_VALUE } from "./defaults.js";
+import type {
+  CommandDetectorInput,
+  CommandGuardOptions,
+  NormalizedCommandGuardOptions
+} from "./types.js";
 
 export function normalizeOptions(options?: CommandGuardOptions): NormalizedCommandGuardOptions {
   return {
@@ -9,14 +16,23 @@ export function normalizeOptions(options?: CommandGuardOptions): NormalizedComma
   };
 }
 
-export function parseArgv(argv: string[]) {
-  const executable = argv[0] ?? "";
-  const subcommand = argv[1] ?? "";
-  const command = argv.join(" ");
+export function describePart(
+  { argv, isPiped }: CommandPart,
+  options: NormalizedCommandGuardOptions
+): CommandDetectorInput {
   return {
-    executable,
-    subcommand,
-    command,
-    argv
+    executable: programName(argv[0]),
+    subcommand: findSubcommand(argv),
+    command: argv.join(" "),
+    argv,
+    isPiped,
+    options
   };
+}
+
+/** For programs whose options are known, the subcommand can stand behind them, as in `git -C web push`. */
+function findSubcommand(argv: readonly string[]): string {
+  const [first = ""] =
+    OPTIONS_WITH_VALUE[programName(argv[0])] === undefined ? [] : wordsAfterOptions(argv);
+  return first === "" ? (argv[1] ?? "") : first;
 }

@@ -24,10 +24,14 @@ console.log("====================================================");
 console.log("Enforra MCP Tool Guard Demo");
 console.log("====================================================\n");
 
+// This application knows the server of its tools. The policy blocks the tools of any other server.
+const knownServer = { approved: true };
+
 // Define fake MCP-style tools and wrap them with Enforra policies
 const filesystemReadHandler = guardMcpTool(enforra, {
   agent: "mcp-agent",
   tool: "mcp.filesystem.read",
+  context: knownServer,
   execute: async (args: { path: string }) => {
     return `[Mock File Content for ${args.path}]`;
   }
@@ -36,6 +40,7 @@ const filesystemReadHandler = guardMcpTool(enforra, {
 const filesystemWriteHandler = guardMcpTool(enforra, {
   agent: "mcp-agent",
   tool: "mcp.filesystem.write",
+  context: knownServer,
   execute: async (args: { path: string; content: string }) => {
     return `[Successfully wrote to ${args.path}]`;
   }
@@ -45,6 +50,7 @@ const shellRunHandler = guardMcpTool(enforra, {
   agent: "mcp-agent",
   tool: "mcp.shell.run",
   context: (args: { command: string; isProd: boolean }) => ({
+    ...knownServer,
     environment: args.isProd ? "production" : "development"
   }),
   execute: async (args: { command: string; isProd: boolean }) => {

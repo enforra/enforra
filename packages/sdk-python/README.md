@@ -18,11 +18,36 @@ python3 -m pip install -e ".[dev]"
 
 ## Usage
 
+Write down what your agent may do:
+
+```yaml
+# policy.yaml
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: stripe.refund
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 50
+    decision: allow
+
+  - id: approve-other-refunds
+    match:
+      tool: stripe.refund
+    decision: require_approval
+```
+
+Then ask Enforra before every tool call:
+
 ```python
 from enforra import EnforraClient
 
 client = EnforraClient(
-    policy_path="policies/starter/support-agent.yaml",
+    policy_path="policy.yaml",
     audit_path=".enforra/audit.jsonl",
     agent="support-agent",
 )
@@ -33,6 +58,8 @@ result = client.run_tool(
     handler=lambda: {"refund_id": "ref_123", "status": "succeeded"},
     context={"environment": "production"},
 )
+
+print(result.decision, result.executed)  # require_approval False
 ```
 
 ## Features
@@ -42,6 +69,10 @@ result = client.run_tool(
 - Support observe mode via `mode: observe` or `observe_only: true`
 - Write local JSONL audit events with redacted args and context
 - Provide a sync, typed `EnforraClient.run_tool(...)` API
+
+`run_tool` never raises an error of your tool. Look at `result.ok`, `result.executed` and `result.error`. If the audit log cannot be written, `result.audit_failed` is true. Together with `result.executed`, the tool has run all the same, so do not simply run it again.
+
+`run_tool` does not wait for async functions. With one, it warns, and the tool only runs when you await `result.result`.
 
 ## Supported Policy Fields
 
@@ -56,6 +87,8 @@ result = client.run_tool(
 - `policies[].decision`
 - `policies[].conditions`
 
+A policy with a misspelled or unknown field does not load. See [the policy language](https://github.com/enforra/enforra/blob/main/docs/policy-language.md).
+
 ## Supported Condition Operators
 
 - `eq`
@@ -64,8 +97,8 @@ result = client.run_tool(
 - `gte`
 - `lt`
 - `lte`
-- `contains`
-- `not_contains`
+- `contains` and `not_contains`, for a part of a text
+- `includes` and `not_includes`, for an entry of a list
 
 Conditions can be expressed as:
 

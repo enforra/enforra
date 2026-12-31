@@ -28,6 +28,8 @@ export const gitDetector: CommandDetector = (input) => {
     if (GIT_EXTERNAL_TRANSFER_SUBCOMMANDS.includes(subcommand)) {
       signals.push("external_transfer");
     }
+  } else if (!["", "help", "--help", "version", "--version"].includes(subcommand)) {
+    signals.push("unknown_command");
   }
 
   return {

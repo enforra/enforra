@@ -36,39 +36,15 @@ const createIssueTool = guardMcpTool(client, {
   }
 });
 
-// 3. Simulate client requests
+// 3. Simulate client requests. A blocked call is an answer, and not an error.
 console.log("--- Scenario 1: Allowed Filesystem Read (safe path) ---");
-try {
-  const res = await readFileTool({ path: "/workspace/src/app.ts" });
-  console.log("Response:", res);
-} catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error("Blocked/Failed:", message);
-}
+console.log("Response:", await readFileTool({ path: "/workspace/src/app.ts" }));
 
 console.log("\n--- Scenario 2: Blocked Filesystem Read (.env file) ---");
-try {
-  const res = await readFileTool({ path: "/workspace/.env" });
-  console.log("Response:", res);
-} catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error("Blocked/Failed:", message);
-}
+console.log("Response:", await readFileTool({ path: "/workspace/.env" }));
 
 console.log("\n--- Scenario 3: Terminal command requiring approval ---");
-try {
-  const res = await runTerminalTool({ command: "npm install express" });
-  console.log("Response:", res);
-} catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error("Blocked/Failed:", message);
-}
+console.log("Response:", await runTerminalTool({ command: "npm install express" }));
 
 console.log("\n--- Scenario 4: GitHub task in log_only mode ---");
-try {
-  const res = await createIssueTool({ title: "Fix security alerts" });
-  console.log("Response:", res);
-} catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error("Blocked/Failed:", message);
-}
+console.log("Response:", await createIssueTool({ title: "Fix security alerts" }));

@@ -1,14 +1,22 @@
-import type {
-  ToolDefinition,
-  DriftType,
-  DriftSeverity,
-  CapabilityRule,
-  RiskProfile
+import {
+  driftTypes,
+  type ToolDefinition,
+  type DriftType,
+  type DriftSeverity,
+  type CapabilityRule,
+  type RiskProfile
 } from "./types.js";
 import {
   detectCapabilityMetadataMismatches,
   guessCapabilitiesFromToolMetadata
 } from "./metadata-lint.js";
+
+const riskProfileFields = [
+  "highRiskCapabilities",
+  "highRiskRiskTags",
+  "highRiskPermissions",
+  "driftSeverities"
+];
 
 /** Map a drift type to its severity using the provided risk profile. */
 export function driftSeverity(
@@ -33,10 +41,23 @@ export function driftSeverity(
     case "required_args_added":
     case "sensitive_args_added":
     case "risk_tags_added":
+    case "other_fields_changed":
       return "medium";
     default:
       return "low";
   }
+}
+
+/** A name from a high-risk list weighs the same whether a tool is new or gets it later. */
+export function addedSeverity(
+  type: DriftType,
+  added: string[],
+  highRiskNames: string[] | undefined,
+  riskProfile?: RiskProfile
+): DriftSeverity | undefined {
+  return added.some((name) => highRiskNames?.includes(name))
+    ? "high"
+    : driftSeverity(type, riskProfile);
 }
 
 /** Determine severity for a newly added tool using the provided risk profile. */
@@ -54,24 +75,20 @@ export function newToolSeverity(
   const highRiskPerms = new Set(riskProfile.highRiskPermissions ?? []);
 
   // Check explicit risk tags
-  if (tool.riskTags !== undefined) {
-    for (const tag of tool.riskTags) {
-      if (highRiskTags.has(tag)) {
-        return "high";
-      }
+  for (const tag of tool.riskTags ?? []) {
+    if (highRiskTags.has(tag)) {
+      return "high";
     }
   }
 
   // Check explicit permissions
-  if (tool.permissions !== undefined) {
-    for (const perm of tool.permissions) {
-      if (highRiskPerms.has(perm)) {
-        return "high";
-      }
+  for (const perm of tool.permissions ?? []) {
+    if (highRiskPerms.has(perm)) {
+      return "high";
     }
   }
 
-  if (tool.capabilities !== undefined && tool.capabilities.length > 0) {
+  if (tool.capabilities?.length) {
     // If capabilities are explicitly declared and non-empty
     const declared = new Set(tool.capabilities);
     // 1. Check if any declared capability is high risk
@@ -104,6 +121,7 @@ export function validateRiskProfile(profile: unknown): RiskProfile {
   }
 
   const p = profile as Record<string, unknown>;
+  refuseUnknownNames(p, riskProfileFields, "Risk profile");
 
   if (p.highRiskCapabilities !== undefined) {
     if (
@@ -141,6 +159,7 @@ export function validateRiskProfile(profile: unknown): RiskProfile {
       throw new Error("driftSeverities must be a JSON object");
     }
     const severities = p.driftSeverities as Record<string, unknown>;
+    refuseUnknownNames(severities, driftTypes, "driftSeverities");
     const validSeverities = new Set(["high", "medium", "low"]);
     for (const [key, value] of Object.entries(severities)) {
       if (typeof value !== "string" || !validSeverities.has(value)) {
@@ -150,4 +169,18 @@ export function validateRiskProfile(profile: unknown): RiskProfile {
   }
 
   return profile as RiskProfile;
+}
+
+/** A misspelled name would quietly leave a severity as it was. */
+function refuseUnknownNames(
+  object: Record<string, unknown>,
+  known: readonly string[],
+  where: string
+): void {
+  const unknown = Object.keys(object).filter((name) => !known.includes(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `${where} has an unknown name '${unknown.join("', '")}'. Known are: ${known.join(", ")}`
+    );
+  }
 }

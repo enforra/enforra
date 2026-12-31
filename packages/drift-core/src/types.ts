@@ -6,6 +6,7 @@
 export interface ToolServer {
   name?: string;
   endpoint?: string;
+  [key: string]: unknown;
 }
 
 /** A single tool definition from a tool manifest file. */
@@ -50,6 +51,8 @@ export interface BaselineTool {
     endpointFingerprint?: string;
   };
   metadataFingerprint: string;
+  /** One hash for every field that Enforra does not know, such as "annotations". Older baselines have none. */
+  otherFields?: Record<string, string>;
 }
 
 /** The baseline file format written to disk. */
@@ -72,23 +75,27 @@ export interface CreateBaselineOptions {
 // ---------------------------------------------------------------------------
 
 /** Types of drift that can be detected. */
-export type DriftType =
-  | "new_tool"
-  | "removed_tool"
-  | "schema_changed"
-  | "description_changed"
-  | "required_args_added"
-  | "required_args_removed"
-  | "sensitive_args_added"
-  | "permissions_expanded"
-  | "permissions_reduced"
-  | "capabilities_expanded"
-  | "capabilities_reduced"
-  | "risk_tags_added"
-  | "risk_tags_removed"
-  | "endpoint_changed"
-  | "metadata_changed"
-  | "capability_metadata_mismatch";
+export const driftTypes = [
+  "new_tool",
+  "removed_tool",
+  "schema_changed",
+  "description_changed",
+  "required_args_added",
+  "required_args_removed",
+  "sensitive_args_added",
+  "permissions_expanded",
+  "permissions_reduced",
+  "capabilities_expanded",
+  "capabilities_reduced",
+  "risk_tags_added",
+  "risk_tags_removed",
+  "endpoint_changed",
+  "metadata_changed",
+  "other_fields_changed",
+  "capability_metadata_mismatch"
+] as const;
+
+export type DriftType = (typeof driftTypes)[number];
 
 /** Severity levels for drift findings. */
 export type DriftSeverity = "high" | "medium" | "low";
@@ -140,10 +147,12 @@ export interface MetadataWarning {
 /** A policy rule reference (subset of @enforra/policy-core PolicyRule). */
 export interface PolicyRuleRef {
   id: string;
+  priority?: number;
   match: {
     agent?: string;
     tool?: string;
   };
+  conditions?: unknown;
   decision: string;
 }
 
@@ -185,6 +194,8 @@ export interface DriftCheckResult {
   drifts: DriftFinding[];
   affectedPolicies: AffectedPolicy[];
   metadataWarnings: MetadataWarning[];
+  /** What this check could not look at, in words for a person. */
+  notices: string[];
 }
 
 /** Input for checkToolDrift. */

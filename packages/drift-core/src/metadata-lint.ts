@@ -43,7 +43,7 @@ export function detectCapabilityMetadataMismatches(
   rules: CapabilityRule[] = []
 ): MetadataWarning[] {
   // Only applies when the tool explicitly declares capabilities
-  if (tool.capabilities === undefined || tool.capabilities.length === 0) {
+  if (!tool.capabilities?.length) {
     return [];
   }
   const declared = new Set(tool.capabilities);

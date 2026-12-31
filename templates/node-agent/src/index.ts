@@ -18,42 +18,23 @@ async function refundTool(args: { amount: number }) {
   });
 }
 
-// 3. Simulate tool calls
-console.log("--- Scenario 1: Small Refund ($25, Allowed) ---");
-try {
-  const result = await refundTool({ amount: 25 });
+// 3. Simulate tool calls. A blocked call is an answer, and not an error.
+async function showRefund(amount: number): Promise<void> {
+  const result = await refundTool({ amount });
   console.log("Decision:", result.decision);
   console.log("Executed:", result.executed ? "yes" : "no");
   if (result.ok) {
     console.log("Result data:", result.data);
+  } else {
+    console.log("Reason:", result.reason);
   }
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error("Blocked/Failed:", message);
 }
+
+console.log("--- Scenario 1: Small Refund ($25, Allowed) ---");
+await showRefund(25);
 
 console.log("\n--- Scenario 2: Medium Refund ($150, Requires Approval) ---");
-try {
-  const result = await refundTool({ amount: 150 });
-  console.log("Decision:", result.decision);
-  console.log("Executed:", result.executed ? "yes" : "no");
-  if (result.reason) {
-    console.log("Reason:", result.reason);
-  }
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error("Blocked/Failed:", message);
-}
+await showRefund(150);
 
 console.log("\n--- Scenario 3: Large Refund ($800, Blocked) ---");
-try {
-  const result = await refundTool({ amount: 800 });
-  console.log("Decision:", result.decision);
-  console.log("Executed:", result.executed ? "yes" : "no");
-  if (result.reason) {
-    console.log("Reason:", result.reason);
-  }
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error("Blocked/Failed:", message);
-}
+await showRefund(800);

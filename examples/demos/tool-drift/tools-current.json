@@ -35,7 +35,7 @@
       },
       "permissions": ["read"],
       "capabilities": ["production-risk"],
-      "tags": ["production-risk"]
+      "riskTags": ["production-risk"]
     },
     {
       "name": "terminal.run",

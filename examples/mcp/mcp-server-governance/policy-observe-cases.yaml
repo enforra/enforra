@@ -1,0 +1,33 @@
+version: 1
+cases:
+  - name: a report can be run
+    input:
+      agent: internal-agent
+      tool: analytics.run_report
+      args:
+        reportName: Q2-Revenue
+    expect:
+      decision: allow
+      matchedPolicyId: allow-analytics-report
+
+  - name: observe mode lets a blocked call run
+    input:
+      agent: internal-agent
+      tool: database.delete_rows
+      args:
+        table: customers
+      context:
+        environment: production
+    expect:
+      decision: allow
+      matchedPolicyId: block-db-delete-prod
+
+  - name: observe mode lets a call run that needs a person
+    input:
+      agent: internal-agent
+      tool: email.send
+      args:
+        to: user@example.com
+    expect:
+      decision: allow
+      matchedPolicyId: require-approval-email

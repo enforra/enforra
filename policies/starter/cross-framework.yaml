@@ -2,8 +2,9 @@ version: 1
 defaults:
   decision: block
 policies:
-  # filesystem.read: safe file read -> allow
+  # filesystem.read: file in the workspace -> allow
   # filesystem.read: .env read -> block
+  # filesystem.read: anything else -> block (default)
   - id: block-env-read
     description: Block reading .env files
     match:
@@ -15,13 +16,16 @@ policies:
     decision: block
 
   - id: allow-safe-file-read
-    description: Allow safe file reads (paths without .env)
+    description: Allow reading files in the workspace
     match:
       tool: filesystem.read
     conditions:
       - field: args.path
+        operator: contains
+        value: "/workspace/"
+      - field: args.path
         operator: not_contains
-        value: ".env"
+        value: ".."
     decision: allow
 
   # terminal.run -> require_approval
