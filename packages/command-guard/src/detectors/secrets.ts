@@ -4,6 +4,7 @@ import {
   SENSITIVE_DIRECTORY_NAMES,
   SENSITIVE_PROVIDER_PATHS
 } from "../defaults.js";
+import { startedCommand } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
 function isSensitivePathToken(token: string, extraSensitivePaths: string[]): boolean {
@@ -35,7 +36,11 @@ function isSensitivePathToken(token: string, extraSensitivePaths: string[]): boo
     }
   }
 
-  for (const p of extraSensitivePaths) {
+  for (const path of extraSensitivePaths) {
+    const p = path.replace(/[/\\]+$/, "");
+    if (p === "") {
+      continue;
+    }
     if (
       token === p ||
       token.startsWith(p + "/") ||
@@ -71,14 +76,13 @@ function containsSensitivePath(
 
 export const secretsDetector: CommandDetector = (input) => {
   const { executable, command, argv, options } = input;
-  const isBareEnv = executable === "env" || executable === "printenv";
+  // `env NODE_ENV=test npm test` starts a program and shows nothing.
+  const isBareEnv =
+    executable === "printenv" || (executable === "env" && startedCommand(argv).length === 0);
 
   const touchesSensitive = containsSensitivePath(command, argv, options.extraSensitivePaths);
 
-  const shellExecs = ["sh", "bash", "zsh", "ksh", "csh", "tcsh", "fish", "dash"];
-  const hasSubEnv = shellExecs.includes(executable) && /\benv\b/.test(command);
-
-  if (!isBareEnv && !touchesSensitive && !hasSubEnv) {
+  if (!isBareEnv && !touchesSensitive) {
     return null;
   }
 
@@ -88,9 +92,6 @@ export const secretsDetector: CommandDetector = (input) => {
   let category = "secret_access";
 
   if (isBareEnv) {
-    signals.push("environment_read", "secret_read");
-    suggestedRisk = "high";
-  } else if (hasSubEnv) {
     signals.push("environment_read", "secret_read");
     suggestedRisk = "high";
   }

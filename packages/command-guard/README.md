@@ -39,6 +39,35 @@ await enforra.enforceToolCall({
 });
 ```
 
+In the policy, `contains` looks for a signal:
+
+```yaml
+version: 1
+defaults:
+  decision: require_approval
+policies:
+  - id: block-download-and-execute
+    match:
+      agent: coding-agent
+    conditions:
+      - field: args.signals
+        operator: contains
+        value: download_and_execute
+    decision: block
+
+  - id: allow-reading-files
+    match:
+      agent: coding-agent
+      tool: file.read
+    conditions:
+      - field: args.suggestedRisk
+        operator: eq
+        value: low
+    decision: allow
+```
+
+This needs a version of `@enforra/policy-core` after 0.3.0. Before, `contains` was never met for a list.
+
 ## API
 
 ### `classifyCommand(argv, options?)`
@@ -67,12 +96,27 @@ const { tool, risk } = inferToolAndRisk(["curl", "https://example.com/install.sh
 // risk === "high"
 ```
 
+### Command lines with several programs
+
+A command line can start more than one program. Each of them is looked at: around `&&`, `||`, `;` and `|`, behind `sudo` and `env`, in `$(...)`, and in the text of `sh -c "..."` and `ssh host "..."`.
+
+```ts
+const c = classifyCommand(["bash", "-c", "cd web && npm install zod"]);
+// c.tool    === "shell.exec"
+// c.signals === ["shell_execution", "package_install", "package_mutation", "network_download"]
+```
+
+The signals of all programs count. The riskiest program names the `tool`, except when one starts the others, as the shell does here. You can also pass the whole line as one text: `classifyCommand(["cd web && npm install zod"])`.
+
+Command Guard reads the command line, and not the files in it. For `bash deploy.sh` or `npm test`, it does not know what happens inside. It is a help for policies and no sandbox: let the policy ask or block by default, and allow what you know.
+
 ## Signals list
 
 The package converts inputs into a stable set of string signals:
 
 - `code_execution` (e.g. `node`, `python` execution)
 - `shell_execution` (e.g. running scripts inside `bash`/`sh`)
+- `package_execution` (e.g. running a package with `npx`, `pnpm dlx` or `npm create`)
 - `package_install` (e.g. installing dependencies)
 - `package_mutation` (e.g. installing or uninstalling dependencies)
 - `network_download` (e.g. downloading files via `curl`, `wget`, `npm install`, `git clone`)
@@ -87,7 +131,7 @@ The package converts inputs into a stable set of string signals:
 - `deployment` (e.g. deploying via mapped deployment pipelines)
 - `write_operation` / `delete_operation` (e.g. state mutation, deletion, or destructive ops)
 - `privilege_change` (e.g. running `sudo`, modifying permissions with `chmod 777`)
-- `unknown_command` (e.g. command not recognized by any default detector)
+- `unknown_command` (e.g. command not recognized by any default detector, or a subcommand of `git` that is not in the catalog)
 
 ## Built-in Defaults Catalog
 
@@ -101,8 +145,8 @@ Options let you easily tailor detectors programmatically without managing custom
 import { classifyCommand } from "@enforra/command-guard";
 
 const result = classifyCommand(["acmectl", "deploy"], {
-  // 1. Mark custom paths as sensitive
-  extraSensitivePaths: ["/workspace/internal-config.json"],
+  // 1. Mark custom files and folders as sensitive
+  extraSensitivePaths: ["/workspace/internal-config.json", "/workspace/private/"],
 
   // 2. Mark custom binaries as infrastructure-related tools
   extraInfraCommands: ["mycli"],

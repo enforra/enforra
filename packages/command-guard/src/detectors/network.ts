@@ -45,6 +45,11 @@ function isNetworkUpload(executable: string, argv: string[]): boolean {
   return false;
 }
 
+/** `host:path`, `user@host:path` and `rsync://host/path`. Without one of them, both ends are on this computer. */
+function hasRemotePath(argv: string[]): boolean {
+  return argv.slice(1).some((word) => !word.startsWith("-") && /^[^/\\\s]+:/.test(word));
+}
+
 export const networkDetector: CommandDetector = (input) => {
   const { executable, command, argv } = input;
 
@@ -53,6 +58,16 @@ export const networkDetector: CommandDetector = (input) => {
     !EXTERNAL_TRANSFER_EXECUTABLES.includes(executable)
   ) {
     return null;
+  }
+
+  if ((executable === "rsync" || executable === "scp") && !hasRemotePath(argv)) {
+    return {
+      tool: "file.write",
+      category: "file_access",
+      signals: ["file_write"],
+      suggestedRisk: "medium",
+      matchedDetectors: ["network"]
+    };
   }
 
   const signals: CommandSignal[] = [];

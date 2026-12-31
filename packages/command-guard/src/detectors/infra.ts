@@ -1,43 +1,52 @@
 import {
   DEFAULT_INFRA_COMMANDS,
   INFRA_DELETE_OPERATIONS,
+  INFRA_READ_OPERATIONS,
   INFRA_WRITE_OPERATIONS
 } from "../defaults.js";
+import { wordsAfterOptions } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
 export const infraDetector: CommandDetector = (input) => {
-  const { executable, command, options } = input;
+  const { executable, argv, options } = input;
 
-  const infraCommands = [...DEFAULT_INFRA_COMMANDS, ...options.extraInfraCommands];
-
-  if (!infraCommands.includes(executable)) {
+  if (![...DEFAULT_INFRA_COMMANDS, ...options.extraInfraCommands].includes(executable)) {
     return null;
   }
 
-  const signals: CommandSignal[] = ["infra_tool"];
-  const tool = "infra.exec";
-  const category = "infrastructure_access";
-
-  // Check delete operations
-  const deleteRegex = new RegExp(`\\b(${INFRA_DELETE_OPERATIONS.join("|")})\\b`);
-  if (deleteRegex.test(command)) {
-    signals.push("delete_operation");
-  }
-
-  // Check write/apply operations (including deploy, rollback)
-  const writeRegex = new RegExp(`\\b(${INFRA_WRITE_OPERATIONS.join("|")})\\b`);
-  if (writeRegex.test(command)) {
-    signals.push("write_operation");
-  }
-
-  const hasMutation = signals.includes("delete_operation") || signals.includes("write_operation");
-  const suggestedRisk: "low" | "medium" | "high" = hasMutation ? "high" : "medium";
+  const operation = findChange(argv, {
+    // The first word of `aws deploy list-deployments` is a service, and the operation can have several words.
+    skipsFirst: executable === "aws",
+    hasLongNames: executable === "aws" || options.extraInfraCommands.includes(executable)
+  });
+  const signals: CommandSignal[] =
+    operation === undefined ? ["infra_tool"] : ["infra_tool", operation];
 
   return {
-    tool,
-    category,
+    tool: "infra.exec",
+    category: "infrastructure_access",
     signals,
-    suggestedRisk,
+    suggestedRisk: operation === undefined ? "medium" : "high",
     matchedDetectors: ["infra"]
   };
 };
+
+/** The first operation decides. What comes after one that only reads are names: `kubectl get deploy` deploys nothing. */
+function findChange(
+  argv: string[],
+  { skipsFirst, hasLongNames }: { skipsFirst: boolean; hasLongNames: boolean }
+): "delete_operation" | "write_operation" | undefined {
+  const words = wordsAfterOptions(argv)
+    .slice(skipsFirst ? 1 : 0)
+    .flatMap((word) => word.split(/\s+/))
+    .map((word) => word.replace(/^['"]+|['";]+$/g, ""));
+
+  for (const word of words) {
+    // "delete" in "delete-bucket"
+    const operation = hasLongNames ? (word.split("-")[0] ?? "") : word;
+    if (INFRA_DELETE_OPERATIONS.includes(operation)) return "delete_operation";
+    if (INFRA_WRITE_OPERATIONS.includes(operation)) return "write_operation";
+    if (INFRA_READ_OPERATIONS.includes(operation)) return undefined;
+  }
+  return undefined;
+}

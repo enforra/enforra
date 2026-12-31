@@ -1,7 +1,9 @@
 import {
   PRIVILEGE_EXECUTABLES,
   PRIVILEGE_COMMAND_TOKENS,
-  DANGEROUS_CHMOD_MODES
+  DANGEROUS_CHMOD_MODES,
+  SHELL_EXECUTABLES,
+  TEXT_EXECUTABLES
 } from "../defaults.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
@@ -73,6 +75,11 @@ function checkCommandStringPrivilege(command: string): boolean {
 
 export const privilegeDetector: CommandDetector = (input) => {
   const { executable, command, argv } = input;
+
+  // What a shell starts is looked at on its own.
+  if (TEXT_EXECUTABLES.includes(executable) || SHELL_EXECUTABLES.includes(executable)) {
+    return null;
+  }
 
   const hasPrivilege = isPrivilegeChange(executable, argv) || checkCommandStringPrivilege(command);
 

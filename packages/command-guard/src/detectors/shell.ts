@@ -1,20 +1,29 @@
-import { SHELL_EXECUTABLES, CODE_EXECUTABLES, PIPE_RUNTIMES } from "../defaults.js";
-import type { CommandDetector, CommandSignal } from "../types.js";
+import {
+  CODE_EXECUTABLES,
+  INLINE_PROGRAM_OPTIONS,
+  NETWORK_DOWNLOAD_EXECUTABLES,
+  PIPE_RUNTIMES,
+  SHELL_EXECUTABLES
+} from "../defaults.js";
+import { programName, substitutedCommand, wordsAfterOptions } from "../parts.js";
+import type { CommandDetector, CommandRisk, CommandSignal } from "../types.js";
 
 export const shellDetector: CommandDetector = (input) => {
-  const { executable, command } = input;
-
-  const runtimeRegex = new RegExp(`\\|\\s*(${PIPE_RUNTIMES.join("|")})\\b`);
-  const hasShellPipe = runtimeRegex.test(command);
+  const { executable, argv, isPiped = false } = input;
   const isShell = SHELL_EXECUTABLES.includes(executable);
   const isCodeExec = CODE_EXECUTABLES.includes(executable) || executable === "bun";
+  const runsInput =
+    isPiped && PIPE_RUNTIMES.includes(executable) && readsProgramFromInput(executable, argv);
+  // `sh -c "$(curl ...)"` and `bash <(curl ...)`
+  const runsDownload =
+    isDownloaded(argv[0]) || (isShell && isDownloaded(wordsAfterOptions(argv)[0]));
 
-  if (!isShell && !hasShellPipe && !isCodeExec) {
+  if (!isShell && !isCodeExec && !runsDownload) {
     return null;
   }
 
   const signals: CommandSignal[] = [];
-  let suggestedRisk: "low" | "medium" | "high" = "medium";
+  let suggestedRisk: CommandRisk = "medium";
   let tool = "command.exec";
   let category = "unknown";
 
@@ -26,29 +35,15 @@ export const shellDetector: CommandDetector = (input) => {
 
   if (isCodeExec) {
     signals.push("code_execution");
-    if (executable === "node" || executable === "nodejs") {
-      tool = "node.exec";
-      category = "code_execution";
-    } else {
-      tool = "command.exec";
-      category = "code_execution";
-    }
+    tool = executable === "node" || executable === "nodejs" ? "node.exec" : "command.exec";
+    category = "code_execution";
     suggestedRisk = "low";
   }
 
-  const hasCurlOrWget = /\b(curl|wget)\b/.test(command);
-  if (hasShellPipe && hasCurlOrWget) {
-    if (!signals.includes("network_download")) signals.push("network_download");
-    if (!signals.includes("download_and_execute")) signals.push("download_and_execute");
-    if (!signals.includes("code_execution")) signals.push("code_execution");
-    suggestedRisk = "high";
+  if (runsInput || runsDownload) {
+    signals.push("download_and_execute", "code_execution");
     category = "download_and_execute";
-    tool = "network.exec";
-  } else if (hasShellPipe) {
-    if (!signals.includes("download_and_execute")) signals.push("download_and_execute");
-    if (!signals.includes("code_execution")) signals.push("code_execution");
     suggestedRisk = "high";
-    category = "download_and_execute";
   }
 
   return {
@@ -59,3 +54,24 @@ export const shellDetector: CommandDetector = (input) => {
     matchedDetectors: ["shell"]
   };
 };
+
+/** A plain `sh` or `python3 -` runs what comes through the pipe. `python3 -m json.tool` and `node a.js` only read it. */
+function readsProgramFromInput(executable: string, argv: string[]): boolean {
+  const options = argv.slice(1);
+
+  if (SHELL_EXECUTABLES.includes(executable)) {
+    if (options.some((word) => /^-[a-zA-Z]*c$/.test(word))) return false;
+    if (options.some((word) => /^-[a-zA-Z]*s$/.test(word))) return true;
+  }
+  if (options.some((word) => INLINE_PROGRAM_OPTIONS[executable]?.test(word))) {
+    return false;
+  }
+
+  const words = wordsAfterOptions(argv);
+  const [program = "-"] = words[0] === "run" ? words.slice(1) : words;
+  return program === "-" || program === "/dev/stdin";
+}
+
+function isDownloaded(word = ""): boolean {
+  return NETWORK_DOWNLOAD_EXECUTABLES.includes(programName(substitutedCommand(word)));
+}

@@ -16,6 +16,7 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **cli, `report`:** a call counts once. Before, every call that ran counted twice. For observe mode, the report says what would have been blocked. JSON has the new numbers under `calls`, and the others stay as they were. `--since` takes ISO dates only.
 - **cli and drift-core, `drift`:** a change in a field that Enforra does not know, such as `annotations`, is reported. `input_schema` and `parameters` count as the schema. Fields of a wrong type and misspelled names in a risk profile are errors. Endpoints that are commands are compared as a whole, and passwords and keys in them are neither stored nor printed. A name from a high-risk list also counts when an existing tool gets it. **Record your baseline again after the update.**
 - **policy-simulator:** a failed case always says why, also in JSON.
+- **command-guard:** finds the subcommand behind options, as in `pnpm --filter web add zod`, which had no signals before. Looks at every program of a line, also in `sh -c "..."` and behind `sudo`. Words in a commit message, `kubectl get deploy`, `docker run --rm`, `env NODE_ENV=test npm test` and `cat a.json | python3 -m json.tool` are no longer high. A folder in `extraSensitivePaths` can end with a slash.
 - **mcp:** pictures, resources, `structuredContent` and `_meta` of a tool are passed on. When a tool ran and only the audit log failed, the agent hears that it ran, and does not repeat it.
 
 ## Plugins 0.3.0 — 2026-12-30
