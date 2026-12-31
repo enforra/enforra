@@ -196,7 +196,7 @@ importers:
   examples/quickstart/refund-approval:
     dependencies:
       "@enforra/sdk-node":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../../../packages/sdk-node
 
   examples/quickstart/support-refund-node:
@@ -215,16 +215,16 @@ importers:
   packages/cli:
     dependencies:
       "@enforra/drift-core":
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../drift-core
       "@enforra/local-audit":
-        specifier: ^0.2.2
+        specifier: ^0.3.0
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../policy-core
       "@enforra/policy-simulator":
-        specifier: ^0.2.0
+        specifier: ^0.3.0
         version: link:../policy-simulator
     devDependencies:
       tsup:
@@ -255,7 +255,7 @@ importers:
   packages/local-audit:
     dependencies:
       "@enforra/policy-core":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../policy-core
     devDependencies:
       tsup:
@@ -268,14 +268,14 @@ importers:
   packages/mcp:
     dependencies:
       "@enforra/sdk-node":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../sdk-node
     devDependencies:
       "@enforra/local-audit":
-        specifier: ^0.2.2
+        specifier: ^0.3.0
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../policy-core
       tsup:
         specifier: ^8.5.0
@@ -303,7 +303,7 @@ importers:
   packages/policy-simulator:
     dependencies:
       "@enforra/policy-core":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../policy-core
       yaml:
         specifier: ^2.8.1
@@ -322,10 +322,10 @@ importers:
   packages/sdk-node:
     dependencies:
       "@enforra/local-audit":
-        specifier: ^0.2.2
+        specifier: ^0.3.0
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../policy-core
     devDependencies:
       tsup:

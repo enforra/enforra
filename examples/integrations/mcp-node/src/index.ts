@@ -31,8 +31,7 @@ server.registerTool(
     description: "Refund an amount in dollars to the customer.",
     inputSchema: z.object({ amount: z.number() })
   },
-  // This is a normal MCP result. TypeScript only accepts it as a plain object, so it is copied into one.
-  async (args) => ({ ...(await refundCustomer(args)) })
+  refundCustomer
 );
 
 const agent = new Client({ name: "agent", version: "1.0.0" });

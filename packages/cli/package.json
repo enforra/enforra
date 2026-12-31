@@ -1,6 +1,6 @@
 {
   "name": "@enforra/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Command line tools for local Enforra setup, policy testing, and audit verification.",
   "license": "Apache-2.0",
   "repository": {
@@ -31,10 +31,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/local-audit": "^0.2.2",
-    "@enforra/policy-simulator": "^0.2.0",
-    "@enforra/drift-core": "^0.1.0",
-    "@enforra/policy-core": "^0.3.0"
+    "@enforra/local-audit": "^0.3.0",
+    "@enforra/policy-simulator": "^0.3.0",
+    "@enforra/drift-core": "^0.2.0",
+    "@enforra/policy-core": "^0.4.0"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

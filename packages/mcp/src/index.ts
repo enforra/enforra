@@ -70,9 +70,10 @@ export interface GuardMcpToolOptions<
 
 /**
  * Structured result returned by the guarded tool handler.
- * It is directly compatible with the MCP CallToolResult structure.
+ * It is directly compatible with the MCP CallToolResult structure. These results are types and not interfaces, because
+ * TypeScript does not accept an interface where the official MCP SDK allows further fields.
  */
-export interface GuardMcpToolResult<TResult = unknown> {
+export type GuardMcpToolResult<TResult = unknown> = {
   /**
    * Whether the tool execution was allowed and completed successfully.
    */
@@ -127,7 +128,7 @@ export interface GuardMcpToolResult<TResult = unknown> {
    * Standard MCP tool response error flag.
    */
   isError: boolean;
-}
+};
 
 /**
  * Wraps an MCP-style tool handler with Enforra policy enforcement.
@@ -225,19 +226,17 @@ export interface WrapMcpToolOptions<
 /**
  * Standard MCP CallToolResult structure returned by wrapMcpTool.
  */
-export interface McpCallToolResult {
+export type McpCallToolResult = {
   content: McpContent[];
   structuredContent?: JsonObject;
   _meta?: JsonObject;
   isError?: boolean;
-}
+};
 
-export interface WrappedMcpToolResult<TResult = unknown>
-  extends
-    McpCallToolResult,
-    Omit<GuardMcpToolResult<TResult>, "content" | "isError" | "structuredContent" | "_meta"> {
-  isError: boolean;
-}
+export type WrappedMcpToolResult<TResult = unknown> = McpCallToolResult &
+  Omit<GuardMcpToolResult<TResult>, "content" | "isError" | "structuredContent" | "_meta"> & {
+    isError: boolean;
+  };
 
 /**
  * Wraps an MCP-style tool handler with Enforra policy enforcement.
