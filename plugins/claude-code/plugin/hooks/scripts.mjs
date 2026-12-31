@@ -9,7 +9,7 @@
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 const MAX_SCRIPT_BYTES = 1_000_000;
 const MAX_BYTES = 2_000_000; // of all scripts that one command starts
@@ -54,8 +54,11 @@ const RUNS_A_FILE = [
     kind: "node",
     name: /^(?:node|nodejs|bun|deno|tsx|ts-node)$/u,
     code: /^(?:-[pe]|-pe|--(?:eval|print)(?:=[\s\S]*)?|eval)$/u,
-    value:
-      /^(?:-[CPcr]|--(?:require|import|loader|experimental-loader|conditions|project|tsconfig|config|import-map))$/u,
+    value: new RegExp(
+      "^(?:-[CPcr]|--(?:require|import|loader|experimental-loader|conditions|project|tsconfig|config|import-map|env-file|env-file-if-exists|cwd" +
+        "|preload|watch-path|input-type|title|test-(?:name-pattern|reporter|reporter-destination)))$",
+      "u"
+    ),
     onlyChecks: /^--check$/u
   },
   {
@@ -153,6 +156,15 @@ const MANAGES_PACKAGES = /^(?:npm|pnpm|yarn|bun)$/u;
 const IN_A_FOLDER = /^(?:-C|--(?:prefix|dir|cwd))(?:=([\s\S]*))?$/u;
 /** `pnpm --filter shop build`: nobody can tell here where that package lies. */
 const OF_OTHER_PACKAGES = /^(?:-[rwF]|-ws|--(?:recursive|workspaces?|filter))(?:=|$)/u;
+/** Options of a package manager that take the next word. */
+const TAKES_A_WORD = new RegExp(
+  "^(?:-[CF]|--(?:prefix|dir|cwd|filter|workspace|loglevel|reporter|registry|config|userconfig|env-file|cache|cache-folder|store-dir" +
+    "|modules-folder|mutex|network-timeout|network-concurrency|workspace-concurrency))$",
+  "u"
+);
+/** What npm knows and may start something. */
+const ORDERS_OF_NPM =
+  /^(?:run(?:-script)?|exec|x|t|tst|test|start|stop|restart|i|ci|install|clean-install)$/u;
 const SHORT_FOR = new Map(
   Object.entries({
     t: "test",
@@ -194,7 +206,7 @@ const STARTERS = new Map(
 );
 /** `uv run python x.py`, `npx tsx x.ts`. */
 const PACKAGE_RUNNERS = words(
-  "uv uvx poetry pipenv pipx pdm rye hatch conda npx bunx npm pnpm yarn bundle"
+  "uv uvx poetry pipenv pipx pdm rye hatch conda npx bunx npm pnpm yarn bun bundle"
 );
 const BEFORE_A_COMMAND = words("if then elif else while until do ! { coproc always");
 /** Words of the shell itself. After most of them, a command or another one can follow. */
@@ -323,7 +335,7 @@ const NOTHING_FOUND = {
 
 /**
  * What Enforra gets to know, or nothing when the command starts no script. `seen` stays here: it is different as soon as
- * one of the files is.
+ * one of the files is, and the same in all our plugins and on every computer.
  */
 export async function lookIntoScripts(call) {
   try {
@@ -337,6 +349,7 @@ export async function lookIntoScripts(call) {
 async function readScripts({ command, folder, isPowerShell = false }) {
   const facts = { ...NOTHING_FOUND };
   const seen = [];
+  const fromHere = (path) => relative(folder, path).replaceAll(sep, "/");
   const known = new Map(); // and whether they show all variables on the screen
   const libraries = new Set();
   const loaded = new Set();
@@ -355,7 +368,7 @@ async function readScripts({ command, folder, isPowerShell = false }) {
       const same = `${path} ${part}`;
       if (loaded.has(same)) continue;
       loaded.add(same);
-      seen.push([path, text ?? state]);
+      seen.push([fromHere(path), text ?? state]);
       size += part.length;
       const around = [...new Set([...folders, dirname(path)])];
       if (text === undefined || size > MAX_BYTES) facts.not_read = true;
@@ -423,7 +436,7 @@ async function readScripts({ command, folder, isPowerShell = false }) {
       }
       if (files.length === 0 && isOwn) {
         facts.not_read = true;
-        seen.push(["missing", ...paths]);
+        seen.push(["missing", ...paths.map(fromHere)]);
       }
       for (const file of files) {
         const language = kind ?? (file.text === undefined ? undefined : kindOf(file));
@@ -440,11 +453,11 @@ async function readScripts({ command, folder, isPowerShell = false }) {
           libraries.add(file.path);
           size += file.text.length;
           if (size > MAX_BYTES) facts.not_read = true;
-          else seen.push([file.path, file.text]);
+          else seen.push([fromHere(file.path), file.text]);
           continue;
         }
         known.set(same, false);
-        seen.push([file.path, file.text ?? file.state]);
+        seen.push([fromHere(file.path), file.text ?? file.state]);
         size += file.text?.length ?? 0;
         if (file.text === undefined || language === "unknown" || size > MAX_BYTES) {
           facts.not_read = true;
@@ -532,6 +545,7 @@ const wordsIn = (text) => text.match(/[A-Za-z_]\w*/gu) ?? [];
 /**
  * The files of the project that a script imports. `part` is what runs of them: everything on the first level, and the functions
  * and classes with a name that the script uses. Packages are not looked into, and neither is what these files import in turn.
+ * With more files than we look into, the last one has no text: nobody can say what the others do.
  */
 async function loadedBy({ path, text }, kind, folders) {
   if (kind !== "python" && kind !== "node") return [];
@@ -541,9 +555,17 @@ async function loadedBy({ path, text }, kind, folders) {
   const open = [{ path, text }];
   for (let file = open.shift(); file; file = open.shift()) {
     for (const [found, isDefault] of await importedBy(file, kind, folders, namesIn, names)) {
-      if (found === path || all.has(found) || all.size >= MAX_LOADED) continue;
-      const [read = {}] = await filesAt([found]);
-      const one = { ...read, path: found, part: partThatRuns(read.text ?? "", names, isDefault) };
+      const known = all.get(found);
+      if (found === path || (known && (known.isDefault || !isDefault))) continue;
+      if (!known && all.size >= MAX_LOADED)
+        return [...all.values(), { path: found, state: "more", part: "" }];
+      const [read = {}] = known ? [known] : await filesAt([found]);
+      const one = {
+        ...read,
+        path: found,
+        isDefault,
+        part: partThatRuns(read.text ?? "", names, isDefault)
+      };
       all.set(found, one);
       const next = HANDS_ON.test(basename(found))
         ? one.part
@@ -1193,6 +1215,7 @@ function lineOfAPackage({ name: manager, args }) {
       folder = option[1] === undefined ? args[at] : { ...args[at], text: option[1] };
       if (!folder || folder.isOpen || isOnTheNetwork(folder.text)) return undefined;
     } else if (text === "--") isEnd = true;
+    else if (isOption && takesTheNext(manager, args, at, isRun || name !== undefined)) at += 1;
     else if (name !== undefined) words.push(args[at]);
     else if (!isRun && /^run(?:-script)?$/u.test(text)) isRun = true;
     else if (!text.startsWith("-")) name = isRun ? text : (SHORT_FOR.get(text) ?? text);
@@ -1213,6 +1236,20 @@ function lineOfAPackage({ name: manager, args }) {
     handedOn: "",
     isBun: manager === "bun"
   };
+}
+
+/** Whether the next word belongs to this option. npm sees it like that for all options that it does not know: `npm --a b run build`. */
+function takesTheNext(manager, args, at, isBehindTheOrder = false) {
+  const { text } = args[at];
+  if (TAKES_A_WORD.test(text)) return true;
+  const next = args[at + 1]?.text ?? "-";
+  return (
+    manager === "npm" &&
+    !isBehindTheOrder &&
+    /^-[^=]*$/u.test(text) &&
+    !next.startsWith("-") &&
+    !ORDERS_OF_NPM.test(next)
+  );
 }
 
 /** These lines, from the next package.json. `text` is there when the command itself writes that file. */
@@ -1326,13 +1363,8 @@ function programOf(all, turn = 0) {
   const name = nameOf(program.text);
   if (turn >= MAX_STARTERS) return { args: [], isUnseen: true }; // nobody writes that many
   if (PACKAGE_RUNNERS.has(name)) {
-    const isDirect =
-      /^(?:npx|bunx|uvx)$/u.test(name) ||
-      runnerOf(nameOf(args.find(({ text }) => !text.startsWith("-"))?.text ?? "")); // pnpm tsx x.ts
-    const from = isDirect
-      ? 0
-      : args.findIndex(({ text }) => /^(?:run|exec|dlx|x)$/u.test(text)) + 1;
-    if (from === 0 && !isDirect) return { program, name, args };
+    const from = startOfTheProgram(name, args);
+    if (from < 0) return { program, name, args };
     const first = args.findIndex(({ text }, index) => index >= from && !text.startsWith("-"));
     const at = args.findIndex(
       ({ text }, index) =>
@@ -1375,6 +1407,28 @@ function programOf(all, turn = 0) {
     ),
     on: [WHAT_COMES]
   };
+}
+
+/** Where to look for the program that `uv run`, `npx`, `npm exec` or `pnpm tsx` starts. -1: it starts none. */
+function startOfTheProgram(name, args) {
+  if (/^(?:npx|bunx|uvx)$/u.test(name)) return 0;
+  if (!MANAGES_PACKAGES.test(name))
+    return args.findIndex(({ text }) => /^(?:run|exec)$/u.test(text)) + 1 || -1;
+  const nextWord = (at) => {
+    while (at < args.length && args[at].text.startsWith("-"))
+      at += takesTheNext(name, args, at) ? 2 : 1;
+    return at < args.length ? at : -1;
+  };
+  const at = nextWord(0);
+  const order = args[at]?.text ?? "";
+  if (/^(?:exec|dlx)$/u.test(order) || (order === "x" && /^(?:npm|bun)$/u.test(name)))
+    return at + 1;
+  if (/^run(?:-script)?$/u.test(order)) {
+    // `npm run node` starts the line "node" of package.json, and whatever stands behind it is for that line. Only yarn and bun know programs there, too.
+    const first = /^(?:yarn|bun)$/u.test(name) ? nextWord(at + 1) : -1;
+    return first >= 0 && runnerOf(nameOf(args[first].text)) ? first : -1;
+  }
+  return runnerOf(nameOf(order)) ? at : -1; // pnpm tsx x.ts
 }
 
 /** What `xargs` and `find` put in for `{}`. */

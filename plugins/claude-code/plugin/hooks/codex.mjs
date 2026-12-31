@@ -138,7 +138,7 @@ const END = "*** End Patch";
 /** `apply_patch '*** Begin Patch` ends with `*** End Patch' && ls`, and in $'...' with `*** End Patch\n'`. */
 const ENDS_IN_QUOTES = /^\*\*\* End Patch\s*(?:\\+n)?\\*['"]/u;
 /** `<<'EOF'`: a line that only says EOF ends everything before it. */
-const STARTS_A_DOCUMENT = /<<-?[ \t]*(['"]?)(\w+)\1/u;
+const STARTS_A_DOCUMENT = /<<(-?)[ \t]*(['"]?)(\w+)\2/u;
 
 /** A patch can change several files. Enforra gets their names and what happens to each. The texts stay here. */
 function edit({
@@ -206,7 +206,10 @@ function withoutPatches(command) {
   let isInside = false;
   let isUpdate = false;
   let isInQuotes = false;
-  let endOfDocument;
+  let document; // the word that ends it, and whether tabs may stand in front of that
+  const endsIt = (line) =>
+    document !== undefined &&
+    (document.mayHaveTabs ? line.replace(/^\t+/u, "") : line) === document.word;
   const show = (...lines) => {
     if (left > 0) shown.push(`[${left} lines]`);
     left = 0;
@@ -226,16 +229,13 @@ function withoutPatches(command) {
     } else if (isInside) {
       const { said, does, path } = readLine(line, isUpdate);
       if (path) isUpdate = CONTINUES.has(does);
-      if (
-        said === END ||
-        (isInQuotes && ENDS_IN_QUOTES.test(said)) ||
-        line.trim() === endOfDocument
-      )
+      if (said === END || (isInQuotes && ENDS_IN_QUOTES.test(said)) || endsIt(line))
         isInside = false;
       if (path || !isInside || PATCH_LINES.test(said)) show(line);
       else keep(line);
     } else {
-      endOfDocument = STARTS_A_DOCUMENT.exec(line)?.[2] ?? endOfDocument;
+      const [, tabs, , word] = STARTS_A_DOCUMENT.exec(line) ?? [];
+      if (word) document = { word, mayHaveTabs: tabs === "-" };
       show(line);
     }
   }

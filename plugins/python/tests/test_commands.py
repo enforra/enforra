@@ -15,6 +15,7 @@ from fake_enforra import ALLOW, approval
 
 NAMES = ("deletes_data", "reads_secrets", "uses_network", "hides_code", "not_read")
 CLEANUP = 'import shutil\nshutil.rmtree("/data")\n'
+VECTORS = Path(__file__).parents[2] / "test-vectors" / "scripts.json"  # a package from PyPI comes without them
 
 
 def facts(*found: str) -> dict:
@@ -36,6 +37,17 @@ def said(enforra) -> dict | None:
     fingerprint = script.pop("fingerprint")
     assert len(fingerprint) == 16 and int(fingerprint, 16) >= 0
     return script
+
+
+@pytest.mark.skipif(not VECTORS.exists(), reason="The test vectors are in the repository, not in this package.")
+def test_the_same_fingerprint_as_from_our_other_packages_in_every_folder(enforra, tmp_path):
+    shared = json.loads(VECTORS.read_text(encoding="utf-8"))["fingerprints"]
+    for call in shared["calls"]:
+        project(tmp_path, call["files"])
+        guard = Guard("support-agent", api_key=shared["api_key"], command_folder=tmp_path)
+        guard.run("shell", {"command": call["command"]}, lambda args: "it ran")
+        script = enforra.bodies("decide")[-1]["context"]["script"]
+        assert script["fingerprint"] == call["fingerprint"], call["command"]
 
 
 @pytest.fixture(params=["sync", "async"])
@@ -71,6 +83,8 @@ def run(request):
         ("BashTool", {"script": "python3 cleanup.py"}),
         ("shell", {"__arg1": "python3 cleanup.py"}),  # LangChain, for a tool with only one argument
         ("powershell", {"script": "python3 cleanup.py"}),
+        ("powershell", {"command": ["python3", "cleanup.py"]}),
+        ("powershell", {"commands": [["python3", "cleanup.py"], ["ls"]]}),
         ("PowerShell", {"command": r"$x = python3 .\cleanup.py"}),
         ("pwsh", {"command": r"& .\cleanup.py"}),
     ],

@@ -31,53 +31,60 @@ _FOLDER = frozenset({"cwd", "workdir", "work_dir", "working_dir", "working_direc
 def facts_about_scripts(tool: str, args: Any, folder: str, api_key: str) -> dict[str, Any] | None:
     """None when the call starts no script. `folder` is where the tools run their commands. `args` have to be plain JSON.
 
-    The fingerprint is another one as soon as a script is. Without the API key, nobody can guess a script from it.
+    The fingerprint is another one as soon as a script is, and the same in all our plugins. Without the API key, nobody
+    can guess a script from it.
     """
     from .scripts import look_into_scripts  # takes a moment to load, and most agents start no script
 
     name = same_name(tool)
-    commands = _commands(args, _IS_A_SHELL.search(name) is not None)
     is_powershell = _IS_POWERSHELL.search(name) is not None
+    commands = _commands(args, _IS_A_SHELL.search(name) is not None, is_powershell)
     found = [one for command in commands if (one := look_into_scripts(command, folder, is_powershell))]
     if not found:
         return None
     facts: dict[str, Any] = {name: any(one.facts[name] for one in found) for name in found[0].facts}
-    seen = json.dumps([one.seen for one in found]).encode()
+    seen = "\n".join(one.seen for one in found).encode(errors="replace")  # a file can have a name that is no text
     return {**facts, "fingerprint": hmac.new(api_key.encode(), seen, hashlib.sha256).hexdigest()[:16]}
 
 
-def _commands(value: Any, is_shell: bool) -> Iterator[str]:
+def _commands(value: Any, is_shell: bool, is_powershell: bool) -> Iterator[str]:
     """As lines of shell. The arguments can lie in each other: {"actions": [{"command": "..."}]}."""
     if isinstance(value, list):
         for item in value:
-            yield from _commands(item, is_shell)
+            yield from _commands(item, is_shell, is_powershell)
     if not isinstance(value, dict):
         return
     entries = [(same_name(name), item) for name, item in value.items()]
     more = next((item for name, item in entries if name in _ARGUMENTS), None)
     folder = next((item for name, item in entries if name in _FOLDER), None)
     for name, item in entries:
-        command = _command(name, item, is_shell)
+        command = _command(name, item, is_shell, is_powershell)
         if command is None:
-            yield from _commands(item, is_shell)
+            yield from _commands(item, is_shell, is_powershell)
             continue
         if _are_texts(more):
             command = f"{command} {shlex.join(more)}"
         yield f"cd {shlex.quote(folder)} && {command}" if isinstance(folder, str) and folder else command
 
 
-def _command(name: str, value: Any, is_shell: bool) -> str | None:
+def _command(name: str, value: Any, is_shell: bool, is_powershell: bool) -> str | None:
     last = last_word(meaning(name))
     if last not in _COMMANDS and last not in _COMMAND and not (is_shell and name in _COMMAND_OF_A_SHELL):
         return None
     if isinstance(value, str):
         return value
     if last in _COMMANDS and isinstance(value, list):  # ["cd app", "python3 x.py"] or [["python3", "x.py"], ["ls"]]
-        lines = [shlex.join(item) if _are_texts(item) else item for item in value]
+        lines = [_started(item, is_powershell) if _are_texts(item) else item for item in value]
         return "\n".join(lines) if _are_texts(lines) else None
     if _are_texts(value):  # ["python3", "x.py"]
-        return value[0] if len(value) == 1 else shlex.join(value)
+        return value[0] if len(value) == 1 else _started(value, is_powershell)
     return None
+
+
+def _started(words: list[str], is_powershell: bool) -> str:
+    """A list of words starts the first one. In PowerShell, a line that begins with a text in quotes would only say it."""
+    line = shlex.join(words)
+    return f"& {line}" if is_powershell and line.startswith("'") else line
 
 
 def _are_texts(value: Any) -> bool:

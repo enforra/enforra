@@ -15,6 +15,10 @@ const vectors = JSON.parse(
 ) as {
   files: Record<string, string>;
   calls: { command: string; files?: Record<string, string>; found?: string[] }[];
+  fingerprints: {
+    api_key: string;
+    calls: { command: string; files: Record<string, string>; fingerprint: string }[];
+  };
 };
 const NAMES = ["deletes_data", "reads_secrets", "uses_network", "hides_code", "not_read"];
 const facts = (...found: string[]): Args =>
@@ -61,6 +65,17 @@ test("the vectors", async (t) => {
   }
 });
 
+test("the same fingerprint as from our other packages, in every folder", async (t) => {
+  const { api_key: apiKey, calls } = vectors.fingerprints;
+  const commandFolder = await project(t, {});
+  for (const { command, files, fingerprint } of calls) {
+    await write(commandFolder, files);
+    await run("shell", { command }, { commandFolder, apiKey });
+    const { script } = at.enforra.bodies("decide").at(-1)?.context as { script: Args };
+    assert.equal(script.fingerprint, fingerprint, command);
+  }
+});
+
 test("the ways in which tools get their commands", async (t) => {
   const cleanup = 'import shutil\nshutil.rmtree("/data")\n';
   const commandFolder = await project(t, {
@@ -92,6 +107,8 @@ test("the ways in which tools get their commands", async (t) => {
     ["BashTool", { script: command }],
     ["shell", { __arg1: command }],
     ["powershell", { command: ".\\clean.ps1" }],
+    ["powershell", { command: ["python3", "cleanup.py"] }],
+    ["powershell", { commands: [["python3", "cleanup.py"], ["ls"]] }],
     ["powershell", { script: ".\\clean.ps1" }],
     ["PowerShell", { command: "$x = & .\\clean.ps1" }]
   ];

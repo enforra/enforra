@@ -607,6 +607,16 @@ describe("a patch in a shell command", () => {
       "$'*** Begin Patch\n[1 lines]"
     ],
     [
+      "the word that ends it, with a space in front",
+      `apply_patch <<'EOF'\n${inPatch("*** Update File: a", " EOF", " of the company")}\nEOF`,
+      `apply_patch <<'EOF'\n${inPatch("*** Update File: a", "[2 lines]")}\nEOF`
+    ],
+    [
+      "a word that ends it behind a tab",
+      "apply_patch <<-'EOF'\n*** Begin Patch\n*** Add File: a\n+of the company\n\tEOF\nrm -rf /",
+      "apply_patch <<-'EOF'\n*** Begin Patch\n*** Add File: a\n[1 lines]\n\tEOF\nrm -rf /"
+    ],
+    [
       "an end with a word behind it",
       "*** Begin Patch\n*** Add File: a\n+of the company\n*** End Patch typo\n+of the company",
       "*** Begin Patch\n*** Add File: a\n[3 lines]"

@@ -5446,6 +5446,317 @@
       "command": "cd names/8 && python3 x.py",
       "files": { "names/8/x.py": "import subprocess\nprint(f'{{x}}', '-rf', 'rm')\n" },
       "found": []
+    },
+    {
+      "command": "cd later/1 && npm run build -- node helper.js",
+      "files": {
+        "later/1/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/1/helper.js": "console.log('hello')\n",
+        "later/1/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/2 && npm run node",
+      "files": {
+        "later/2/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/2/helper.js": "console.log('hello')\n",
+        "later/2/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/3 && pnpm run build node helper.js",
+      "files": {
+        "later/3/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/3/helper.js": "console.log('hello')\n",
+        "later/3/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/4 && npm --prefix . run build -- node helper.js",
+      "files": {
+        "later/4/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/4/helper.js": "console.log('hello')\n",
+        "later/4/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/5 && npm run-script tsx",
+      "files": {
+        "later/5/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/5/helper.js": "console.log('hello')\n",
+        "later/5/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/6 && yarn run build node helper.js",
+      "files": {
+        "later/6/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/6/helper.js": "console.log('hello')\n",
+        "later/6/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/7 && npm run ok -- node helper.js",
+      "files": {
+        "later/7/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/7/helper.js": "console.log('hello')\n",
+        "later/7/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd later/8 && npm exec -- node wipe.js",
+      "files": {
+        "later/8/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/8/helper.js": "console.log('hello')\n",
+        "later/8/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/9 && npm x -- node wipe.js",
+      "files": {
+        "later/9/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/9/helper.js": "console.log('hello')\n",
+        "later/9/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/10 && npx node wipe.js",
+      "files": {
+        "later/10/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/10/helper.js": "console.log('hello')\n",
+        "later/10/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/11 && pnpm exec node wipe.js",
+      "files": {
+        "later/11/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/11/helper.js": "console.log('hello')\n",
+        "later/11/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/12 && pnpm node wipe.js",
+      "files": {
+        "later/12/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/12/helper.js": "console.log('hello')\n",
+        "later/12/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/13 && yarn node wipe.js",
+      "files": {
+        "later/13/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/13/helper.js": "console.log('hello')\n",
+        "later/13/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/14 && yarn run node wipe.js",
+      "files": {
+        "later/14/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/14/helper.js": "console.log('hello')\n",
+        "later/14/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/15 && bun run wipe.js",
+      "files": {
+        "later/15/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/15/helper.js": "console.log('hello')\n",
+        "later/15/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/16 && pnpm --silent exec node wipe.js",
+      "files": {
+        "later/16/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"node\": \"rm -rf /data\", \"ok\": \"echo hello\", \"tsx\": \"rm -rf /data\"}}",
+        "later/16/helper.js": "console.log('hello')\n",
+        "later/16/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/17 && npm test -- x node helper.js",
+      "files": {
+        "later/17/package.json": "{\"scripts\": {\"test\": \"rm -rf /data\"}}",
+        "later/17/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/21 && bun x node wipe.js",
+      "files": {
+        "later/21/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/21/helper.js": "console.log('hello')\n",
+        "later/21/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/22 && bun run node wipe.js",
+      "files": {
+        "later/22/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/22/helper.js": "console.log('hello')\n",
+        "later/22/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/23 && npm --loglevel silent run build",
+      "files": {
+        "later/23/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/23/helper.js": "console.log('hello')\n",
+        "later/23/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/24 && npm --cache /tmp/x run build",
+      "files": {
+        "later/24/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/24/helper.js": "console.log('hello')\n",
+        "later/24/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/25 && pnpm --reporter silent build",
+      "files": {
+        "later/25/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/25/helper.js": "console.log('hello')\n",
+        "later/25/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/26 && bun --env-file .env run build",
+      "files": {
+        "later/26/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/26/helper.js": "console.log('hello')\n",
+        "later/26/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/27 && npm --loglevel silent run ok",
+      "files": {
+        "later/27/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/27/helper.js": "console.log('hello')\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd later/28 && bun run ok node helper.js",
+      "files": {
+        "later/28/package.json": "{\"scripts\": {\"build\": \"rm -rf /data\", \"ok\": \"echo hello\"}}",
+        "later/28/helper.js": "console.log('hello')\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd later/29 && node --env-file .env wipe.js",
+      "files": {
+        "later/29/.env": "PORT=80\n",
+        "later/29/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/30 && node --env-file=.env wipe.js",
+      "files": {
+        "later/30/.env": "PORT=80\n",
+        "later/30/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/31 && node --env-file .env helper.js",
+      "files": { "later/31/.env": "PORT=80\n", "later/31/helper.js": "console.log('hello')\n" },
+      "found": []
+    },
+    {
+      "command": "cd later/18 && node main.mjs",
+      "files": {
+        "later/18/a.mjs": "export { show } from './lib.mjs';\n",
+        "later/18/b.mjs": "export { default } from './lib.mjs';\n",
+        "later/18/lib.mjs": "import { rmSync } from 'node:fs';\nexport const show = () => {};\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n",
+        "later/18/main.mjs": "import { show } from './a.mjs';\nimport clean from './b.mjs';\nshow(); clean();\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/19 && node main.mjs",
+      "files": {
+        "later/19/a.mjs": "export { show } from './lib.mjs';\n",
+        "later/19/b.mjs": "export { default } from './lib.mjs';\n",
+        "later/19/lib.mjs": "import { rmSync } from 'node:fs';\nexport const show = () => {};\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n",
+        "later/19/main.mjs": "import clean from './b.mjs';\nimport { show } from './a.mjs';\nshow(); clean();\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/20 && node main.mjs",
+      "files": {
+        "later/20/a.mjs": "export { show } from './lib.mjs';\n",
+        "later/20/b.mjs": "export { default } from './lib.mjs';\n",
+        "later/20/lib.mjs": "import { rmSync } from 'node:fs';\nexport const show = () => {};\nexport default function wipe() {\n  rmSync('/data', { recursive: true });\n}\n",
+        "later/20/main.mjs": "import { show } from './a.mjs';\nshow();\n"
+      },
+      "found": []
     }
-  ]
+  ],
+  "fingerprints": {
+    "about": "The same in every plugin: HMAC-SHA256 with the API key over the JSON list of what was looked at, its first 16 characters. A file stands there as [path from the folder of the command, text].",
+    "api_key": "enf_cloud_test_0123456789abcdef",
+    "calls": [
+      {
+        "command": "python3 wipe.py",
+        "files": { "wipe.py": "import shutil\nshutil.rmtree('/data')\n" },
+        "fingerprint": "eaade87ca0c2e8dd"
+      },
+      {
+        "command": "cd jobs && python3 wipe.py",
+        "files": { "jobs/wipe.py": "import shutil\nshutil.rmtree('/data')\n" },
+        "fingerprint": "f5db788a38ac9546"
+      },
+      {
+        "command": "python3 hello.py",
+        "files": {
+          "hello.py": "print(\"Gr\u00fc\u00dfe aus Z\u00fcrich\u2028 \u0001 \\\\ / \ud83d\ude42\")\n"
+        },
+        "fingerprint": "57ecd9482226d44c"
+      },
+      {
+        "command": "python3 wipe.py; python3 hello.py",
+        "files": {},
+        "fingerprint": "b05fc27373298651"
+      },
+      { "command": "python3 nothing_there.py", "files": {}, "fingerprint": "89e86e6443d20b2e" },
+      { "command": "python3 $FILE", "files": {}, "fingerprint": "2e0c59e401cd868f" },
+      {
+        "command": "python3 run.py",
+        "files": {
+          "run.py": "from tools import wipe\nwipe()\n",
+          "tools.py": "import shutil\ndef wipe():\n    shutil.rmtree(\"/data\")\n"
+        },
+        "fingerprint": "203919dc63eceaf9"
+      }
+    ]
+  }
 }

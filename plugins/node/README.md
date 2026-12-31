@@ -146,7 +146,7 @@ It knows the usual forms and can miss an unusual one. Under `context.message` ar
 enforraMiddleware({ agentKey: "support-agent", commandFolder: "." });
 ```
 
-Then the package reads the scripts that a command starts, here on your computer. Enforra gets a yes or a no to the questions below, and a fingerprint that shows whether it is still the same script. No line of a script is sent. This is new in version 0.3.
+Then the package reads the scripts that a command starts, here on your computer. Enforra gets a yes or a no to the questions below, and a fingerprint that shows whether it is still the same script. No line of a script is sent. This is new in version 0.3. Code that stands in the command itself, as in `python3 -c "..."`, is a part of the command, and commands are sent as they are.
 
 | Rules can ask for              | Yes means that the script                                                                                                                                                                                                                                                                                                                                                 |
 | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -174,7 +174,7 @@ Eight things to know:
 
 - Leave `commandFolder` out when the commands run somewhere else, for example in a container. Other files lie there.
 - Some tools stay in a folder after `cd app`, also in the next call. The package cannot know that and looks in `commandFolder`. A script that is not there counts as not read.
-- It looks for the usual ways to do something. Somebody who wants to can write code that it does not see through.
+- It looks for the usual ways to do something. A no means that it found nothing, and not that the script is safe. Somebody who wants to can write code that it does not see through.
 - It follows the variables of a script where their value is written there: `rm -rf "$OUT"` counts after `OUT=/data`, but not after `OUT=dist`. A value from outside, such as `$1`, always counts, and so does one that a file it loads could change (`. ./settings.sh`).
 - It follows the files of your project that a script in Python, JavaScript or TypeScript imports, and looks at the functions and classes that the script uses. It does not look into packages, nor into what those files import in turn.
 - It reads the line of `package.json` that `npm run build`, `pnpm build`, `yarn test` or `npm ci` starts. It does not look into what `make`, `pytest`, `pnpm --filter shop build` and other programs start by their own settings, nor into whole programs (`go run .`, `cargo run`).

@@ -102,7 +102,8 @@ RUNS_A_FILE = [
         code=_pattern(r"^(?:-[pe]|-pe|--(?:eval|print)(?:=.*)?|eval)$", "s"),
         value=_pattern(
             r"^(?:-[CPcr]"
-            r"|--(?:require|import|loader|experimental-loader|conditions|project|tsconfig|config|import-map))$"
+            r"|--(?:require|import|loader|experimental-loader|conditions|project|tsconfig|config|import-map|env-file"
+            r"|env-file-if-exists|cwd|preload|watch-path|input-type|title|test-(?:name-pattern|reporter|reporter-destination)))$"
         ),
         only_checks=_pattern(r"^--check$"),
     ),
@@ -199,7 +200,7 @@ STARTERS = {
     "noglob": "", "nocorrect": "", "repeat": "", "-": "",  # zsh
 }  # fmt: skip
 # `uv run python x.py`, `npx tsx x.ts`.
-PACKAGE_RUNNERS = _words("uv uvx poetry pipenv pipx pdm rye hatch conda npx bunx npm pnpm yarn bundle")
+PACKAGE_RUNNERS = _words("uv uvx poetry pipenv pipx pdm rye hatch conda npx bunx npm pnpm yarn bun bundle")
 BEFORE_A_COMMAND = _words("if then elif else while until do ! { coproc always")
 # Words of the shell itself. After most of them, a command or another one can follow.
 OWN_WORDS = _words(
@@ -332,7 +333,8 @@ def _is_home(path: str) -> bool:
 
 @dataclass(frozen=True)
 class Found:
-    """What Enforra gets to know, and `seen`, which stays here: it is different as soon as one of the files is."""
+    """What Enforra gets to know, and `seen`, which stays here: it is different as soon as one of the files is, and the
+    same in all our plugins and on every computer."""
 
     facts: dict[str, bool]
     seen: str
@@ -344,6 +346,11 @@ def look_into_scripts(command: str, folder: str, is_powershell: bool = False) ->
         return _read_scripts(command, folder, is_powershell)
     except Exception:  # whatever it was, the script was not read
         return Found({**NOTHING_FOUND, "not_read": True}, "failed")
+
+
+def _note(seen: list[Any]) -> str:
+    """As JavaScript writes it, too."""
+    return json.dumps(seen, ensure_ascii=False, separators=(",", ":"))
 
 
 def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | None:
@@ -359,13 +366,19 @@ def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | Non
     started = _started_by(command, [folder], _Lines(shared, is_powershell=is_powershell))
     waiting = deque([(started.scripts, started.folders, True, False)])
 
+    def from_here(path: str) -> str:
+        try:
+            return os.path.relpath(path, folder).replace(os.sep, "/")
+        except ValueError:  # on another drive of Windows
+            return path.replace(os.sep, "/")
+
     def look_into_loaded(file: _File, kind: str, folders: list[str], given: _Lines) -> None:
         nonlocal size
         for one, part in _loaded_by(file, kind, folders):
             if (one.path, part) in loaded:
                 continue
             loaded.add((one.path, part))
-            seen.append([one.path, one.state if one.text is None else one.text])
+            seen.append([from_here(one.path), one.state if one.text is None else one.text])
             size += len(part)
             around = _once([*folders, os.path.dirname(one.path)])
             if one.text is None or size > MAX_BYTES:
@@ -389,7 +402,7 @@ def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | Non
                 continue
             asked.add(question)
             if len(known) >= MAX_SCRIPTS or len(asked) > MAX_PLACES:
-                return Found({**facts, "not_read": True}, json.dumps([*seen, "more"]))
+                return Found({**facts, "not_read": True}, _note([*seen, "more"]))
             if script.is_inline:
                 code = _File(places[0], text=script.text)
                 around = _once([*folders, os.path.dirname(code.path)])
@@ -411,7 +424,7 @@ def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | Non
                 continue
             if not files and is_own:
                 facts["not_read"] = True
-                seen.append(["missing", *(script.paths or ())])
+                seen.append(["missing", *map(from_here, script.paths or ())])
             for file in files:
                 text = file.text
                 language = script.kind or ("" if text is None else _kind_of(file.path, text))
@@ -430,10 +443,10 @@ def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | Non
                     if size > MAX_BYTES:
                         facts["not_read"] = True
                     else:
-                        seen.append([file.path, text])
+                        seen.append([from_here(file.path), text])
                     continue
                 known[same] = False
-                seen.append([file.path, file.state if text is None else text])
+                seen.append([from_here(file.path), file.state if text is None else text])
                 size += len(text or "")
                 if text is None or language == "unknown" or size > MAX_BYTES:
                     facts["not_read"] = True
@@ -451,7 +464,7 @@ def _read_scripts(command: str, folder: str, is_powershell: bool) -> Found | Non
                     facts["not_read"] = True
                 if shared.left < 0:
                     facts["not_read"] = True
-    return Found(facts, json.dumps(seen)) if seen else None
+    return Found(facts, _note(seen)) if seen else None
 
 
 @dataclass
@@ -546,10 +559,11 @@ ENDS_LIKE_JAVASCRIPT = _pattern(r"\.([cm]?)js(x?)$")
 def _loaded_by(script: _File, kind: str, folders: list[str]) -> list[tuple[_File, str]]:
     """The files of the project that a script imports, and what runs of them: everything on the first level, and the
     functions and classes with a name that the script uses. Packages are not looked into, and neither is what these files
-    import in turn."""
+    import in turn. With more files than we look into, the last one has no text: nobody can say what the others do."""
     if kind not in ("python", "node"):
         return []
     found: dict[str, tuple[_File, str]] = {}
+    with_default: set[str] = set()
     names_in = _lists_of_folders()
     text = script.text or ""
     names = set(WORDS.findall(IMPORTS.sub(r" \1 ", text)))  # without the name of the file
@@ -557,12 +571,16 @@ def _loaded_by(script: _File, kind: str, folders: list[str]) -> list[tuple[_File
     while waiting:
         path, text, wanted = waiting.popleft()
         for place, is_default in _imported_by(path, text, kind, folders, names_in, wanted, names).items():
-            if place == script.path or place in found or len(found) >= MAX_LOADED:
+            if place == script.path or (place in found and (place in with_default or not is_default)):
                 continue
-            files = _files_at([place])
+            if place not in found and len(found) >= MAX_LOADED:
+                return [*found.values(), (_File(place, state="more"), "")]
+            files = [found[place][0]] if place in found else _files_at([place])
             file = files[0] if files else _File(place)
             part = _part_that_runs(file.text or "", names, is_default)
             found[place] = (file, part)
+            if is_default:
+                with_default.add(place)
             code = part if HANDS_ON.match(os.path.basename(place)) else "\n".join(EXPORTS_FROM.findall(part))
             if code:
                 own = IMPORTS_IN_PYTHON.sub(" ", IMPORTS.sub(" ", part))
@@ -1370,6 +1388,13 @@ MANAGES_PACKAGES = _words("npm pnpm yarn bun")
 IN_A_FOLDER = _pattern(r"^(?:-C|--(?:prefix|dir|cwd))(?:=([\s\S]*))?$")
 # `pnpm --filter shop build`: nobody can tell here where that package lies.
 OF_OTHER_PACKAGES = _pattern(r"^(?:-[rwF]|-ws|--(?:recursive|workspaces?|filter))(?:=|$)")
+# Options of a package manager that take the next word.
+TAKES_A_WORD = _pattern(
+    r"^(?:-[CF]|--(?:prefix|dir|cwd|filter|workspace|loglevel|reporter|registry|config|userconfig|env-file|cache"
+    r"|cache-folder|store-dir|modules-folder|mutex|network-timeout|network-concurrency|workspace-concurrency))$"
+)
+# What npm knows and may start something.
+ORDERS_OF_NPM = _words("run run-script exec x t tst test start stop restart i ci install clean-install")
 SHORT_FOR = {"t": "test", "tst": "test", "i": "install", "ci": "install", "clean-install": "install"}
 RUN_BY_NPM = _words("test start stop restart")
 HAS_A_PATH = _pattern(r"[./\\]")
@@ -1402,6 +1427,8 @@ def _line_of_a_package(manager: str, args: list[_Word]) -> _Entry | None:
                 return None
         elif text == "--":
             is_end = True
+        elif is_option and _takes_the_next(manager, args, at - 1, is_run or name is not None):
+            at += 1
         elif name is not None:
             words.append(word)
         elif not is_run and text in ("run", "run-script"):
@@ -1421,6 +1448,17 @@ def _line_of_a_package(manager: str, args: list[_Word]) -> _Entry | None:
     if any(not one.text.startswith("-") for one in words):
         return None  # npm install lodash
     return _Entry(("install", "prepare"), place, is_bun=is_bun)
+
+
+def _takes_the_next(manager: str, args: list[_Word], at: int, is_behind_the_order: bool = False) -> bool:
+    """Whether the next word belongs to this option. npm sees it like that for all options that it does not know:
+    `npm --a b run build`."""
+    text = args[at].text
+    if TAKES_A_WORD.match(text):
+        return True
+    following = args[at + 1].text if at + 1 < len(args) else "-"
+    is_unknown = manager == "npm" and not is_behind_the_order and text.startswith("-") and "=" not in text
+    return is_unknown and not following.startswith("-") and following not in ORDERS_OF_NPM
 
 
 def _quoted(text: str) -> str:
@@ -1576,12 +1614,9 @@ def _program_of(words: list[_Word], turn: int = 0) -> _Program:
     name = _name_of(program.text)
     what = _Program(program, name, args)
     if name in PACKAGE_RUNNERS:
-        plain = next((word.text for word in args if not word.text.startswith("-")), "")
-        begin = 0
-        if name not in ("npx", "bunx", "uvx") and not _runner_of(_name_of(plain)):  # pnpm tsx x.ts
-            begin = next((at + 1 for at, word in enumerate(args) if word.text in ("run", "exec", "dlx", "x")), 0)
-            if begin == 0:
-                return what
+        begin = _start_of_the_program(name, args)
+        if begin is None:
+            return what
         first = next((at for at in range(begin, len(args)) if not args[at].text.startswith("-")), None)
         found = next((at for at in range(begin, len(args)) if _is_run(args[at].text, at == first)), None)
         if found is None:
@@ -1613,6 +1648,32 @@ def _program_of(words: list[_Word], turn: int = 0) -> _Program:
     what.is_elsewhere = what.is_elsewhere or is_elsewhere
     what.on = [WHAT_COMES] if name == "xargs" else what.on
     return what
+
+
+def _start_of_the_program(name: str, args: list[_Word]) -> int | None:
+    """Where to look for the program that `uv run`, `npx`, `npm exec` or `pnpm tsx` starts. None: it starts none."""
+    if name in ("npx", "bunx", "uvx"):
+        return 0
+    if name not in MANAGES_PACKAGES:
+        return next((at + 1 for at, word in enumerate(args) if word.text in ("run", "exec")), None)
+
+    def next_word(at: int) -> int | None:
+        while at < len(args) and args[at].text.startswith("-"):
+            at += 2 if _takes_the_next(name, args, at) else 1
+        return at if at < len(args) else None
+
+    at = next_word(0)
+    if at is None:
+        return None
+    order = args[at].text
+    if order in ("exec", "dlx") or (order == "x" and name in ("npm", "bun")):
+        return at + 1
+    if order in ("run", "run-script"):
+        # `npm run node` starts the line "node" of package.json, and whatever stands behind it is for that line. Only
+        # yarn and bun know programs there, too.
+        first = next_word(at + 1) if name in ("yarn", "bun") else None
+        return first if first is not None and _runner_of(_name_of(args[first].text)) else None
+    return at if _runner_of(_name_of(order)) else None  # pnpm tsx x.ts
 
 
 def _is_run(text: str, is_first: bool) -> bool:

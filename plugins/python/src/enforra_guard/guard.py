@@ -192,7 +192,7 @@ class Guard:
     async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
         """The same as ask() for async code."""
         permit = await self._aask(tool_name, args, context)
-        await asyncio.to_thread(self._stop_when_changed, permit)
+        await self._astop_when_changed(permit)
         return permit
 
     def _ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
@@ -246,7 +246,7 @@ class Guard:
         failure: Callable[[Any], str | None] | None = None,
     ) -> Any:
         """The same as use() for async code."""
-        await asyncio.to_thread(self._stop_when_changed, permit)
+        await self._astop_when_changed(permit)
         try:
             result = execute(permit.args)
             if inspect.isawaitable(result):
@@ -363,6 +363,29 @@ class Guard:
         self.report(permit, ScriptChanged.__name__)
         with _logged(permit.tool):
             raise ScriptChanged()
+
+    async def _astop_when_changed(self, permit: Permit) -> None:
+        """The same for async code. A call that is given up meanwhile does not run, and Enforra gets to know that once:
+        from the look itself while it goes on, and otherwise from here."""
+        turn = threading.Lock()
+        is_over = is_given_up = False
+
+        def look() -> None:
+            nonlocal is_over
+            self._stop_when_changed(permit)
+            with turn:
+                is_over = True
+            if is_given_up:
+                self.report(permit, asyncio.CancelledError.__name__)
+
+        try:
+            await asyncio.shield(asyncio.to_thread(look))  # a look that has not begun yet would be given up as well
+        except asyncio.CancelledError:
+            with turn:
+                is_given_up = not is_over
+            if not is_given_up:
+                asyncio.get_running_loop().run_in_executor(None, self.report, permit, asyncio.CancelledError.__name__)
+            raise
 
     def _decide(
         self,

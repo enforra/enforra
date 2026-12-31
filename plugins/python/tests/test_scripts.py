@@ -87,9 +87,11 @@ def test_files_that_import_each_other_come_to_an_end_and_of_very_many_the_first_
     everything = ", ".join(name.removesuffix(".py") for name in many)
     folder = write(tmp_path, {**many, "a.py": "import b\n", "b.py": "import a\n"})
     write(tmp_path, {"c.py": f"import {everything}\nm1.f1()\n", "d.py": f"import {everything}\nm59.f59()\n"})
+    write(tmp_path, {"e.py": f"import {', '.join(everything.split(', ')[:50])}\n"})
     assert look(folder, "python3 a.py") == facts()
-    assert look(folder, "python3 c.py") == facts("deletes_data")
-    assert look(folder, "python3 d.py") == facts()
+    assert look(folder, "python3 c.py") == facts("deletes_data", "not_read")
+    assert look(folder, "python3 d.py") == facts("not_read"), "nobody can say what the last ones do"
+    assert look(folder, "python3 e.py") == facts(), "fifty are read"
 
 
 def test_a_file_of_the_project_that_is_imported_and_cannot_be_read(tmp_path):

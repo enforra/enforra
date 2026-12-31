@@ -102,11 +102,17 @@ describe("what is read", { concurrency: true }, () => {
       "a.py": "import b\n",
       "b.py": "import a\n",
       "c.py": `import ${all.join(", ")}\nm1.f1()\n`,
-      "d.py": `import ${all.join(", ")}\nm59.f59()\n`
+      "d.py": `import ${all.join(", ")}\nm59.f59()\n`,
+      "e.py": `import ${all.slice(0, 50).join(", ")}\n`
     });
     assert.deepEqual(await look(folder, "python3 a.py"), facts());
-    assert.deepEqual(await look(folder, "python3 c.py"), facts("deletes_data"));
-    assert.deepEqual(await look(folder, "python3 d.py"), facts());
+    assert.deepEqual(await look(folder, "python3 c.py"), facts("deletes_data", "not_read"));
+    assert.deepEqual(
+      await look(folder, "python3 d.py"),
+      facts("not_read"),
+      "nobody can say what the last ones do"
+    );
+    assert.deepEqual(await look(folder, "python3 e.py"), facts(), "fifty are read");
   });
 
   test("a file of the project that is imported and cannot be read", async (t) => {
@@ -397,6 +403,20 @@ describe("what Enforra gets", { concurrency: true }, () => {
     assert.notEqual(other.fingerprint, fingerprint);
     assert.equal(other.deletes_data, false);
     assert.doesNotMatch(JSON.stringify(enforra.requests), /MARKER|rmtree/u);
+  });
+
+  test("the same fingerprint as from our other packages, in every folder", async (t) => {
+    const { api_key: CLAUDE_PLUGIN_OPTION_API_KEY, calls } = vectors.fingerprints;
+    const cwd = await project(t, {});
+    const { enforra, hook } = await setUp(t);
+    for (const { command, files } of calls) {
+      await write(cwd, files);
+      silent(await hook(before("Bash", { command }, { cwd }), { CLAUDE_PLUGIN_OPTION_API_KEY }));
+    }
+    assert.deepEqual(
+      enforra.bodies("decide").map(({ context }) => context.script.fingerprint),
+      calls.map(({ fingerprint }) => fingerprint)
+    );
   });
 
   test("nothing about a command that starts no script, and nothing about other tools", async (t) => {
