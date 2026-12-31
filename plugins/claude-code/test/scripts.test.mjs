@@ -212,7 +212,13 @@ describe("what is read", { concurrency: true }, () => {
   });
 });
 
-// One after the other: the clock would also count the work of a test that runs at the same time.
+/** So many milliseconds this program itself has worked. What else the computer does at the same time does not count. */
+const worked = (start) => {
+  const { user, system } = process.cpuUsage(start);
+  return (user + system) / 1_000;
+};
+
+// One after the other, because the work of a test that runs at the same time would count as well.
 describe("how long it takes", () => {
   test("a long line of brackets, quotes or names takes no time", async (t) => {
     const folder = await project(t, {});
@@ -250,9 +256,9 @@ describe("how long it takes", () => {
       const text = part.repeat(100_000 / part.length);
       await writeFile(join(folder, "long.sh"), text);
       await writeFile(join(folder, "long.py"), text);
-      const start = performance.now();
+      const start = process.cpuUsage();
       for (const command of [text, "bash long.sh", "python3 long.py"]) await look(folder, command);
-      assert.ok(performance.now() - start < 5_000, part);
+      assert.ok(worked(start) < 5_000, part);
     }
   });
 
@@ -285,9 +291,9 @@ describe("how long it takes", () => {
     ]) {
       for (const part of parts) {
         await writeFile(join(folder, name), part.repeat(100_000 / part.length));
-        const start = performance.now();
+        const start = process.cpuUsage();
         assert.notEqual((await lookIntoScripts({ command, folder })).seen, "failed");
-        assert.ok(performance.now() - start < 5_000, part);
+        assert.ok(worked(start) < 5_000, part);
       }
     }
   });
@@ -296,9 +302,9 @@ describe("how long it takes", () => {
     const folder = await project(t, {
       "x.py": `run("a"${`, [[${"\\'".repeat(1_990)}]]`.repeat(30)})\n`.repeat(8)
     });
-    const start = performance.now();
+    const start = process.cpuUsage();
     assert.deepEqual(await look(folder, "python3 x.py"), facts());
-    assert.ok(performance.now() - start < 5_000);
+    assert.ok(worked(start) < 5_000);
   });
 
   test("the same for a file that is imported, and for package.json", async (t) => {
@@ -326,9 +332,9 @@ describe("how long it takes", () => {
       [`npm run a ${many("'$(a)' ", 100_000)}`, "package.json", '{"scripts":{"a":"echo"}}']
     ]) {
       await writeFile(join(folder, name), text);
-      const start = performance.now();
+      const start = process.cpuUsage();
       assert.notEqual((await lookIntoScripts({ command, folder }))?.seen, "failed");
-      assert.ok(performance.now() - start < 5_000, `${command.slice(0, 20)}: ${text.slice(0, 20)}`);
+      assert.ok(worked(start) < 5_000, `${command.slice(0, 20)}: ${text.slice(0, 20)}`);
     }
   });
 
@@ -352,9 +358,9 @@ describe("how long it takes", () => {
       ["python3 x", `os.listdir("~/.ssh")\n${many("mkdir(a(b(")}`]
     ]) {
       await writeFile(join(folder, "x"), text);
-      const start = performance.now();
+      const start = process.cpuUsage();
       assert.notEqual((await lookIntoScripts({ command, folder })).seen, "failed");
-      assert.ok(performance.now() - start < 5_000, `${command}: ${text.slice(0, 30)}`);
+      assert.ok(worked(start) < 5_000, `${command}: ${text.slice(0, 30)}`);
     }
   });
 });
