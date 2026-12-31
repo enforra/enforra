@@ -77,4 +77,4 @@ Refund tool calls are evaluated before the fake Stripe callback runs. Medium ref
 
 ## Core model
 
-Policy runs before tool execution. `require_approval` requires your application to implement a local approval step. Enforra Cloud approval queues and reviewer dashboards are separate optional product features, not part of this OSS runtime.
+Policy runs before tool execution. `require_approval` requires your application to implement a local approval step. The [refund approval demo](../../examples/quickstart/refund-approval/README.md) shows one in the terminal. Enforra Cloud approval queues and reviewer dashboards are separate optional product features, not part of this OSS runtime.

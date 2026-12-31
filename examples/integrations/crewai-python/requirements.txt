@@ -1,1 +1,2 @@
 enforra
+crewai>=1.15

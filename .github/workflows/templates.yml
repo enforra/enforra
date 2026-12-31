@@ -1,12 +1,13 @@
 name: Templates
 
-# These folders are not part of the workspace. So they are used here as a stranger uses them, with the packages from npm
-# and PyPI. Once a week, because those change without a pull request.
+# These folders are used here as a stranger uses them, with the packages from npm and PyPI. Once a week, because those
+# change without a pull request.
 on:
   pull_request:
     paths:
       - templates/**
       - examples/integrations/**
+      - examples/quickstart/refund-approval/**
       - .github/workflows/templates.yml
   schedule:
     - cron: "17 6 * * 1"
@@ -16,6 +17,27 @@ permissions:
   contents: read
 
 jobs:
+  demo:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Start the demo of the README, answer no, and test its policy
+        working-directory: examples/quickstart/refund-approval
+        run: |
+          npm install --no-audit --no-fund
+          echo n | node demo.js > output.txt
+          cat output.txt
+          grep -q "Nothing was refunded" output.txt
+          npx --yes @enforra/cli test --policy policy.yaml --cases policy-cases.yaml
+
   node:
     runs-on: ubuntu-latest
 
@@ -26,6 +48,7 @@ jobs:
           - templates/node-agent
           - templates/mcp-server
           - templates/vercel-ai-sdk-agent
+          - examples/integrations/mcp-node
           - examples/integrations/vercel-ai-sdk-node
 
     steps:
@@ -42,7 +65,10 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx --no -- tsc --noEmit
-          npm start
+          npm start > output.txt
+          cat output.txt
+          # Each of them shows a call that was stopped.
+          grep -qE "block|approval" output.txt
           npx --yes @enforra/cli test --policy policy.yaml --cases policy-cases.yaml
 
   python:
@@ -78,4 +104,7 @@ jobs:
         working-directory: ${{ matrix.folder }}
         run: |
           python3 -m pip install -r requirements.txt
-          python3 ${{ matrix.program }}
+          python3 ${{ matrix.program }} > output.txt
+          cat output.txt
+          # Each of them shows a call that was stopped.
+          grep -qE "block|approval" output.txt

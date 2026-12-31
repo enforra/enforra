@@ -1,0 +1,69 @@
+version: 1
+cases:
+  - name: a small refund is allowed
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 20
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-refunds
+
+  - name: the limit itself is allowed
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 50
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-refunds
+
+  - name: one cent more needs a person
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 50.01
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: a large refund needs a person
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 5000
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: an amount that is a text needs a person
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: "20"
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: a refund without an amount needs a person
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args: {}
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: a tool that no rule names is blocked
+    input:
+      agent: support-agent
+      tool: email.send
+      args:
+        recipient: kim@example.com
+    expect:
+      decision: block

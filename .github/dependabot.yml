@@ -58,6 +58,7 @@ updates:
   - package-ecosystem: "npm"
     directories:
       - "/templates/*"
+      - "/examples/integrations/mcp-node"
       - "/examples/integrations/vercel-ai-sdk-node"
       - "/plugins/node"
     schedule:

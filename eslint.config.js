@@ -21,5 +21,12 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/consistent-type-imports": "error"
     }
+  },
+  {
+    // TypeScript checks these files too, and knows the names that Node.js has, such as process.
+    files: ["examples/**/*.js"],
+    rules: {
+      "no-undef": "off"
+    }
   }
 );

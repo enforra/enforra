@@ -1,76 +1,59 @@
 version: 1
 cases:
-  - name: a file in the workspace can be read
-    input:
-      agent: coding-agent
-      tool: filesystem.read
-      args:
-        path: /workspace/docs/guide.md
-    expect:
-      decision: allow
-      matchedPolicyId: allow-safe-reads
-
-  - name: a .env file cannot
-    input:
-      agent: coding-agent
-      tool: filesystem.read
-      args:
-        path: /workspace/.env
-    expect:
-      decision: block
-
-  - name: a private key cannot
-    input:
-      agent: coding-agent
-      tool: filesystem.read
-      args:
-        path: /workspace/.ssh/private_key
-    expect:
-      decision: block
-
-  - name: a file outside of the workspace cannot
-    input:
-      agent: coding-agent
-      tool: filesystem.read
-      args:
-        path: /home/kim/notes.txt
-    expect:
-      decision: block
-
-  - name: a path that leads out of the workspace cannot
-    input:
-      agent: coding-agent
-      tool: filesystem.read
-      args:
-        path: /workspace/../home/kim/notes.txt
-    expect:
-      decision: block
-
-  - name: writing a file needs a person
-    input:
-      agent: coding-agent
-      tool: filesystem.write
-      args:
-        path: /workspace/output.txt
-    expect:
-      decision: require_approval
-      matchedPolicyId: require-approval-write
-
   - name: a small refund is allowed
     input:
-      agent: coding-agent
-      tool: support.refund
+      agent: support-agent
+      tool: refund_customer
       args:
-        amount: 25
+        amount: 20
     expect:
       decision: allow
       matchedPolicyId: allow-small-refunds
 
-  - name: a large refund is blocked
+  - name: the limit itself is allowed
     input:
-      agent: coding-agent
-      tool: support.refund
+      agent: support-agent
+      tool: refund_customer
       args:
-        amount: 250
+        amount: 50
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-refunds
+
+  - name: one cent more needs a person
+    input:
+      agent: support-agent
+      tool: refund_customer
+      args:
+        amount: 50.01
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: a large refund needs a person
+    input:
+      agent: support-agent
+      tool: refund_customer
+      args:
+        amount: 5000
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: a refund without an amount needs a person
+    input:
+      agent: support-agent
+      tool: refund_customer
+      args: {}
+    expect:
+      decision: require_approval
+      matchedPolicyId: ask-before-large-refunds
+
+  - name: a tool that no rule names is blocked
+    input:
+      agent: support-agent
+      tool: send_email
+      args:
+        recipient: kim@example.com
     expect:
       decision: block

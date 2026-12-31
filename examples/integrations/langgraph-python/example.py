@@ -1,197 +1,65 @@
-"""LangGraph Python Integration Example with Enforra policy enforcement.
+"""Guardrails for LangGraph tools: Enforra checks every refund before it happens.
 
-This example uses the actual 'langgraph' and 'langchain-core' packages to build
-and execute a StateGraph, showing how Enforra acts as a guardrail wrapper within
-a real LangGraph tool-execution node.
+The graph, the tool node and the tool are real. A script takes the place of the model, so this needs no API key.
 """
 
-from __future__ import annotations
-
-import ast
 from pathlib import Path
-from typing import Annotated
-from typing_extensions import TypedDict
-
-from langchain_core.messages import AIMessage
-from langchain_core.tools import tool
-from langgraph.graph import StateGraph, START, END
-from langgraph.graph.message import add_messages
-from langgraph.prebuilt import ToolNode
 
 from enforra import EnforraClient
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.tools import tool
+from langgraph.graph import START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
 
-# Initialize Enforra client
-example_dir = Path(__file__).resolve().parent
-client = EnforraClient(
-    policy_path=example_dir / "policy.yaml",
-    audit_path=example_dir / ".enforra" / "audit.jsonl",
-    agent="coding-agent",
+here = Path(__file__).resolve().parent
+enforra = EnforraClient(
+    policy_path=here / "policy.yaml",
+    audit_path=here / ".enforra" / "audit.jsonl",
+    agent="support-agent",
 )
 
-# Define actual LangChain / LangGraph tools wrapped with Enforra
-@tool
-def read_file(path: str) -> dict:
-    """Read a file from the filesystem.
 
-    Args:
-        path: Path to the file to read.
-    """
-    result = client.run_tool(
-        tool_name="filesystem.read",
-        args={"path": path},
-        handler=lambda: {"content": "# main application code"},
-    )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
+def pay_back(amount: float) -> str:
+    """In your agent, this calls the payment provider."""
+    return f"${amount:,.2f} refunded"
 
 
 @tool
-def run_command(command: str) -> dict:
-    """Run a terminal command.
-
-    Args:
-        command: Command to execute.
-    """
-    result = client.run_tool(
-        tool_name="terminal.run",
-        args={"command": command},
-        handler=lambda: {"exit_code": 0, "stdout": "added 1 package"},
-    )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
-
-
-@tool
-def refund_customer(amount: float) -> dict:
-    """Issue a customer refund.
-
-    Args:
-        amount: Refund amount.
-    """
-    result = client.run_tool(
-        tool_name="support.refund",
+def refund_customer(amount: float) -> str:
+    """Refund an amount in dollars to the customer."""
+    call = enforra.run_tool(
+        tool_name="refund_customer",
         args={"amount": amount},
-        handler=lambda: {"refund_id": "ref_small", "status": "succeeded"},
+        handler=lambda: pay_back(amount),  # only runs when policy.yaml allows it
     )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
+    if call.ok:
+        return call.result
+    if call.executed:
+        return f"The refund ran into an error. Do not repeat it: {call.error}"
+    return f"Stopped by Enforra: {call.decision}, {call.reason}"
 
 
-# Define the LangGraph State
-class State(TypedDict):
-    messages: Annotated[list, add_messages]
+def wants_refund(amount: float) -> AIMessage:
+    """What a model answers when it wants to use the tool."""
+    call = {"name": "refund_customer", "args": {"amount": amount}, "id": f"call_{amount}"}
+    return AIMessage(content="", tool_calls=[call])
 
 
-def main() -> None:
-    print("=" * 56)
-    print("Enforra + LangGraph Tool Integration Example")
-    print("=" * 56)
+# In your agent, this is a real model that knows the tool.
+model = GenericFakeChatModel(messages=iter([wants_refund(20), wants_refund(5000), AIMessage("Done.")]))
 
-    # Set up the ToolNode containing the wrapped tools
-    tools = [read_file, run_command, refund_customer]
-    tool_node = ToolNode(tools)
+graph = StateGraph(MessagesState)
+graph.add_node("model", lambda state: {"messages": model.invoke(state["messages"])})
+graph.add_node("tools", ToolNode([refund_customer]))
+graph.add_edge(START, "model")
+graph.add_conditional_edges("model", tools_condition)
+graph.add_edge("tools", "model")
 
-    # Build the StateGraph
-    workflow = StateGraph(State)
-    workflow.add_node("tools", tool_node)
-    workflow.add_edge(START, "tools")
-    workflow.add_edge("tools", END)
-    graph = workflow.compile()
+state = graph.compile().invoke({"messages": "Please refund my order."})
 
-    # --- Tool 1: read_file (safe path → allow) ---
-    res1 = graph.invoke({
-        "messages": [
-            AIMessage(
-                content="",
-                tool_calls=[{"name": "read_file", "args": {"path": "/workspace/src/main.py"}, "id": "tc_1", "type": "tool_call"}]
-            )
-        ]
-    })
-    _print_graph_result("filesystem.read", {"path": "/workspace/src/main.py"}, res1)
-
-    # --- Tool 2: read_file (.env file → block) ---
-    res2 = graph.invoke({
-        "messages": [
-            AIMessage(
-                content="",
-                tool_calls=[{"name": "read_file", "args": {"path": "/workspace/.env"}, "id": "tc_2", "type": "tool_call"}]
-            )
-        ]
-    })
-    _print_graph_result("filesystem.read", {"path": "/workspace/.env"}, res2)
-
-    # --- Tool 3: run_command (→ require_approval) ---
-    res3 = graph.invoke({
-        "messages": [
-            AIMessage(
-                content="",
-                tool_calls=[{"name": "run_command", "args": {"command": "npm install express"}, "id": "tc_3", "type": "tool_call"}]
-            )
-        ]
-    })
-    _print_graph_result("terminal.run", {"command": "npm install express"}, res3)
-
-    # --- Tool 4: refund_customer (small amount → allow) ---
-    res4 = graph.invoke({
-        "messages": [
-            AIMessage(
-                content="",
-                tool_calls=[{"name": "refund_customer", "args": {"amount": 25}, "id": "tc_4", "type": "tool_call"}]
-            )
-        ]
-    })
-    _print_graph_result("support.refund", {"amount": 25}, res4)
-
-    # --- Tool 5: refund_customer (large amount → block by default) ---
-    res5 = graph.invoke({
-        "messages": [
-            AIMessage(
-                content="",
-                tool_calls=[{"name": "refund_customer", "args": {"amount": 500}, "id": "tc_5", "type": "tool_call"}]
-            )
-        ]
-    })
-    _print_graph_result("support.refund", {"amount": 500}, res5)
-
-    audit_path = example_dir / ".enforra" / "audit.jsonl"
-    print(f"\nAudit log written to {audit_path}")
-
-
-def _print_graph_result(tool_name: str, args: dict, result_state: dict) -> None:
-    import json
-    tool_msg = result_state["messages"][-1]
-    content = None
-    try:
-        content = json.loads(tool_msg.content)
-    except Exception:
-        try:
-            content = ast.literal_eval(tool_msg.content)
-        except Exception:
-            content = tool_msg.content
-
-    print(f"\n--- Tool: {tool_name} ---")
-    print(f"Args: {args}")
-    if isinstance(content, dict):
-        print(f"Decision: {content.get('decision')}")
-        print(f"Executed: {'yes' if content.get('executed') else 'no'}")
-        print(f"Status: {content.get('status')}")
-        if content.get('reason'):
-            print(f"Reason: {content.get('reason')}")
-    else:
-        print(f"Content: {content}")
-
-
-if __name__ == "__main__":
-    main()
+for message in state["messages"]:
+    for call in getattr(message, "tool_calls", []):
+        print(f"\nThe agent calls {call['name']} with {call['args']}")
+    if isinstance(message, ToolMessage):
+        print(f"  {message.content}")

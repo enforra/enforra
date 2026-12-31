@@ -1,54 +1,89 @@
-# OpenAI Agents SDK Integration Example
+# Guardrails for OpenAI Agents SDK tools
 
-Real package integration using the actual `openai-agents` SDK to register function tools wrapped with Enforra policies.
+Enforra checks every tool call of your OpenAI agent against your rules before the tool runs. In this example, the agent refunds $20 on its own, and a refund of $5,000 is stopped because a person has to approve it.
 
-This example runs entirely locally, requires no OpenAI API key, and requires no network calls. It uses the real `openai-agents` decorator to define a tool and shows Enforra evaluating policy inside the tool's execution callback.
+```text
+The agent calls refund_customer with {"amount": 20}
+  $20.00 refunded
 
-## Install
+The agent calls refund_customer with {"amount": 5000}
+  Stopped by Enforra: require_approval, matched policy ask-before-large-refunds
+```
+
+## Run it
+
+You need Python 3.10 or newer, and no API key.
 
 ```bash
-pip install enforra openai-agents
+git clone https://github.com/enforra/enforra
+cd enforra/examples/integrations/openai-agents-python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python example.py
 ```
 
-## Run
+The agent, the `Runner` and the tool are the real ones from `openai-agents`. Only the model is not: [scripted_model.py](scripted_model.py) asks for the two refunds in its place. No money moves, and nothing is sent to OpenAI.
+
+## How it works
+
+The check is inside of the tool, so every call goes through it, whatever the model was told:
+
+```python
+@function_tool
+def refund_customer(amount: float) -> str:
+    """Refund an amount in dollars to the customer."""
+    call = enforra.run_tool(
+        tool_name="refund_customer",
+        args={"amount": amount},
+        handler=lambda: pay_back(amount),  # only runs when policy.yaml allows it
+    )
+    if call.ok:
+        return call.result
+    if call.executed:
+        return f"The refund ran into an error. Do not repeat it: {call.error}"
+    return f"Stopped by Enforra: {call.decision}, {call.reason}"
+```
+
+When a call is stopped, the agent gets the last line as the answer of the tool. So it knows why nothing happened, and can go on.
+
+The rules are in [policy.yaml](policy.yaml). A tool that no rule names is blocked:
+
+```yaml
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: refund_customer
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 50
+    decision: allow
+
+  - id: ask-before-large-refunds
+    match:
+      tool: refund_customer
+    decision: require_approval
+```
+
+## In your own agent
+
+1. Install the SDK: `pip install enforra`
+2. Copy [policy.yaml](policy.yaml) and write down what your tools may do. `match.tool` is the `tool_name` that you give to `run_tool`.
+3. Load it once: `enforra = EnforraClient(policy_path="policy.yaml", agent="support-agent")`
+4. Put `enforra.run_tool` around what each tool does, as above. A tool without it is not checked.
+
+`run_tool` is not made for `async` functions: it does not wait for them. The [README of the SDK](../../../packages/sdk-python/README.md) says what happens then.
+
+**When a person has to approve:** Enforra stops the call and says so. How you ask that person is up to your application. The [refund approval demo](../../quickstart/refund-approval/README.md) shows it with a question in the terminal.
+
+**Test your rules** without running a tool. This needs Node.js:
 
 ```bash
-python examples/integrations/openai-agents-python/example.py
+npx @enforra/cli test --policy policy.yaml --cases policy-cases.yaml
 ```
 
-## Expected Output
-
-```
---- Tool: filesystem.read ---
-Decision: allow
-Executed: yes
-
---- Tool: filesystem.read ---
-Decision: block
-Executed: no
-
---- Tool: github.create_issue ---
-Decision: require_approval
-Executed: no
-
---- Tool: support.refund ---
-Decision: allow
-Executed: yes
-```
-
-## Audit Log
-
-Written to `examples/integrations/openai-agents-python/.enforra/audit.jsonl`.
-
-## What This Shows
-
-- A safe file read is **allowed**
-- Reading `.env` is **blocked** by policy
-- Creating a GitHub issue **requires approval**
-- A small refund is **allowed**
-
-## What Is Not Included
-
-- Real OpenAI Agents SDK dependency
-- OpenAI API keys
-- Network calls or model execution
+**See what the agent wanted to do:** every decision is in `.enforra/audit.jsonl` next to the example. `npx @enforra/cli report` sums it up.

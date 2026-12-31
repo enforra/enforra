@@ -45,12 +45,10 @@ Audit logs are stored locally at: `.enforra/audit.jsonl`
 
 ## Install & Run Commands
 
-From the repository root:
+You need Node.js 20 or newer and pnpm 9. In the main folder of the repository:
 
 ```bash
-# Build the example
-pnpm --filter @enforra/example-mcp-coding-agent build
-
-# Run the demo
-pnpm --filter @enforra/example-mcp-coding-agent start
+pnpm install
+pnpm build
+pnpm demo:mcp-coding
 ```

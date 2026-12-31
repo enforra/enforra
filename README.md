@@ -3,6 +3,35 @@
 [![CI](https://github.com/enforra/enforra/actions/workflows/ci.yml/badge.svg)](https://github.com/enforra/enforra/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+Enforra checks the tool calls of your AI agent before they run: your rules allow a call, block it, or ask for a person's approval first.
+
+<p><img src="docs/assets/refund-approval.gif" width="570" alt="A terminal. The AI agent wants to refund $20: Enforra allows it, and $20 is refunded. Then the agent wants to refund $5,000: Enforra stops it and asks whether to approve. The person answers no, and nothing is refunded."></p>
+
+Start this demo with one command. You need Node.js 20 or newer, and no API key or account:
+
+```bash
+git clone https://github.com/enforra/enforra &&
+  cd enforra/examples/quickstart/refund-approval &&
+  npm install && node demo.js
+```
+
+## Works with
+
+Each example runs without an API key:
+
+| Framework         | Language | Example                                                                                        |
+| :---------------- | :------- | :--------------------------------------------------------------------------------------------- |
+| LangGraph         | Python   | [Guardrails for LangGraph tools](examples/integrations/langgraph-python/README.md)             |
+| OpenAI Agents SDK | Python   | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-python/README.md) |
+| CrewAI            | Python   | [Guardrails for CrewAI tools](examples/integrations/crewai-python/README.md)                   |
+| MCP               | Node.js  | [Guardrails for MCP tools](examples/integrations/mcp-node/README.md)                           |
+| Vercel AI SDK     | Node.js  | [Guardrails for Vercel AI SDK tools](examples/integrations/vercel-ai-sdk-node/README.md)       |
+| AutoGen           | Python   | [Guardrails for AutoGen tools](examples/integrations/autogen-python/README.md), only a pattern |
+
+Your framework is not here? The check goes around any function: see [How it works](#how-it-works) for Node.js, and the [Python SDK](packages/sdk-python/README.md).
+
+## How it works
+
 System prompts are not a security boundary. When an AI agent can issue refunds, run commands, send emails, or export data, the control point should sit before the tool action executes.
 
 **Enforra is local-first runtime policy enforcement before AI agent tool execution.** It is a lightweight SDK that evaluates local policies before application-owned tool callbacks run, returning one of four decisions: `allow`, `block`, `require_approval`, or `log_only`.
@@ -133,16 +162,9 @@ Enforra does not execute tools itself. Your application owns execution. Enforra 
 
 ## Integrations
 
-Enforra includes runnable integration examples and framework-style tool wrapper patterns. Some examples use real framework packages. Others intentionally avoid heavy dependencies and show where Enforra sits before tool execution:
+The table [above](#works-with) leads to an example for each framework, and [docs/integrations.md](docs/integrations.md) to a guide. These are integration examples and patterns, not hosted proxies or certified framework partnerships.
 
-- **LangGraph** (Python): [Real Package Integration](docs/integrations/langgraph.md) using `langgraph` and `langchain-core`
-- **OpenAI Agents SDK** (Python): [Real Package Integration](docs/integrations/openai-agents.md) using `openai-agents`
-- **Vercel AI SDK** (Node.js): [Real Package Integration](docs/integrations/vercel-ai-sdk.md) using `ai` and `zod`
-- **MCP-Style Tool Handlers** (Node.js): [Real Package Integration](docs/mcp.md) using `@enforra/mcp`
-- **CrewAI** (Python): [CrewAI-style Tool Wrapper Pattern](docs/integrations/crewai.md) (avoids heavy ML dependencies)
-- **AutoGen** (Python): [AutoGen-style Tool Wrapper Pattern](docs/integrations/autogen.md) (avoids heavy ML dependencies)
-
-These are integration examples and patterns, not hosted proxies or certified framework partnerships. See [docs/integrations.md](docs/integrations.md) for the full index. For MCP-style tool handlers, see the real-world MCP examples in examples/mcp/mcp-coding-agent, examples/mcp/mcp-github-agent, and examples/mcp/mcp-server-governance.
+For MCP-style tool handlers with more tools and rules, see [docs/mcp-examples.md](docs/mcp-examples.md).
 
 ## What this OSS runtime is not
 
@@ -211,6 +233,7 @@ The CLI creates a starter policy and test cases so you can validate decisions be
 ## Run the demos
 
 ```bash
+pnpm demo:refund-approval
 pnpm demo:support-refund
 pnpm demo:openai-style
 pnpm demo:mcp-style
@@ -254,10 +277,11 @@ Audit log written to .enforra/audit.jsonl
 
 Start with:
 
-- `examples/quickstart/support-refund-node` for the fastest local demo
+- `examples/quickstart/refund-approval` for the demo at the top of this page
+- `examples/quickstart/support-refund-node` for three refunds that are allowed, need approval, and are blocked
 - `examples/quickstart/support-refund-python` for Python SDK usage
 - `examples/mcp/mcp-tool-guard` for MCP-style tool protection
-- `examples/integrations` for LangGraph, Vercel AI SDK, OpenAI Agents SDK, CrewAI, and AutoGen
+- `examples/integrations` for the frameworks in the table above
 
 See [examples/README.md](examples/README.md) for the full examples guide.
 
@@ -471,7 +495,15 @@ See [docs/roadmap.md](docs/roadmap.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Would you like to help? Every [good first issue](https://github.com/enforra/enforra/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) is small and says what to do. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set everything up.
+
+### Contributors
+
+Thank you to everybody who has helped to build Enforra:
+
+<a href="https://github.com/rohitguptap"><img src="https://github.com/rohitguptap.png?size=96" width="48" height="48" alt="rohitguptap" title="rohitguptap"></a>
+<a href="https://github.com/Raihana-Hashimi"><img src="https://github.com/Raihana-Hashimi.png?size=96" width="48" height="48" alt="Raihana-Hashimi" title="Raihana-Hashimi"></a>
+<a href="https://github.com/Darsh-Nandu"><img src="https://github.com/Darsh-Nandu.png?size=96" width="48" height="48" alt="Darsh-Nandu" title="Darsh-Nandu"></a>
 
 ## License
 

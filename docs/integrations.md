@@ -15,17 +15,17 @@ These are integration examples and patterns, not hosted proxies or certified fra
 
 ## Framework Integrations & Wrapper Patterns
 
-Some examples import and use real framework packages; others are framework-style wrapper patterns that demonstrate policy enforcement without introducing heavy dependencies or API key requirements. For copyable starter projects, see [templates/](../templates):
+Each guide says how to add Enforra to your own code. Each example runs without an API key. For copyable starter projects, see [templates/](../templates).
 
-| Framework                                                                                | Status               | Package used                       | API keys required |
-| :--------------------------------------------------------------------------------------- | :------------------- | :--------------------------------- | :---------------- |
-| **[LangGraph (Python)](integrations/langgraph.md)**                                      | real example         | `langgraph`, `langchain-core`      | no                |
-| **[OpenAI Agents SDK (Python)](integrations/openai-agents.md)**                          | real example         | `openai-agents`                    | no                |
-| **[Vercel AI SDK (Node.js)](integrations/vercel-ai-sdk.md)**                             | real example         | `ai`, `zod`                        | no                |
-| **[CrewAI (Python)](integrations/crewai.md)**                                            | pattern              | none                               | no                |
-| **[AutoGen (Python)](integrations/autogen.md)**                                          | pattern              | none                               | no                |
-| **[MCP (Node.js)](mcp.md)**                                                              | real Enforra wrapper | `@enforra/mcp`                     | no                |
-| **[Cross-Framework Governance](../examples/demos/cross-framework-governance/README.md)** | multi-framework demo | `ai`, `langgraph`, `openai-agents` | no                |
+| Framework                         | Guide                                  | Example                                                            | Packages of the framework in it                                |
+| :-------------------------------- | :------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------------- |
+| **LangGraph** (Python)            | [Guide](integrations/langgraph.md)     | [Example](../examples/integrations/langgraph-python/README.md)     | `langgraph`, `langchain-core`                                  |
+| **OpenAI Agents SDK** (Python)    | [Guide](integrations/openai-agents.md) | [Example](../examples/integrations/openai-agents-python/README.md) | `openai-agents`                                                |
+| **CrewAI** (Python)               | [Guide](integrations/crewai.md)        | [Example](../examples/integrations/crewai-python/README.md)        | `crewai`                                                       |
+| **MCP** (Node.js)                 | [Guide](mcp.md)                        | [Example](../examples/integrations/mcp-node/README.md)             | `@modelcontextprotocol/server`, `@modelcontextprotocol/client` |
+| **Vercel AI SDK** (Node.js)       | [Guide](integrations/vercel-ai-sdk.md) | [Example](../examples/integrations/vercel-ai-sdk-node/README.md)   | `ai`                                                           |
+| **AutoGen** (Python)              | [Guide](integrations/autogen.md)       | [Pattern](../examples/integrations/autogen-python/README.md)       | none, it only shows where the check goes                       |
+| **Three of them with one policy** |                                        | [Demo](../examples/demos/cross-framework-governance/README.md)     | `ai`, `langgraph`, `openai-agents`                             |
 
 ## Cross-Framework Governance
 

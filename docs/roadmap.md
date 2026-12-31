@@ -8,7 +8,7 @@ This roadmap covers the open source local runtime core.
 - [x] Fail-closed policy enforcement
 - [x] Policy simulation and testing
 - [x] Optional audit hash-chain integrity (tamper-evident)
-- [x] Framework integration examples (LangGraph, OpenAI Agents SDK, Vercel AI SDK, MCP)
+- [x] Framework integration examples (LangGraph, OpenAI Agents SDK, CrewAI, Vercel AI SDK, MCP)
 - [x] Published to npm (@enforra/sdk-node, @enforra/mcp, @enforra/cli) and PyPI (enforra)
 - [x] `init`, `report` and `drift` in the CLI
 - [x] Cross-framework demo: one policy file enforced identically across LangGraph, OpenAI Agents SDK, and Vercel AI SDK
