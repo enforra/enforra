@@ -112,7 +112,8 @@ export function createClient(
     async enforceToolCall<TData>(
       call: EnforceToolCallInput<TData>
     ): Promise<EnforceToolCallResult<TData>> {
-      const input = { ...call, agent: resolveAgent(policyFile, call.agent ?? agent) };
+      const { tool, args, context } = call;
+      const input = { tool, args, context, agent: resolveAgent(policyFile, call.agent ?? agent) };
       const startedAt = performance.now();
       const evaluation = evaluatePolicy(policyFile, input);
 
@@ -195,7 +196,7 @@ export function createClient(
       }
 
       try {
-        const data = await input.execute();
+        const data = await call.execute();
 
         try {
           await auditLogger.append({

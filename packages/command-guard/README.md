@@ -39,7 +39,7 @@ await enforra.enforceToolCall({
 });
 ```
 
-In the policy, `contains` looks for a signal:
+In the policy, `includes` looks for a signal:
 
 ```yaml
 version: 1
@@ -51,7 +51,7 @@ policies:
       agent: coding-agent
     conditions:
       - field: args.signals
-        operator: contains
+        operator: includes
         value: download_and_execute
     decision: block
 
@@ -66,7 +66,7 @@ policies:
     decision: allow
 ```
 
-This needs a version of `@enforra/policy-core` after 0.3.0. Before, `contains` was never met for a list.
+This needs a version of `@enforra/policy-core` after 0.3.0. Before, there was no operator for lists.
 
 ## API
 
@@ -121,7 +121,7 @@ The package converts inputs into a stable set of string signals:
 - `package_mutation` (e.g. installing or uninstalling dependencies)
 - `network_download` (e.g. downloading files via `curl`, `wget`, `npm install`, `git clone`)
 - `download_and_execute` (e.g. piping downloads straight to a shell `curl | sh`)
-- `file_read` / `file_write` / `file_delete` (e.g. standard file I/O utilities)
+- `file_read` / `file_write` / `file_delete` (e.g. standard file I/O utilities, and `>` for a line that writes into a file)
 - `sensitive_path_access` (e.g. accessing `.env`, `~/.ssh/id_rsa`, `/etc/passwd`)
 - `secret_read` (e.g. reading credentials, reading `.env`, running `env`)
 - `environment_read` (e.g. running `env` or `printenv`)

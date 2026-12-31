@@ -5,6 +5,7 @@ import {
   SHELL_GLOBAL_DESTRUCTIVE_PATTERNS,
   SHELL_EXECUTABLES
 } from "../defaults.js";
+import { writtenFiles } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
 function isRecursiveRm(executable: string, argv: string[]): boolean {
@@ -41,7 +42,9 @@ export const filesDetector: CommandDetector = (input) => {
     FILE_DELETE_EXECUTABLES.includes(executable) ||
     FILE_WRITE_EXECUTABLES.includes(executable);
 
-  if (!matchesExecutable && !hasGlobalDestructive) {
+  const writesWithRedirection = writtenFiles(argv).length > 0;
+
+  if (!matchesExecutable && !hasGlobalDestructive && !writesWithRedirection) {
     return null;
   }
 
@@ -89,6 +92,15 @@ export const filesDetector: CommandDetector = (input) => {
         category = "destructive_operation";
         suggestedRisk = "high";
       }
+    }
+  }
+
+  // `cat a.json > b.json` reads one file and writes another one. The writing names it.
+  if (writesWithRedirection) {
+    if (!signals.includes("file_write")) signals.push("file_write");
+    if (suggestedRisk === "low") {
+      suggestedRisk = "medium";
+      tool = "file.write";
     }
   }
 

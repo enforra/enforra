@@ -21,6 +21,7 @@ export const NEUTRAL_EXECUTABLES = [
   "[",
   "basename",
   "cd",
+  "command",
   "cut",
   "date",
   "dirname",
@@ -39,6 +40,7 @@ export const NEUTRAL_EXECUTABLES = [
   "test",
   "tr",
   "true",
+  "type",
   "uniq",
   "wait",
   "wc",
@@ -252,6 +254,31 @@ export const INFRA_WRITE_OPERATIONS = [
   "rollback"
 ];
 
+/** What only one of them calls so. `docker restart` is everyday work, and `kubectl rollout restart` changes a service. */
+export const INFRA_OPERATIONS_OF: Readonly<
+  Record<string, { deletes?: readonly string[]; writes?: readonly string[] }>
+> = {
+  docker: { deletes: ["prune"] },
+  helm: { deletes: ["uninstall"], writes: ["install", "upgrade"] },
+  kubectl: {
+    writes: [
+      "annotate",
+      "cordon",
+      "drain",
+      "edit",
+      "label",
+      "patch",
+      "replace",
+      "restart",
+      "scale",
+      "taint",
+      "uncordon",
+      "undo"
+    ]
+  },
+  terraform: { writes: ["import", "taint", "untaint"] }
+};
+
 // ─── Network Defaults ───────────────────────────────────────────────────────
 
 export const NETWORK_DOWNLOAD_EXECUTABLES = ["curl", "wget"];
@@ -282,7 +309,7 @@ export const FILE_READ_EXECUTABLES = ["cat", "less", "head", "tail", "more"];
 
 export const FILE_DELETE_EXECUTABLES = ["rm", "rmdir"];
 
-export const FILE_WRITE_EXECUTABLES = ["cp", "mv", "touch", "mkdir", "dd", "mkfs"];
+export const FILE_WRITE_EXECUTABLES = ["cp", "mv", "touch", "mkdir", "dd", "mkfs", "tee"];
 
 export const SHELL_GLOBAL_DESTRUCTIVE_PATTERNS = ["rm -rf", "rm -fr", "dd if=", "mkfs"];
 
@@ -304,6 +331,33 @@ export const PACKAGE_MUTATION_SUBCOMMANDS = [
   "prune",
   "update",
   "upgrade"
+];
+
+/** They change no packages. Listed so that `npm --fund false install zod` is not taken for `npm false`. */
+export const PACKAGE_OTHER_SUBCOMMANDS = [
+  "audit",
+  "build",
+  "cache",
+  "config",
+  "dev",
+  "info",
+  "init",
+  "link",
+  "list",
+  "login",
+  "ls",
+  "outdated",
+  "pack",
+  "publish",
+  "run",
+  "start",
+  "store",
+  "test",
+  "version",
+  "view",
+  "why",
+  "workspace",
+  "workspaces"
 ];
 
 // ─── Git Defaults ───────────────────────────────────────────────────────────

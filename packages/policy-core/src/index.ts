@@ -3,7 +3,18 @@ import YAML from "yaml";
 import { z } from "zod";
 
 const decisions = ["allow", "block", "require_approval", "log_only"] as const;
-const operators = ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "not_contains"] as const;
+const operators = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "contains",
+  "not_contains",
+  "includes",
+  "not_includes"
+] as const;
 
 export type Decision = (typeof decisions)[number];
 export type ConditionOperator = (typeof operators)[number];
@@ -108,7 +119,7 @@ const conditionSchema = z
   .object({
     field: z.string().min(1),
     operator: z.enum(operators),
-    value: z.union([z.string(), z.number(), z.boolean()])
+    value: z.union([z.string(), z.number(), z.boolean()], "must be a text, a number, true or false")
   })
   .strict()
   .superRefine((condition, context) => {
@@ -144,6 +155,17 @@ const conditionGroupSchema = z
     }
   });
 
+const conditionListSchema = z.array(conditionSchema).min(1);
+
+/** A union would only say "Invalid input", and not in which condition the mistake is. */
+const conditionsSchema = z.unknown().transform((conditions, context): PolicyRule["conditions"] => {
+  const { data, error } = Array.isArray(conditions)
+    ? conditionListSchema.safeParse(conditions)
+    : conditionGroupSchema.safeParse(conditions);
+  error?.issues.forEach((issue) => context.addIssue({ ...issue }));
+  return data;
+});
+
 const matchNameSchema = z
   .string()
   .min(1)
@@ -164,7 +186,7 @@ const policyRuleSchema = z
     description: z.string().optional(),
     priority: z.number().int().positive().optional(),
     match: policyMatchSchema,
-    conditions: z.union([z.array(conditionSchema).min(1), conditionGroupSchema]).optional(),
+    conditions: conditionsSchema.optional(),
     decision: z.enum(decisions)
   })
   .strict()
@@ -203,8 +225,40 @@ export async function loadPolicyFile(path: string): Promise<PolicyFile> {
 }
 
 export function parsePolicyYaml(source: string): PolicyFile {
-  const parsed = YAML.parse(source) as unknown;
-  return policyFileSchema.parse(parsed);
+  return policyFileSchema.parse(readYaml(source));
+}
+
+/** Without quotes, YAML 1.1 reads them as true, false or another number, and YAML 1.2 as a text or as they stand there. */
+const readInTwoWays =
+  /^(?:yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|[-+]?0[0-9_]*[0-9]|[-+]?[0-9]+_[0-9_]*(?:\.[0-9_]*)?|0b[01_]+)$/;
+
+/** A rule with `value: yes` never matched `true` here, and always did in other programs. So nobody has to guess. */
+function readYaml(source: string): unknown {
+  const lineCounter = new YAML.LineCounter();
+  const document = YAML.parseDocument(source, { lineCounter });
+  const [problem] = document.errors;
+  if (problem !== undefined) {
+    throw problem;
+  }
+
+  YAML.visit(document, {
+    Scalar: (_key, { type, source: text = "", range }) => {
+      if (type === "PLAIN" && readInTwoWays.test(text)) {
+        const { line } = lineCounter.linePos(range?.[0] ?? 0);
+        throw new Error(`policy file, line ${line}: ${howToWrite(text)}`);
+      }
+    }
+  });
+  return document.toJS() as unknown;
+}
+
+function howToWrite(text: string): string {
+  const other = /^(?:yes|on)$/i.test(text)
+    ? "true"
+    : /^(?:no|off)$/i.test(text)
+      ? "false"
+      : "the number in the usual way";
+  return `write ${other}, or put "${text}" in quotes. Without quotes, programs read it in two ways`;
 }
 
 export function evaluatePolicy(
@@ -297,7 +351,7 @@ export function evaluatePolicyWithTrace(
 
 function tracePolicyRule(policy: PolicyRule, input: ToolCallInput): PolicyRuleTrace {
   const matchChecks = traceMatchChecks(policy.match, input);
-  const conditionTrace = traceConditions(policy.conditions, input);
+  const conditionTrace = traceConditions(policy, input);
   const checks = [...matchChecks, ...conditionTrace.checks];
   const matchPassed = matchChecks.every((check) => check.passed);
   const matched = matchPassed && conditionTrace.passed;
@@ -384,7 +438,7 @@ interface ConditionTraceResult {
 }
 
 function traceConditions(
-  conditions: PolicyCondition[] | PolicyConditionGroup | undefined,
+  { conditions, decision }: PolicyRule,
   input: ToolCallInput
 ): ConditionTraceResult {
   if (conditions === undefined) {
@@ -396,7 +450,7 @@ function traceConditions(
   }
 
   if (Array.isArray(conditions)) {
-    const checks = conditions.map((condition) => traceConditionCheck(condition, input));
+    const checks = conditions.map((condition) => traceConditionCheck(condition, input, decision));
     return {
       checks,
       failureChecks: checks.filter((check) => !check.passed),
@@ -404,12 +458,13 @@ function traceConditions(
     };
   }
 
-  return traceConditionGroup(conditions, input);
+  return traceConditionGroup(conditions, input, decision);
 }
 
 function traceConditionGroup(
   conditions: PolicyConditionGroup,
-  input: ToolCallInput
+  input: ToolCallInput,
+  decision: Decision
 ): ConditionTraceResult {
   const checks: PolicyCheckTrace[] = [];
   const failureChecks: PolicyCheckTrace[] = [];
@@ -417,7 +472,7 @@ function traceConditionGroup(
 
   if (conditions.all !== undefined) {
     const allChecks = conditions.all.map((condition) =>
-      traceConditionCheck(condition, input, "all")
+      traceConditionCheck(condition, input, decision, "all")
     );
     const allPassed = allChecks.every((check) => check.passed);
     const summary = createConditionGroupCheck("all", allChecks, allPassed);
@@ -430,7 +485,7 @@ function traceConditionGroup(
 
   if (conditions.any !== undefined) {
     const anyChecks = conditions.any.map((condition) =>
-      traceConditionCheck(condition, input, "any")
+      traceConditionCheck(condition, input, decision, "any")
     );
     const anyPassed = anyChecks.some((check) => check.passed);
     const summary = createConditionGroupCheck("any", anyChecks, anyPassed);
@@ -474,10 +529,11 @@ function createConditionGroupCheck(
 function traceConditionCheck(
   condition: PolicyCondition,
   input: ToolCallInput,
+  decision: Decision,
   group?: PolicyConditionGroupOperator
 ): PolicyCheckTrace {
   const actualValue = getPathValue(input, condition.field);
-  const passed = evaluateCondition(condition, actualValue);
+  const passed = evaluateCondition(condition, actualValue, decision);
 
   return {
     type: "condition",
@@ -495,7 +551,11 @@ function traceConditionCheck(
   };
 }
 
-function evaluateCondition(condition: PolicyCondition, actual: unknown): boolean {
+function evaluateCondition(
+  condition: PolicyCondition,
+  actual: unknown,
+  decision: Decision
+): boolean {
   if (actual === undefined) {
     return false;
   }
@@ -504,7 +564,10 @@ function evaluateCondition(condition: PolicyCondition, actual: unknown): boolean
     case "eq":
       return actual === condition.value;
     case "neq":
-      return actual !== condition.value;
+      // Null, a list or an object cannot be compared with a text. That can stop a call, and never let one through.
+      return typeof actual === "object"
+        ? decision === "block" || decision === "require_approval"
+        : actual !== condition.value;
     case "gt":
       return compareNumbers(actual, condition.value, (left, right) => left > right);
     case "gte":
@@ -513,20 +576,17 @@ function evaluateCondition(condition: PolicyCondition, actual: unknown): boolean
       return compareNumbers(actual, condition.value, (left, right) => left < right);
     case "lte":
       return compareNumbers(actual, condition.value, (left, right) => left <= right);
+    // Texts and lists have operators of their own. Otherwise, a model could send a path as a list with one path in it,
+    // and "contains no .env" would be true for that list.
     case "contains":
-      return containsValue(actual, condition.value) === true;
+      return typeof actual === "string" && actual.includes(String(condition.value));
     case "not_contains":
-      return containsValue(actual, condition.value) === false;
+      return typeof actual === "string" && !actual.includes(String(condition.value));
+    case "includes":
+      return Array.isArray(actual) && actual.includes(condition.value);
+    case "not_includes":
+      return Array.isArray(actual) && !actual.includes(condition.value);
   }
-}
-
-/** Looks for a part of a text or an entry of a list. Nothing else can contain a value or be without it. */
-function containsValue(actual: unknown, value: string | number | boolean): boolean | undefined {
-  if (typeof actual === "string") {
-    return actual.includes(String(value));
-  }
-
-  return Array.isArray(actual) ? actual.includes(value) : undefined;
 }
 
 function compareNumbers(

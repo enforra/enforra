@@ -112,7 +112,7 @@ Redacted values are written as:
 [REDACTED]
 ```
 
-Error messages written to audit logs are also redacted. Whatever follows a name such as `password=`, `token:` or `"api_key":` is hidden, and so are bearer tokens and `sk-` or `sk_` style keys of any length.
+Error messages written to audit logs are also redacted. Whatever follows a name such as `password=`, `token:`, `"api_key":` or `AWS_SECRET_ACCESS_KEY=` is hidden, up to the next space or the closing quote. So are cookies, bearer tokens, and `sk-` or `sk_` style keys of any length.
 
 The original `Error` object is preserved in the SDK result returned to the caller. Redaction applies to audit output only.
 

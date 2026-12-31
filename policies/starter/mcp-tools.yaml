@@ -2,7 +2,8 @@ version: 1
 defaults:
   decision: block
 policies:
-  # Your application says in context.approved whether it knows this MCP server.
+  # Your application says in context.approved whether it knows this MCP server. Every rule that lets a tool
+  # run asks for it. So when your application says nothing, the default decision blocks the call.
   # Never read this from args: they come from the model, which could approve itself.
   - id: allow-approved-read-only-tools
     description: Allow approved read-only MCP tools
@@ -20,6 +21,10 @@ policies:
     match:
       agent: mcp-agent
       tool: mcp.write
+    conditions:
+      - field: context.approved
+        operator: eq
+        value: true
     decision: require_approval
 
   - id: block-filesystem-delete
@@ -66,6 +71,9 @@ policies:
       - field: args.path
         operator: contains
         value: /safe/
+      - field: context.approved
+        operator: eq
+        value: true
     decision: allow
 
   - id: require-approval-filesystem-write
@@ -73,6 +81,10 @@ policies:
     match:
       agent: mcp-agent
       tool: mcp.filesystem.write
+    conditions:
+      - field: context.approved
+        operator: eq
+        value: true
     decision: require_approval
 
   - id: block-shell-run-prod
@@ -96,4 +108,7 @@ policies:
       - field: context.environment
         operator: eq
         value: development
+      - field: context.approved
+        operator: eq
+        value: true
     decision: allow

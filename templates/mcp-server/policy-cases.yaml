@@ -38,3 +38,12 @@ cases:
     expect:
       decision: log_only
       matchedPolicyId: log-github-issue
+
+  - name: a path that leads out of the folder is blocked
+    input:
+      agent: mcp-agent
+      tool: filesystem.read
+      args:
+        path: src/../../home/kim/notes.txt
+    expect:
+      decision: block

@@ -17,6 +17,7 @@ import type {
 } from "@enforra/drift-core";
 import { loadPolicyFile } from "@enforra/policy-core";
 import { describeError } from "../errors.js";
+import { printable } from "../printable.js";
 import { parseOptions } from "../options.js";
 import { formatDriftMarkdown, formatDriftText } from "./format.js";
 import type { CliDriftReport } from "./format.js";
@@ -92,7 +93,7 @@ export async function runDriftBaseline(args: string[], io: DriftCliIo = {}): Pro
       manifest = parseToolManifest(contents);
     } catch (error) {
       stderr.error(
-        `Invalid tool manifest: ${error instanceof Error ? error.message : String(error)}`
+        `Invalid tool manifest: ${printable(error instanceof Error ? error.message : String(error))}`
       );
       return 1;
     }
@@ -172,7 +173,7 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
       manifest = parseToolManifest(toolsContents);
     } catch (error) {
       stderr.error(
-        `Invalid tool manifest: ${error instanceof Error ? error.message : String(error)}`
+        `Invalid tool manifest: ${printable(error instanceof Error ? error.message : String(error))}`
       );
       return 1;
     }
@@ -272,7 +273,7 @@ export async function runDriftCheck(args: string[], io: DriftCliIo = {}): Promis
     }
 
     for (const notice of result.notices) {
-      stderr.error(`Note: ${notice}`);
+      stderr.error(`Note: ${printable(notice)}`);
     }
     if (riskProfile === undefined && failOn !== "none" && result.drifts.length > 0) {
       stderr.error(

@@ -80,7 +80,7 @@ Do you want it? The [plugins](plugins/README.md) connect Claude Code, LangChain,
 npm install @enforra/sdk-node
 ```
 
-The package is an ES module: use `import`, not `require`.
+The package is an ES module: use `import`. From Node.js 20.19 on, `require()` works too.
 
 ### MCP (Model Context Protocol) Integration
 
@@ -339,7 +339,7 @@ policies:
     decision: require_approval
 ```
 
-Conditions use dot paths rooted at `args` or `context`, such as `args.amount`, `args.recipient`, or `context.environment`. Supported operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, and `not_contains`. Conditions can be written as a flat array where every condition must pass, or grouped with `all` and `any`. Policies can optionally set `priority`; lower numbers evaluate first.
+Conditions use dot paths rooted at `args` or `context`, such as `args.amount`, `args.recipient`, or `context.environment`. Supported operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains` and `not_contains` for texts, and `includes` and `not_includes` for lists. Conditions can be written as a flat array where every condition must pass, or grouped with `all` and `any`. Policies can optionally set `priority`; lower numbers evaluate first.
 
 ## The four decisions
 
@@ -463,7 +463,7 @@ We are actively looking for feedback from developers building production AI agen
 - Community and design partner conversations: see [SUPPORT.md](SUPPORT.md).
 - Security-sensitive feedback: email security@enforra.com.
 
-Slack and Discord links live in [SUPPORT.md](SUPPORT.md).
+The link to our Slack community is in [SUPPORT.md](SUPPORT.md).
 
 ## Roadmap
 

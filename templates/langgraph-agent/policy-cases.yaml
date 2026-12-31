@@ -28,3 +28,12 @@ cases:
     expect:
       decision: require_approval
       matchedPolicyId: require-approval-terminal
+
+  - name: a path that leads out of the folder is blocked
+    input:
+      agent: langgraph-agent
+      tool: filesystem.read
+      args:
+        path: src/../../home/kim/notes.txt
+    expect:
+      decision: block

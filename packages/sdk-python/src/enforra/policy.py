@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import difflib
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -20,11 +21,24 @@ ConditionOperator = Literal[
     "lte",
     "contains",
     "not_contains",
+    "includes",
+    "not_includes",
 ]
 ConditionGroupOperator = Literal["all", "any"]
 
 VALID_DECISIONS = {"allow", "block", "require_approval", "log_only"}
-VALID_OPERATORS = {"eq", "neq", "gt", "gte", "lt", "lte", "contains", "not_contains"}
+VALID_OPERATORS = {
+    "eq",
+    "neq",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+    "contains",
+    "not_contains",
+    "includes",
+    "not_includes",
+}
 NUMERIC_OPERATORS = {"gt", "gte", "lt", "lte"}
 
 # In a match, "*" stands for every agent or every tool.
@@ -197,8 +211,8 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
     _check_fields(match_raw, MATCH_FIELDS, f"policy {rule_id} match")
 
     match = PolicyMatch(
-        agent=_optional_agent_name(match_raw.get("agent")),
-        tool=_optional_non_empty_string(match_raw.get("tool"), "match.tool"),
+        agent=_optional_name(match_raw.get("agent"), "match.agent"),
+        tool=_optional_name(match_raw.get("tool"), "match.tool"),
     )
 
     if match.agent is None and match.tool is None and raw.get("conditions") is None:
@@ -279,8 +293,8 @@ def _parse_condition(raw: Any, rule_id: str) -> PolicyCondition:
         raise ValueError(
             f"policy {rule_id} condition operator must be one of {sorted(VALID_OPERATORS)}"
         )
-    if not isinstance(value, (str, int, float, bool)) or value != value:  # only NaN is not itself
-        raise ValueError(f"policy {rule_id} condition value must be string, number, or boolean")
+    if not isinstance(value, (str, int, float, bool)) or (isinstance(value, float) and not math.isfinite(value)):
+        raise ValueError(f"policy {rule_id} condition value must be a text, a finite number, or a boolean")
     if operator in NUMERIC_OPERATORS and not _is_number(value):
         raise ValueError(f"policy {rule_id} operator {operator} needs a number without quotes")
     return PolicyCondition(field=field, operator=operator, value=value)
@@ -298,33 +312,31 @@ def _policy_matches(
         return False
     if policy.match.tool is not None and policy.match.tool != "*" and policy.match.tool != tool_name:
         return False
-    return _conditions_match(policy.conditions, args=args, context=context)
+    return _conditions_match(policy, args=args, context=context)
 
 
 def _conditions_match(
-    conditions: tuple[PolicyCondition, ...] | PolicyConditionGroup | None,
-    *,
-    args: dict[str, Any],
-    context: dict[str, Any] | None,
+    policy: PolicyRule, *, args: dict[str, Any], context: dict[str, Any] | None
 ) -> bool:
+    def is_met(condition: PolicyCondition) -> bool:
+        return _evaluate_condition(condition, args=args, context=context, decision=policy.decision)
+
+    conditions = policy.conditions
     if conditions is None:
         return True
     if isinstance(conditions, tuple):
-        return all(_evaluate_condition(condition, args=args, context=context) for condition in conditions)
-
-    if conditions.all is not None and not all(
-        _evaluate_condition(condition, args=args, context=context) for condition in conditions.all
-    ):
+        return all(map(is_met, conditions))
+    if conditions.all is not None and not all(map(is_met, conditions.all)):
         return False
-    if conditions.any is not None and not any(
-        _evaluate_condition(condition, args=args, context=context) for condition in conditions.any
-    ):
-        return False
-    return True
+    return conditions.any is None or any(map(is_met, conditions.any))
 
 
 def _evaluate_condition(
-    condition: PolicyCondition, *, args: dict[str, Any], context: dict[str, Any] | None
+    condition: PolicyCondition,
+    *,
+    args: dict[str, Any],
+    context: dict[str, Any] | None,
+    decision: Decision,
 ) -> bool:
     actual = _get_path_value(condition.field, args=args, context=context)
     if actual is _MISSING:
@@ -333,6 +345,9 @@ def _evaluate_condition(
     if condition.operator == "eq":
         return _is_same_value(actual, condition.value)
     if condition.operator == "neq":
+        # None, a list or an object cannot be compared with a text. That can stop a call, and never let one through.
+        if not isinstance(actual, (str, bool)) and not _is_number(actual):
+            return decision in {"block", "require_approval"}
         return not _is_same_value(actual, condition.value)
     if condition.operator == "gt":
         return _compare_numbers(actual, condition.value, lambda left, right: left > right)
@@ -342,20 +357,18 @@ def _evaluate_condition(
         return _compare_numbers(actual, condition.value, lambda left, right: left < right)
     if condition.operator == "lte":
         return _compare_numbers(actual, condition.value, lambda left, right: left <= right)
+    # Texts and lists have operators of their own. Otherwise, a model could send a path as a list with one path in it,
+    # and "contains no .env" would be true for that list.
     if condition.operator == "contains":
-        return _contains_value(actual, condition.value) is True
+        return isinstance(actual, str) and _as_text(condition.value) in actual
     if condition.operator == "not_contains":
-        return _contains_value(actual, condition.value) is False
+        return isinstance(actual, str) and _as_text(condition.value) not in actual
+    if condition.operator in {"includes", "not_includes"}:
+        if not isinstance(actual, (list, tuple, set, frozenset)):
+            return False
+        has_it = any(_is_same_value(entry, condition.value) for entry in actual)
+        return has_it if condition.operator == "includes" else not has_it
     raise ValueError(f"unsupported operator {condition.operator}")
-
-
-def _contains_value(actual: Any, value: str | int | float | bool) -> bool | None:
-    """Looks for a part of a text or an entry of a list. Nothing else can contain a value or be without it."""
-    if isinstance(actual, str):
-        return _as_text(value) in actual
-    if isinstance(actual, (list, tuple, set, frozenset)):
-        return any(_is_same_value(entry, value) for entry in actual)
-    return None
 
 
 def _is_number(value: Any) -> bool:
@@ -436,11 +449,11 @@ def _check_fields(raw: dict[Any, Any], known: tuple[str, ...], where: str) -> No
             raise ValueError(f'{where} has an empty field "{name}"')
 
 
-def _optional_agent_name(value: Any) -> str | None:
-    name = _optional_non_empty_string(value, "match.agent")
+def _optional_name(value: Any, field: str) -> str | None:
+    name = _optional_non_empty_string(value, field)
     if name is not None and name != ANY_NAME and ANY_NAME in name:
         raise ValueError(
-            f'match.agent "{name}": patterns are not supported, use the exact name, or "*" for all'
+            f'{field} "{name}": patterns are not supported, use the exact name, or "*" for all'
         )
     return name
 

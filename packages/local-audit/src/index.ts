@@ -247,7 +247,9 @@ async function readLastIntegrityHash(path: string): Promise<string | null> {
     );
   }
   if (!isPlainObject(parsed) || !isAuditEventIntegrity(parsed.integrity)) {
-    throw new Error("existing audit log does not contain integrity metadata");
+    throw new Error(
+      "existing audit log does not contain integrity metadata: use a new file for the hash chain"
+    );
   }
 
   return parsed.integrity.hash;

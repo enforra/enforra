@@ -158,10 +158,12 @@ Supported operators:
 - `lte`
 - `contains`
 - `not_contains`
+- `includes`
+- `not_includes`
 
 Numeric comparison operators require numeric input values.
 
-`contains` and `not_contains` look for a part of a text, or for a whole entry of a list.
+`contains` and `not_contains` look for a part of a text. `includes` and `not_includes` look for a whole entry of a list.
 
 ## First Matching Policy Wins
 

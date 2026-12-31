@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePolicyYaml } from "@enforra/policy-core";
 import { describe, expect, it } from "vitest";
@@ -47,12 +47,13 @@ describe("policies in this repository", () => {
     ).toEqual([]);
   });
 
-  it("have test cases wherever people start from them", () => {
+  it("all have test cases, and all test cases have a policy", () => {
     const tested = new Set(pairs.map(({ policy }) => policy));
-    const copied = policyFiles.filter((path) => /\/(policy-packs|templates)\//.test(path));
 
-    expect(copied.length).toBeGreaterThan(8);
-    expect(copied.filter((path) => !tested.has(path)).map((path) => basename(path))).toEqual([]);
+    expect(policyFiles.length).toBeGreaterThan(20);
+    expect(
+      policyFiles.filter((path) => !tested.has(path)).map((path) => relative(root, path))
+    ).toEqual([]);
     expect(casesFiles.filter((path) => !pairs.some(({ cases }) => cases === path))).toEqual([]);
   });
 });

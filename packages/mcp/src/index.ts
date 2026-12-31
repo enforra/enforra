@@ -6,12 +6,23 @@ type McpTextContent = {
   text: string;
 };
 
-/** A picture, a sound, a link or a resource. It is passed on as the tool has made it. */
-type McpOtherContent = {
-  type: "image" | "audio" | "resource" | "resource_link";
-  [field: string]: unknown;
+/** Other fields, such as `annotations`, are passed on as the tool has made them. */
+type McpOtherFields = { [field: string]: unknown };
+type McpMediaContent = McpOtherFields & {
+  type: "image" | "audio";
+  data: string;
+  mimeType: string;
 };
-export type McpContent = McpTextContent | McpOtherContent;
+type McpLinkContent = McpOtherFields & {
+  type: "resource_link";
+  uri: string;
+  name: string;
+};
+type McpResourceContent = McpOtherFields & {
+  type: "resource";
+  resource: McpOtherFields & ({ uri: string; text: string } | { uri: string; blob: string });
+};
+export type McpContent = McpTextContent | McpMediaContent | McpLinkContent | McpResourceContent;
 
 type SuccessfulDecision = "allow" | "log_only";
 type McpLikeResult = {
@@ -21,11 +32,12 @@ type McpLikeResult = {
   isError?: boolean;
 };
 
-const otherContentTypes: ReadonlySet<unknown> = new Set([
-  "image",
-  "audio",
-  "resource",
-  "resource_link"
+/** Without these fields, a client of the official MCP SDK refuses the whole answer. */
+const requiredFields: ReadonlyMap<unknown, readonly string[]> = new Map([
+  ["text", ["text"]],
+  ["image", ["data", "mimeType"]],
+  ["audio", ["data", "mimeType"]],
+  ["resource_link", ["uri", "name"]]
 ]);
 
 /**
@@ -385,9 +397,14 @@ function isMcpContent(value: unknown): value is McpContent {
     return false;
   }
 
-  return value["type"] === "text"
-    ? typeof value["text"] === "string"
-    : otherContentTypes.has(value["type"]);
+  const { type, resource } = value;
+  return type === "resource"
+    ? hasTexts(resource, ["uri", "text"]) || hasTexts(resource, ["uri", "blob"])
+    : requiredFields.has(type) && hasTexts(value, requiredFields.get(type) ?? []);
+}
+
+function hasTexts(value: unknown, fields: readonly string[]): boolean {
+  return isRecord(value) && fields.every((field) => typeof value[field] === "string");
 }
 
 function isRecord(value: unknown): value is JsonObject {

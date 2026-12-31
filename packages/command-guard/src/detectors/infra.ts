@@ -1,10 +1,11 @@
 import {
   DEFAULT_INFRA_COMMANDS,
   INFRA_DELETE_OPERATIONS,
+  INFRA_OPERATIONS_OF,
   INFRA_READ_OPERATIONS,
   INFRA_WRITE_OPERATIONS
 } from "../defaults.js";
-import { wordsAfterOptions } from "../parts.js";
+import { programName, wordsAfterOptions } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
 export const infraDetector: CommandDetector = (input) => {
@@ -36,6 +37,9 @@ function findChange(
   argv: string[],
   { skipsFirst, hasLongNames }: { skipsFirst: boolean; hasLongNames: boolean }
 ): "delete_operation" | "write_operation" | undefined {
+  // As in `aws s3 sync dist s3://bucket --delete` and `terraform apply -destroy`.
+  const deletesByOption = argv.some((word) => /^--?(?:delete|destroy)/.test(word));
+  const { deletes = [], writes = [] } = INFRA_OPERATIONS_OF[programName(argv[0])] ?? {};
   const words = wordsAfterOptions(argv)
     .slice(skipsFirst ? 1 : 0)
     .flatMap((word) => word.split(/\s+/))
@@ -44,9 +48,11 @@ function findChange(
   for (const word of words) {
     // "delete" in "delete-bucket"
     const operation = hasLongNames ? (word.split("-")[0] ?? "") : word;
-    if (INFRA_DELETE_OPERATIONS.includes(operation)) return "delete_operation";
-    if (INFRA_WRITE_OPERATIONS.includes(operation)) return "write_operation";
+    if ([...INFRA_DELETE_OPERATIONS, ...deletes].includes(operation)) return "delete_operation";
+    if ([...INFRA_WRITE_OPERATIONS, ...writes].includes(operation)) {
+      return deletesByOption ? "delete_operation" : "write_operation";
+    }
     if (INFRA_READ_OPERATIONS.includes(operation)) return undefined;
   }
-  return undefined;
+  return deletesByOption ? "delete_operation" : undefined;
 }
