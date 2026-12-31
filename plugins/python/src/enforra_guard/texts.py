@@ -171,8 +171,11 @@ class Keeper:
     def _keep(self, kind: str, text: str) -> str:
         """With the fingerprint, Enforra can tell two texts apart. Without the API key nobody can guess the text from it."""
         self.kept.append(text)
-        digest = hmac.new(self._api_key.encode(), text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
-        return f"[{kind}: {len(text)} characters, fingerprint {digest[:16]}]"
+        return f"[{kind}: {len(text)} characters, fingerprint {fingerprint(self._api_key, text)}]"
+
+
+def fingerprint(api_key: str, text: str) -> str:
+    return hmac.new(api_key.encode(), text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16]
 
 
 def placeholders(value: Any) -> set[str]:

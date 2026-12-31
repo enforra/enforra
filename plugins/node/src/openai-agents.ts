@@ -8,6 +8,8 @@
  * It also covers the agents this one hands off to. Call it last, when the agents have all their tools.
  * Needs @openai/agents 0.14 or newer.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+import { isDeepStrictEqual } from "node:util";
 import {
   Agent,
   invokeFunctionTool,
@@ -112,14 +114,57 @@ function guardedTool(tool: AnyFunctionTool, member: string, guard: Guard): AnyFu
     }
   };
 
+  // The SDK keeps on this function from which MCP server a tool is, and finds mcpConfig.toolNeedsApproval with it.
+  for (const key of Object.getOwnPropertySymbols(original.invoke)) {
+    Object.defineProperty(
+      invoke,
+      key,
+      Object.getOwnPropertyDescriptor(original.invoke, key) as PropertyDescriptor
+    );
+  }
+
   const guarded = Object.create(Object.getPrototypeOf(original), {
     ...Object.getOwnPropertyDescriptors(original),
     invoke: { value: invoke, enumerable: true, writable: true, configurable: true },
+    needsApproval: {
+      value: asksAsBefore(original),
+      enumerable: true,
+      writable: true,
+      configurable: true
+    },
     // The time a person takes to answer is not the tool's. invokeFunctionTool() above keeps the limit of the original.
     timeoutMs: { value: undefined, enumerable: true, writable: true, configurable: true }
   }) as AnyFunctionTool;
   originals.set(guarded, original);
   return guarded;
+}
+
+/**
+ * Your own `needsApproval` of the SDK. It gets the arguments as the tool would, and the SDK only fills in what was left
+ * out when it knows the `invoke` of the tool. The SDK's own function for "always" and "never" looks at no arguments.
+ */
+function asksAsBefore(original: AnyFunctionTool): AnyFunctionTool["needsApproval"] {
+  const { needsApproval, parameters } = original;
+  if (needsApproval.length === 0) return needsApproval;
+  return (context, input, ...more) =>
+    needsApproval.call(original, context, withDefaults(parameters, input), ...more);
+}
+
+/** An argument that was left out has the value that the tool would get. */
+function withDefaults(schema: unknown, value: unknown): unknown {
+  if (!isRecord(schema)) return value;
+  if (Array.isArray(value)) return value.map((item) => withDefaults(schema.items, item));
+  if (!isRecord(value) || !isRecord(schema.properties)) return value;
+  const filled = { ...value };
+  for (const [name, inner] of Object.entries(schema.properties)) {
+    if (filled[name] !== undefined) filled[name] = withDefaults(inner, filled[name]);
+    else if (isRecord(inner) && "default" in inner) filled[name] = structuredClone(inner.default);
+  }
+  return filled;
+}
+
+function isRecord(value: unknown): value is Args {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parse(input: string): Args {
@@ -148,6 +193,14 @@ const guardedServers = new WeakMap<
   { guard: Guard; server: Pick<MCPServer, "callTool" | "callToolResult" | "listTools"> }
 >();
 
+/** The callTool() of the SDK calls callToolResult(). That is one call, and it was checked already. */
+const checked = new AsyncLocalStorage<{
+  server: MCPServer;
+  toolName: string;
+  args: Args | null;
+  isUsed: boolean;
+}>();
+
 /** Every call of an MCP tool goes through callTool() or callToolResult() of its server. */
 function guardServer(server: MCPServer, guard: Guard): void {
   const earlier = guardedServers.get(server);
@@ -163,10 +216,7 @@ function guardServer(server: MCPServer, guard: Guard): void {
     listTools: server.listTools.bind(server)
   };
   guardedServers.set(server, { guard, server: original });
-  const name = server.name
-    .replace(/\/\/[^/@\s]*@/u, "//")
-    .split("?")[0]
-    ?.slice(0, 256); // an address may hold a password
+  const name = guard.nameOfServer(server.name);
 
   /** `blocked` is what a server answers when a tool did not work. The model gets the text and can go on. */
   async function ask<Result>(
@@ -195,20 +245,34 @@ function guardServer(server: MCPServer, guard: Guard): void {
     ask(
       toolName,
       args,
-      (effective) => original.callTool(toolName, effective, ...more),
+      (effective) =>
+        checked.run({ server, toolName, args: effective, isUsed: false }, () =>
+          original.callTool(toolName, effective, ...more)
+        ),
       more[1]?.signal,
       (text) => [{ type: "text", text }]
     );
   const { callToolResult } = original;
   if (callToolResult) {
-    server.callToolResult = (toolName, args, ...more) =>
-      ask(
+    server.callToolResult = (toolName, args, ...more) => {
+      const call = checked.getStore();
+      if (
+        call?.isUsed === false &&
+        call.server === server &&
+        call.toolName === toolName &&
+        isDeepStrictEqual(call.args, args)
+      ) {
+        call.isUsed = true;
+        return callToolResult(toolName, args, ...more);
+      }
+      return ask(
         toolName,
         args,
         (effective) => callToolResult(toolName, effective, ...more),
         more[1]?.signal,
         (text) => ({ content: [{ type: "text", text }], isError: true })
       );
+    };
   }
   server.listTools = async () => {
     const tools = await original.listTools();
@@ -218,7 +282,8 @@ function guardServer(server: MCPServer, guard: Guard): void {
         description: tool.description,
         inputSchema: tool.inputSchema as Args | undefined,
         system: name
-      }))
+      })),
+      { watch: true }
     );
     return tools;
   };

@@ -97,6 +97,7 @@ The fingerprint shows whether two texts are the same.
 - names, addresses, amounts, titles, file paths, web addresses, commands and search words
 - the name of the tool and of the agent, and the names, descriptions and parameters of its tools
 - what you pass as `context`
+- the name of an MCP server. When that is its address: without a password, without what stands behind `?`, and with a fingerprint in place of a key in its path
 - for an approved call: whether it worked, and the type of the error if it did not
 
 **Never sent:** what a tool returned, the text of an error, your prompts and what the model says. The texts in the arguments are only sent when you say so.
@@ -199,18 +200,18 @@ grep -c "Hi Jane" enforra-sent.jsonl   # 0
 
 Pass them to `enforraMiddleware`, `protect` or `new Guard`, or set the variable.
 
-|                          | Variable                        |                                                                                                                 |
-| :----------------------- | :------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
-| `agentKey`               | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                                           |
-| `apiKey`                 | `ENFORRA_API_KEY`               |                                                                                                                 |
-| `environment`            | `ENFORRA_AGENT_ENVIRONMENT`     | `development` unless you say otherwise                                                                          |
-| `approvalTimeoutSeconds` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                                                     |
-| `apiBase`                | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                                              |
-| `context`                |                                 | facts your rules can look at, such as `{ team: 'billing' }`. They are sent as they are                          |
-| `commandFolder`          |                                 | the folder in which your tools run commands. Then [the scripts they start are looked into](#what-a-script-does) |
-| `send`                   |                                 | texts that are sent after all, such as `['body']`                                                               |
-| `hide`                   |                                 | more arguments whose value stays with you                                                                       |
-| `sentLog`                | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                                                     |
+|                          | Variable                        |                                                                                                                          |
+| :----------------------- | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
+| `agentKey`               | `ENFORRA_AGENT_KEY`             | the name of the agent                                                                                                    |
+| `apiKey`                 | `ENFORRA_API_KEY`               |                                                                                                                          |
+| `environment`            | `ENFORRA_AGENT_ENVIRONMENT`     | such as `production`. Without it, the `environment` in `context` counts, and otherwise `development`                     |
+| `approvalTimeoutSeconds` | `ENFORRA_APPROVAL_WAIT_SECONDS` | how long to wait for a person, 600 unless you say otherwise                                                              |
+| `apiBase`                | `ENFORRA_API_BASE`              | only for Enforra in your own cloud                                                                                       |
+| `context`                |                                 | facts your rules can look at, such as `{ team: 'billing' }`. They are sent as they are                                   |
+| `commandFolder`          |                                 | the folder in which your tools run commands. Then [the scripts they start are looked into](#what-a-script-does)          |
+| `send`                   |                                 | texts that are sent after all, such as `['body']`                                                                        |
+| `hide`                   |                                 | more arguments whose value stays with you, such as `['customer_name', 'customer.iban']`. Of a path, the last word counts |
+| `sentLog`                | `ENFORRA_SENT_LOG`              | a file on your computer that shows everything that was sent                                                              |
 
 What the package has to say goes to `console.warn`. Behind a company proxy, set `NODE_USE_ENV_PROXY=1` next to `HTTPS_PROXY`. Node.js 22.21 or 24 and newer understand it.
 
@@ -219,6 +220,7 @@ What the package has to say goes to `console.warn`. Behind a company proxy, set 
 - Tools that the model provider runs on its own servers, such as web search. An agent with such a tool does not start, until you remove it or say that you know: `unchecked: ['web_search']`.
 - OpenAI: the tools for a shell, a computer and patches, and `SandboxAgent`. The same rule applies. Realtime agents were not tested.
 - OpenAI: an agent you turned into a tool with `asTool()`. Its own tools are out of reach from outside, so call `protect` on that agent first, then name the tool in `unchecked` of the other one.
+- Two tools with the same name, for example of two MCP servers. Enforra knows the first one, and its rules count for both. The package says so once.
 - Arguments of more than about 120 KB. Such a call is blocked. Texts that stay with you do not count.
 
 LangChain only: errors of your tools go to the model as a message, as they do without middleware. If another middleware has to see the error itself, such as `toolRetryMiddleware`, set `throwToolErrors: true`.

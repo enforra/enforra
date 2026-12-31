@@ -30,7 +30,7 @@ import * as claudeCode from "./claude-code.mjs";
 import * as codex from "./codex.mjs";
 import { lookIntoScripts } from "./scripts.mjs";
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const POLL_MS = 2_000;
 const MAX_BODY_BYTES = 128 * 1024; // the most Enforra reads in one request
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -46,9 +46,9 @@ const API_BASE = withoutSlash(
 );
 const AGENT_KEY = option("AGENT_KEY", agent.KEY);
 const ENVIRONMENT = option("ENVIRONMENT", "development");
-const CHECK_READS = option("CHECK_READS", "true") !== "false";
-const APPROVAL_MINUTES = Math.min(Math.max(Number(option("APPROVAL_MINUTES", "5")) || 0, 0), 60);
-const HIDE = namesIn(option("HIDE"));
+const CHECK_READS = !/^(?:false|no|off|0)$/iu.test(option("CHECK_READS", "true"));
+const APPROVAL_MINUTES = minutesIn(option("APPROVAL_MINUTES"));
+const HIDE = namesIn(option("HIDE"), "or the last word"); // "customer.iban" hides every iban
 const SEND = namesIn(option("SEND"));
 const SENT_LOG = option("SENT_LOG", process.env.ENFORRA_SENT_LOG).replace(
   /^~(?=[/\\])/u,
@@ -141,7 +141,7 @@ function isChecked(tool) {
 
 /** Returns nothing when the agent may go on as usual. */
 async function check(event) {
-  const { tool, input, texts: left = [], problem } = agent.callIn(event);
+  const { tool, input, texts: left = [], problem } = callIn(event);
   const { sent, texts, names } = withoutTexts(tool, input);
   const summary = targetSummary(input, sent);
   const script = await factsAboutScripts(event);
@@ -211,6 +211,22 @@ async function check(event) {
     };
   }
   return changed && { changed };
+}
+
+/**
+ * When the arguments of a model are no valid JSON, because they were cut off for example, Codex hands them over as one
+ * text. Nobody can tell what is a message in there. So all of it stays here, and the call stops under protection.
+ */
+function callIn(event) {
+  const { tool_input: given } = event;
+  if (given === undefined || given === null || isObject(given)) return agent.callIn(event);
+  const { tool } = agent.callIn({ ...event, tool_input: {} });
+  return {
+    tool,
+    input: {},
+    texts: [typeof given === "string" ? given : JSON.stringify(given)],
+    problem: "the arguments are not a JSON object, so they could not be checked."
+  };
 }
 
 /**
@@ -712,6 +728,9 @@ function mcpNamesIn({ tool_name: name }) {
 /** The name of a tool in the characters Enforra accepts. */
 function toolId(name) {
   const cleaned = name.replace(/[^A-Za-z0-9._:-]/gu, "_");
+  // Without a fingerprint, all tools with Chinese names would be "____", and share their rules.
+  if (/(?![\x00-\x7F])[\p{L}\p{N}]/u.test(name))
+    return `${cleaned.slice(0, 119)}-${shortHash(name).slice(0, 8)}`;
   return cleaned.length <= 128 ? cleaned : `${cleaned.slice(0, 111)}-${shortHash(cleaned)}`;
 }
 
@@ -885,13 +904,16 @@ function words(text) {
 }
 
 /** What you entered in a setting: names, separated by commas. */
-function namesIn(text) {
-  return new Set(
-    text
-      .split(",")
-      .map((name) => sameName(name.trim()))
-      .filter(Boolean)
-  );
+function namesIn(text, orLastWord) {
+  const names = text.split(",").map((name) => name.trim());
+  const more = orLastWord ? names.map((name) => name.slice(name.lastIndexOf(".") + 1)) : [];
+  return new Set([...names, ...more].map(sameName).filter(Boolean));
+}
+
+/** "10" and "10m" are ten minutes. 60 are the most, and 5 when there is no number. */
+function minutesIn(text) {
+  const minutes = Number.parseFloat(text);
+  return Number.isNaN(minutes) ? 5 : Math.min(Math.max(minutes, 0), 60);
 }
 
 function isObject(value) {

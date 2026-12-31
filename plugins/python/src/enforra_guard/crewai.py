@@ -10,6 +10,10 @@ Needs crewai 1.15.5 or newer.
 
 from __future__ import annotations
 
+import functools
+import inspect
+from collections.abc import Callable
+from contextvars import ContextVar
 from typing import Any
 
 from crewai.events import AgentExecutionStartedEvent, LiteAgentExecutionStartedEvent, crewai_event_bus
@@ -29,6 +33,8 @@ _guard: Guard | None = None
 # The calls that are running now: the permit, or why there is none. CrewAI gives both hooks the same dict of arguments,
 # which is how the second hook finds what the first one learned. The dict is kept so that its id stays taken.
 _open: dict[int, tuple[dict[str, Any], Permit | str]] = {}
+# One entry for each run of the tool since a person said yes to this call. None when nobody was asked.
+_runs: ContextVar[list[bool] | None] = ContextVar("enforra_runs", default=None)
 
 
 def protect(agent_key: str | None = None, **settings: Any) -> Guard:
@@ -63,20 +69,66 @@ def _before(call: Any) -> bool | None:
     except Exception as error:
         outcome = f"Blocked by Enforra: the check itself failed ({type(error).__name__})."
     _open[id(args)] = (args, outcome)
+    is_approved = isinstance(outcome, Permit) and outcome.binding is not None
+    _runs.set([] if is_approved else None)
+    if is_approved and call.tool:
+        _run_once(call.tool)
     return False if isinstance(outcome, str) else None
 
 
 def _after(call: Any) -> str | None:
     """Reports an approved call, or tells the agent why its call was blocked."""
     _, outcome = _open.pop(id(call.tool_input), (None, None))
+    _runs.set(None)
     if isinstance(outcome, Permit) and _guard:
         _guard.report(outcome, _failure(call.raw_tool_result))
     return outcome if isinstance(outcome, str) else None
 
 
+def _run_once(tool: Any) -> None:
+    """When a model writes its calls as text, CrewAI runs a tool that raised up to six times. A yes is for one run."""
+    func = getattr(tool, "func", None)
+    if not callable(func) or hasattr(func, "enforra_once"):
+        return
+
+    def count() -> None:
+        runs = _runs.get()
+        if runs is None:
+            return
+        if runs:
+            raise Blocked("the tool failed, and the approval was for one run. Make the call again to ask for a new one.")
+        runs.append(True)
+
+    tool.func = _counted(func, count)
+    tool.func.enforra_once = True
+
+
+def _counted(func: Callable[..., Any], count: Callable[[], None]) -> Any:
+    if inspect.iscoroutinefunction(func):
+
+        @functools.wraps(func)
+        async def later(*args: Any, **options: Any) -> Any:
+            count()
+            return await func(*args, **options)
+
+        return later
+
+    @functools.wraps(func)
+    def now(*args: Any, **options: Any) -> Any:
+        count()
+        return func(*args, **options)
+
+    return now
+
+
 def _failure(result: Any) -> str | None:
     """CrewAI hands the errors of a tool to its hooks as text, or as a ToolFailure."""
     text = result.lstrip() if isinstance(result, str) else ""
+    # Then CrewAI has answered itself, because of a usage limit or for the same call twice in a row.
+    if "usage limit" in text[:300] and "cannot be used anymore" in text[:300]:
+        return "NotRun"
+    if text.startswith("I tried reusing the same input"):
+        return "NotRun"
     if text.startswith(("Error executing tool", "I encountered an error while trying to use the tool")):
         return "ToolError"
     return "ToolError" if type(result).__name__ == "ToolFailure" else None
