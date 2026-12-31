@@ -44,6 +44,25 @@ Evaluation behavior:
 6. If no policy matches, Enforra uses `defaults.decision`.
 7. If no default decision is configured, Enforra returns `block`.
 
+## Texts and lists
+
+In a text, `contains` and `not_contains` look for a part of it. In a list, they look for a whole entry: `["package_install"]` contains `package_install`, but not `package`.
+
+So a rule can use the signals that [`@enforra/command-guard`](../packages/command-guard/README.md) finds in a command:
+
+```yaml
+- id: approve-package-changes
+  match:
+    tool: terminal.run
+  conditions:
+    - field: args.signals
+      operator: contains
+      value: package_mutation
+  decision: require_approval
+```
+
+For a number, an object or a missing value, neither of the two is met.
+
 ## A policy that cannot work does not load
 
 A `block` rule that never matches is worse than an error, because nobody notices it. So a policy is refused when it is loaded, with the place of the mistake, if it has for example:
@@ -64,7 +83,7 @@ A condition is only met when the value is there and has the right type. Otherwis
 | no `amount` at all, or another name such as `total` | not met                  |
 | `amount: "900"`, a text                             | not met                  |
 
-`contains` and `not_contains` look into texts. For a list, neither of them is met. `null` is a value: it is not equal to anything, so `neq` is met.
+`null` is a value: it is not equal to anything, so `neq` is met.
 
 So do not rely on a `block` rule alone. Let `defaults.decision` be `block`, and allow what you know:
 

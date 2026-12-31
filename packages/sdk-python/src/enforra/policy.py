@@ -343,10 +343,19 @@ def _evaluate_condition(
     if condition.operator == "lte":
         return _compare_numbers(actual, condition.value, lambda left, right: left <= right)
     if condition.operator == "contains":
-        return isinstance(actual, str) and _as_text(condition.value) in actual
+        return _contains_value(actual, condition.value) is True
     if condition.operator == "not_contains":
-        return isinstance(actual, str) and _as_text(condition.value) not in actual
+        return _contains_value(actual, condition.value) is False
     raise ValueError(f"unsupported operator {condition.operator}")
+
+
+def _contains_value(actual: Any, value: str | int | float | bool) -> bool | None:
+    """Looks for a part of a text or an entry of a list. Nothing else can contain a value or be without it."""
+    if isinstance(actual, str):
+        return _as_text(value) in actual
+    if isinstance(actual, (list, tuple, set, frozenset)):
+        return any(_is_same_value(entry, value) for entry in actual)
+    return None
 
 
 def _is_number(value: Any) -> bool:

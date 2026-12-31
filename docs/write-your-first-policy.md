@@ -161,7 +161,7 @@ Supported operators:
 
 Numeric comparison operators require numeric input values.
 
-`contains` and `not_contains` operate on string input values.
+`contains` and `not_contains` look for a part of a text, or for a whole entry of a list.
 
 ## First Matching Policy Wins
 

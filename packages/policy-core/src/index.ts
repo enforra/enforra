@@ -514,10 +514,19 @@ function evaluateCondition(condition: PolicyCondition, actual: unknown): boolean
     case "lte":
       return compareNumbers(actual, condition.value, (left, right) => left <= right);
     case "contains":
-      return typeof actual === "string" && actual.includes(String(condition.value));
+      return containsValue(actual, condition.value) === true;
     case "not_contains":
-      return typeof actual === "string" && !actual.includes(String(condition.value));
+      return containsValue(actual, condition.value) === false;
   }
+}
+
+/** Looks for a part of a text or an entry of a list. Nothing else can contain a value or be without it. */
+function containsValue(actual: unknown, value: string | number | boolean): boolean | undefined {
+  if (typeof actual === "string") {
+    return actual.includes(String(value));
+  }
+
+  return Array.isArray(actual) ? actual.includes(value) : undefined;
 }
 
 function compareNumbers(
