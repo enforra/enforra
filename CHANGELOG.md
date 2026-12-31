@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+A rule that can never work is refused when the policy is loaded. Before, it was ignored, so a `block` rule did not block. **Load your policies once when you update.** The error says what to correct.
+
+- **Node and Python:** `agent: "*"` stands for every agent. Refused are a condition whose `field` does not start with `args.` or `context.`, and `gt`, `gte`, `lt` or `lte` with a number in quotes. Refused in Node is also a pattern such as `web.*`.
+- **Python:** a misspelled, empty or repeated field is refused, as in Node. With `condition` instead of `conditions`, a rule counted for every call. The Python package now reads YAML like the Node package (`NO` and `12:30` are texts), and both decide the same for `true` and `1`, for `null` and for `Decimal`.
+- **The audit log hides more.** In Python, `apiKey`, `Authorization`, `cookie`, `privateKey` and passwords in error messages stood there in the open. Both packages now also hide `passwd`, `pwd`, `passphrase`, `credentials`, and keys and passwords in the middle of a text.
+- **Hash chain:** tool calls that run at the same time no longer break the chain. A change to an argument called `hash` is noticed. The log is no longer read as a whole for each call. Older logs still verify.
+- **Arguments:** dates, `Decimal`, sets, maps, large integers and an object that contains itself no longer stop a tool or disappear from the log.
+- **Python:** when the audit log cannot be written, `run_tool` returns a result with `audit_failed` instead of raising an error, as the documents say. The result of a tool that ran is no longer lost.
+- **sdk-node:** the `agent` of `createEnforraClient` counts for `enforceToolCall`.
+- **mcp:** pictures, resources, `structuredContent` and `_meta` of a tool are passed on. When a tool ran and only the audit log failed, the agent hears that it ran, and does not repeat it.
+
 ## Plugins 0.3.0 — 2026-12-30
 
 - **A look into scripts.** `python3 cleanup.py` shows a name, and not what happens. The plugins now read the scripts that a command starts, on your computer, and answer yes or no: does it delete data, read keys, use the network, hide what it does, or could it not be read? No line of a script is sent. Code that stands in the command itself is sent with the command.

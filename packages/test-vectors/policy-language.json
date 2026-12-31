@@ -1,0 +1,598 @@
+[
+  {
+    "name": "\"*\" as the agent stands for every agent",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {agent: \"*\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "\"*\" as the tool stands for every tool",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: \"*\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "\"*\" for both still looks at the conditions",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {agent: \"*\", tool: \"*\"}\n    conditions:\n      - {field: context.env, operator: eq, value: prod}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {},
+      "context": {
+        "env": "prod"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "\"*\" for both, and the condition is not met",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {agent: \"*\", tool: \"*\"}\n    conditions:\n      - {field: context.env, operator: eq, value: prod}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {},
+      "context": {
+        "env": "dev"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "another agent",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {agent: b}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "a pattern as the agent is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {agent: \"support-*\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a field without args or context is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: amount, operator: gt, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 10
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a field with a misspelled root is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: arg.amount, operator: gt, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 10
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a field that is only the root is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args, operator: eq, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a field that ends with a dot is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args., operator: eq, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "more than a number in quotes is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.amount, operator: gt, value: \"5\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 10
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "more than true is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.amount, operator: gt, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a misspelled \"conditions\" is refused",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    condition:\n      - {field: args.amount, operator: lte, value: 100}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 99999
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "empty \"conditions\" are refused",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a misspelled field in \"match\" is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {agent: a, tools: t}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "an unknown word in a condition is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.amount, operator: gt, value: 5, or_missing: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "an unknown word in a group is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      all:\n        - {field: args.x, operator: eq, value: 1}\n      none:\n        - {field: args.x, operator: eq, value: 1}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a misspelled \"defaults\" is refused",
+    "policy": "version: 1\ndefault:\n  decision: allow\npolicies: []\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "a field that stands in a rule twice is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    decision: block\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "an unknown operator is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: is, value: 1}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "priority true is refused",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    priority: true\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "observe_only yes is refused, because yes is a text",
+    "policy": "version: 1\nobserve_only: yes\npolicies: []\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "true is not the number 1",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": 1
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "true is true",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": true
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "the number 1 is not true",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 1}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": true
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "5 and 5.0 are the same number",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": 5.0
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "the text 5 is not the number 5",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": "5"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "null is a value, and not the same as true",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: context.approved, operator: neq, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {},
+      "context": {
+        "approved": null
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "nothing is there, so the condition is not met",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: context.approved, operator: neq, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {},
+      "context": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "no context at all, so the condition is not met",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: context.approved, operator: neq, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "a number as a text is no number",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.amount, operator: gt, value: 5}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": "10"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "a list contains nothing: only texts do",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.to, operator: contains, value: x}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "to": ["x"]
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "a list also does not lack anything",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.to, operator: not_contains, value: x}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "to": ["y"]
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "contains with true looks for the word true",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: contains, value: true}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": "it is true"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "contains with 1.0 looks for 1",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: contains, value: 1.0}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": "a1b"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "a longer path",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.customer.address.country, operator: eq, value: IE}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "customer": {
+          "address": {
+            "country": "IE"
+          }
+        }
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "a path through a list leads to nothing",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.items.0, operator: eq, value: x}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "items": ["x"]
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "the country NO is a text",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.country, operator: eq, value: NO}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "country": "NO"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "yes is a text",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: yes}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": "yes"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "12:30 is a text",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.at, operator: eq, value: 12:30}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "at": "12:30"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "a date is a text",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.day, operator: eq, value: 2026-12-31}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "day": "2026-12-31"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "010 is ten",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 010}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": 10
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "1_000 is a text",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 1_000}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": "1_000"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "0x1F is 31",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: eq, value: 0x1F}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": 31
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "1e3 is a thousand",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.x, operator: gte, value: 1e3}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "x": 1000
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  }
+]

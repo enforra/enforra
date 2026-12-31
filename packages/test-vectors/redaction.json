@@ -1,0 +1,81 @@
+{
+  "keys": {
+    "hidden": [
+      "password",
+      "PASSWORD",
+      "passwd",
+      "pwd",
+      "pass",
+      "passphrase",
+      "token",
+      "accessToken",
+      "refresh_token",
+      "apiKey",
+      "api_key",
+      "api-key",
+      "X-Api-Key",
+      "secret",
+      "clientSecret",
+      "Authorization",
+      "cookie",
+      "Set-Cookie",
+      "privateKey",
+      "private_key",
+      "credentials",
+      "aws_secret_access_key"
+    ],
+    "shown": [
+      "amount",
+      "customerId",
+      "passenger",
+      "compass",
+      "path",
+      "key",
+      "keyboard",
+      "apiVersion",
+      "bypass",
+      "author"
+    ]
+  },
+  "errorTexts": [
+    ["login failed: password=hunter2", "login failed: password=[REDACTED]"],
+    ["login failed: password: hunter2", "login failed: password: [REDACTED]"],
+    ["GET /x?api_key=abc123&page=2 failed", "GET /x?api_key=[REDACTED]&page=2 failed"],
+    ["{\"api_key\":\"abc123\",\"page\":2}", "{\"api_key\":[REDACTED],\"page\":2}"],
+    ["Authorization: Bearer abc.def", "Authorization: [REDACTED]"],
+    ["Authorization: Basic dXNlcjpwYXNz", "Authorization: [REDACTED]"],
+    ["Bearer abc.def is not valid", "[REDACTED] is not valid"],
+    [
+      "Incorrect API key provided: sk-proj-abcdefghijklmnop1234",
+      "Incorrect API key provided: [REDACTED]"
+    ],
+    ["key sk_live_abc", "key [REDACTED]"],
+    [
+      "connect to postgres://bob:hunter2@db.example/x failed",
+      "connect to postgres://[REDACTED]@db.example/x failed"
+    ],
+    ["connect to https://db.example:5432/x failed", "connect to https://db.example:5432/x failed"],
+    ["refund failed: amount 50 is too large", "refund failed: amount 50 is too large"],
+    ["Unexpected token } in JSON at position 5", "Unexpected token } in JSON at position 5"]
+  ],
+  "values": [
+    [
+      "curl -H \"Authorization: Bearer abcdefghijklmnop1234\" https://api.example",
+      "curl -H \"Authorization: [REDACTED]\" https://api.example"
+    ],
+    ["the key is sk-proj-abcdefghijklmnop1234", "the key is [REDACTED]"],
+    ["ghp_abcdefghijklmnopqrstuvwxyz0123456789", "[REDACTED]"],
+    ["AKIAIOSFODNN7EXAMPLE", "[REDACTED]"],
+    [
+      "git clone https://bob:hunter2@git.example/x.git",
+      "git clone https://[REDACTED]@git.example/x.git"
+    ],
+    ["-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY----- and more", "[REDACTED] and more"],
+    ["the bearer of this letter", "the bearer of this letter"],
+    ["your password: please change it", "your password: please change it"],
+    [
+      "task-1234 and risk-assessment-for-the-new-office",
+      "task-1234 and risk-assessment-for-the-new-office"
+    ]
+  ]
+}

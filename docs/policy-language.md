@@ -1,6 +1,6 @@
 # Policy Language
 
-Policy version 1 supports exact matches on `agent` and `tool` plus generic conditions over dot paths in `args` and `context`.
+Policy version 1 supports exact matches on `agent` and `tool` plus generic conditions over dot paths in `args` and `context`. The Node and the Python package read a policy in the same way.
 
 ```yaml
 version: 1
@@ -26,13 +26,13 @@ Condition fields use dot paths rooted at `args` or `context`, such as `args.amou
 
 ## Policy reference
 
-- `match.agent`: optional exact string match on the incoming agent name.
-- `match.tool`: optional exact string match on the incoming tool name.
+- `match.agent`: optional exact string match on the incoming agent name, or `"*"` for every agent.
+- `match.tool`: optional exact string match on the incoming tool name, or `"*"` for every tool. Patterns such as `web.*` are not supported.
 - `priority`: optional positive integer. Lower numbers evaluate first.
 - `conditions`: optional flat list of condition checks, or an object with `all` and/or `any` groups.
 - `field`: dot-path into either `args.*` or `context.*`.
 - `operator`: one of `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`.
-- `value`: literal value used by the operator.
+- `value`: literal value used by the operator. `gt`, `gte`, `lt` and `lte` need a number without quotes.
 
 Evaluation behavior:
 
@@ -43,6 +43,47 @@ Evaluation behavior:
 5. First matching policy wins after priority ordering.
 6. If no policy matches, Enforra uses `defaults.decision`.
 7. If no default decision is configured, Enforra returns `block`.
+
+## A policy that cannot work does not load
+
+A `block` rule that never matches is worse than an error, because nobody notices it. So a policy is refused when it is loaded, with the place of the mistake, if it has for example:
+
+- a misspelled or unknown field, such as `condition` instead of `conditions`
+- a condition whose `field` does not start with `args.` or `context.`
+- a number in quotes for `gt`, `gte`, `lt` or `lte`
+
+Policies are YAML 1.2. There, `NO`, `yes` and `12:30` are texts, and only `true` and `false` are booleans.
+
+## Missing values and other types
+
+A condition is only met when the value is there and has the right type. Otherwise the rule does not match, and the next one is tried:
+
+| The call has                                        | `args.amount` `gt` `500` |
+| --------------------------------------------------- | ------------------------ |
+| `amount: 900`                                       | met                      |
+| no `amount` at all, or another name such as `total` | not met                  |
+| `amount: "900"`, a text                             | not met                  |
+
+`contains` and `not_contains` look into texts. For a list, neither of them is met. `null` is a value: it is not equal to anything, so `neq` is met.
+
+So do not rely on a `block` rule alone. Let `defaults.decision` be `block`, and allow what you know:
+
+```yaml
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: stripe.refund
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 500
+    decision: allow
+```
+
+Here a refund without an amount, or with a text as the amount, is blocked.
 
 ## Creating your own policy
 

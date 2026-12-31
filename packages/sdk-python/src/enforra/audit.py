@@ -6,10 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from .policy import Decision
+from .redaction import REDACTED_VALUE, redact_error_message, redact_payload
 
-REDACTED_VALUE = "[REDACTED]"
-
-SENSITIVE_FRAGMENTS = ("token", "secret", "api_key", "password", "private_key")
+__all__ = ["REDACTED_VALUE", "AuditEvent", "LocalAuditLogger", "build_audit_event", "redact_payload"]
 
 
 @dataclass(frozen=True)
@@ -43,19 +42,6 @@ class LocalAuditLogger:
         return event
 
 
-def redact_payload(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {
-            key: REDACTED_VALUE if _should_redact_key(key) else redact_payload(nested)
-            for key, nested in value.items()
-        }
-    if isinstance(value, list):
-        return [redact_payload(item) for item in value]
-    if isinstance(value, tuple):
-        return [redact_payload(item) for item in value]
-    return value
-
-
 def build_audit_event(
     *,
     timestamp: str,
@@ -84,7 +70,7 @@ def build_audit_event(
         args_redacted=redact_payload(args),
         context_redacted=redact_payload(context) if context is not None else None,
         matched_policy_id=matched_policy_id,
-        error=error,
+        error=redact_error_message(error) if error is not None else None,
         duration_ms=duration_ms,
         enforcement_mode=enforcement_mode,
         observed_decision=observed_decision,
@@ -92,8 +78,3 @@ def build_audit_event(
         shadow=True if observe_mode else None,
         observe_mode=True if observe_mode else None,
     )
-
-
-def _should_redact_key(key: str) -> bool:
-    normalized = key.replace("-", "_").replace(" ", "_").lower()
-    return any(fragment in normalized for fragment in SENSITIVE_FRAGMENTS)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
@@ -28,6 +30,8 @@ class ToolExecutionResult(Generic[T]):
     observe_mode: bool = False
     shadow: bool = False
     matched_policy_id: str | None = None
+    # The event could not be written. With `executed`, the tool has run all the same: do not simply run it again.
+    audit_failed: bool = False
 
 
 class EnforraClient:
@@ -65,135 +69,80 @@ class EnforraClient:
             context=context,
         )
 
-        if evaluation.decision == "block":
-            self._append_audit_event(
-                timestamp=evaluation.evaluated_at,
-                tool_name=tool_name,
-                agent=resolved_agent,
-                args=args,
-                context=context,
-                evaluation=evaluation,
-                status="blocked",
-                reason=evaluation.reason,
-                duration_ms=_duration_ms(started_at),
-            )
+        def record(status: str, timestamp: str, error: str | None = None) -> Exception | None:
+            """Comes back with the problem when the event could not be written."""
+            try:
+                self._append_audit_event(
+                    timestamp=timestamp,
+                    tool_name=tool_name,
+                    agent=resolved_agent,
+                    args=args,
+                    context=context,
+                    evaluation=evaluation,
+                    status=status,
+                    reason=evaluation.reason,
+                    duration_ms=_duration_ms(started_at),
+                    error=error,
+                )
+            except Exception as problem:
+                return problem
+            return None
+
+        def finish(
+            status: Literal["executed", "logged", "blocked", "pending_approval", "failed"],
+            audit_problem: Exception | None,
+            *,
+            executed: bool,
+            value: T | None = None,
+            error: str | None = None,
+        ) -> ToolExecutionResult[T]:
+            if error is None and audit_problem is not None:
+                error = _message_of(audit_problem)
             return ToolExecutionResult(
-                ok=False,
-                decision="block",
-                status="blocked",
+                ok=executed and error is None,
+                decision=evaluation.decision,
+                status=status,
                 reason=evaluation.reason,
                 tool_name=tool_name,
                 agent=resolved_agent,
-                executed=False,
+                executed=executed,
+                result=value,
+                error=error,
                 observed_decision=evaluation.observed_decision,
                 effective_decision=evaluation.decision,
                 enforcement_mode=evaluation.enforcement_mode,
                 observe_mode=evaluation.enforcement_mode == "observe",
                 shadow=evaluation.enforcement_mode == "observe",
                 matched_policy_id=evaluation.matched_policy_id,
+                audit_failed=audit_problem is not None,
             )
 
-        if evaluation.decision == "require_approval":
-            self._append_audit_event(
-                timestamp=evaluation.evaluated_at,
-                tool_name=tool_name,
-                agent=resolved_agent,
-                args=args,
-                context=context,
-                evaluation=evaluation,
-                status="pending_approval",
-                reason=evaluation.reason,
-                duration_ms=_duration_ms(started_at),
-            )
-            return ToolExecutionResult(
-                ok=False,
-                decision="require_approval",
-                status="pending_approval",
-                reason=evaluation.reason,
-                tool_name=tool_name,
-                agent=resolved_agent,
-                executed=False,
-                observed_decision=evaluation.observed_decision,
-                effective_decision=evaluation.decision,
-                enforcement_mode=evaluation.enforcement_mode,
-                observe_mode=evaluation.enforcement_mode == "observe",
-                shadow=evaluation.enforcement_mode == "observe",
-                matched_policy_id=evaluation.matched_policy_id,
-            )
+        if evaluation.decision in ("block", "require_approval"):
+            stopped = "blocked" if evaluation.decision == "block" else "pending_approval"
+            return finish(stopped, record(stopped, evaluation.evaluated_at), executed=False)
 
-        self._append_audit_event(
-            timestamp=evaluation.evaluated_at,
-            tool_name=tool_name,
-            agent=resolved_agent,
-            args=args,
-            context=context,
-            evaluation=evaluation,
-            status="decision_logged",
-            reason=evaluation.reason,
-            duration_ms=_duration_ms(started_at),
-        )
+        # Without this event, nobody could see later that the tool was allowed. So then it does not run.
+        if problem := record("decision_logged", evaluation.evaluated_at):
+            return finish("failed", problem, executed=False)
 
         try:
-            result = handler()
-        except Exception as error:
-            error_message = str(error)
-            self._append_audit_event(
-                timestamp=_utc_timestamp(),
-                tool_name=tool_name,
-                agent=resolved_agent,
-                args=args,
-                context=context,
-                evaluation=evaluation,
-                status="failed",
-                reason=evaluation.reason,
-                duration_ms=_duration_ms(started_at),
-                error=error_message,
-            )
-            return ToolExecutionResult(
-                ok=False,
-                decision=evaluation.decision,
-                status="failed",
-                reason=evaluation.reason,
-                tool_name=tool_name,
-                agent=resolved_agent,
-                executed=True,
-                error=error_message,
-                observed_decision=evaluation.observed_decision,
-                effective_decision=evaluation.decision,
-                enforcement_mode=evaluation.enforcement_mode,
-                observe_mode=evaluation.enforcement_mode == "observe",
-                shadow=evaluation.enforcement_mode == "observe",
-                matched_policy_id=evaluation.matched_policy_id,
-            )
+            value = handler()
+        except BaseException as error:
+            message = _message_of(error)
+            problem = record("failed", _utc_timestamp(), message)
+            if not isinstance(error, Exception):  # somebody ends the program, such as with Ctrl+C
+                raise
+            return finish("failed", problem, executed=True, error=message)
 
-        status = "logged" if evaluation.decision == "log_only" else "executed"
-        self._append_audit_event(
-            timestamp=_utc_timestamp(),
-            tool_name=tool_name,
-            agent=resolved_agent,
-            args=args,
-            context=context,
-            evaluation=evaluation,
-            status=status,
-            reason=evaluation.reason,
-            duration_ms=_duration_ms(started_at),
-        )
-        return ToolExecutionResult(
-            ok=True,
-            decision=evaluation.decision,
-            status=status,
-            reason=evaluation.reason,
-            tool_name=tool_name,
-            agent=resolved_agent,
-            executed=True,
-            result=result,
-            observed_decision=evaluation.observed_decision,
-            effective_decision=evaluation.decision,
-            enforcement_mode=evaluation.enforcement_mode,
-            observe_mode=evaluation.enforcement_mode == "observe",
-            shadow=evaluation.enforcement_mode == "observe",
-            matched_policy_id=evaluation.matched_policy_id,
-        )
+        if inspect.isawaitable(value):
+            warnings.warn(
+                f"run_tool does not wait for async functions. {tool_name} only runs when you await the result, "
+                "and the audit log cannot say how it ended.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        done = "logged" if evaluation.decision == "log_only" else "executed"
+        return finish(done, record(done, _utc_timestamp()), executed=True, value=value)
 
     def _append_audit_event(
         self,
@@ -226,6 +175,10 @@ class EnforraClient:
             effective_decision=evaluation.decision,
         )
         self.audit_logger.append(event)
+
+
+def _message_of(error: BaseException) -> str:
+    return str(error) or type(error).__name__
 
 
 def _duration_ms(started_at: float) -> int:

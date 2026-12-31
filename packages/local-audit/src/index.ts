@@ -1,9 +1,10 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { appendFile, mkdir, open, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { Decision } from "@enforra/policy-core";
+import { redactErrorMessage, redactPayload } from "./redaction.js";
 
-export const REDACTED_VALUE = "[REDACTED]";
+export { REDACTED_VALUE, redactErrorMessage, redactPayload } from "./redaction.js";
 
 export const auditStatuses = [
   "decision_logged",
@@ -24,6 +25,8 @@ export interface LocalAuditLoggerOptions {
 
 export interface AuditEventIntegrity {
   algorithm: "sha256";
+  /** Missing in logs of versions before 2, whose hash left out every field called "hash", also in the arguments. */
+  version?: 2;
   previousHash: string | null;
   hash: string;
 }
@@ -76,37 +79,6 @@ export interface AuditVerificationResult {
   reason?: string;
 }
 
-const sensitiveKeys = new Set([
-  "password",
-  "pass",
-  "token",
-  "accessToken",
-  "refreshToken",
-  "apiKey",
-  "apikey",
-  "secret",
-  "clientSecret",
-  "authorization",
-  "cookie",
-  "setCookie",
-  "privateKey"
-]);
-
-const sensitiveKeyFragments = [
-  "token",
-  "secret",
-  "password",
-  "apikey",
-  "authorization",
-  "privatekey"
-];
-
-const errorRedactionPatterns = [
-  /\bBearer\s+[-._~+/A-Za-z0-9]+=*/gi,
-  /\b(token|api_key|apikey|authorization|password|secret)=([^&\s]+)/gi,
-  /\bsk_[A-Za-z0-9_=-]+/g
-];
-
 export function createLocalAuditLogger(
   path = ".enforra/audit.jsonl",
   options: LocalAuditLoggerOptions = {}
@@ -136,15 +108,38 @@ export function createLocalAuditLogger(
         observe_mode: event.observe_mode
       };
 
-      const auditEvent =
-        integrity === "hash_chain"
-          ? await addHashChainIntegrity(path, auditEventBase)
-          : auditEventBase;
+      if (integrity === "none") {
+        return writeEvent(path, auditEventBase);
+      }
 
-      await appendFile(path, `${JSON.stringify(auditEvent)}\n`, "utf8");
-      return auditEvent;
+      // An event names the hash of the one before it. Two tool calls at the same time would both name the same one.
+      return oneAfterTheOther(resolve(path), async () =>
+        writeEvent(path, await addHashChainIntegrity(path, auditEventBase))
+      );
     }
   };
+}
+
+async function writeEvent(path: string, event: AuditEvent): Promise<AuditEvent> {
+  await appendFile(path, `${JSON.stringify(event)}\n`, "utf8");
+  return event;
+}
+
+/** The last write for each file that is still on its way. Also for several loggers that write to the same file. */
+const pendingWrites = new Map<string, Promise<unknown>>();
+
+function oneAfterTheOther<T>(file: string, write: () => Promise<T>): Promise<T> {
+  const before = pendingWrites.get(file) ?? Promise.resolve();
+  const current = before.then(write, write);
+  pendingWrites.set(file, current);
+
+  const forget = (): void => {
+    if (pendingWrites.get(file) === current) {
+      pendingWrites.delete(file);
+    }
+  };
+  current.then(forget, forget);
+  return current;
 }
 
 export async function verifyAuditLog(path: string): Promise<AuditVerificationResult> {
@@ -204,7 +199,7 @@ export async function verifyAuditLog(path: string): Promise<AuditVerificationRes
       };
     }
 
-    const expectedHash = computeAuditHash(parsed, integrity.previousHash);
+    const expectedHash = computeAuditHash(parsed, integrity);
     if (integrity.hash !== expectedHash) {
       return {
         valid: false,
@@ -223,86 +218,34 @@ export async function verifyAuditLog(path: string): Promise<AuditVerificationRes
   };
 }
 
-export function redactPayload(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => redactPayload(item));
-  }
-
-  if (isPlainObject(value)) {
-    const redacted: Record<string, unknown> = {};
-    for (const [key, nestedValue] of Object.entries(value)) {
-      redacted[key] = shouldRedactKey(key) ? REDACTED_VALUE : redactPayload(nestedValue);
-    }
-    return redacted;
-  }
-
-  return value;
-}
-
-export function redactErrorMessage(message: string): string {
-  return errorRedactionPatterns.reduce(
-    (redactedMessage, pattern) =>
-      redactedMessage.replace(pattern, (match: string, ...args: (string | number)[]) => {
-        const p1 = args[0];
-        if (typeof p1 === "string") {
-          return `${p1}=${REDACTED_VALUE}`;
-        }
-
-        return REDACTED_VALUE;
-      }),
-    message
-  );
-}
-
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function shouldRedactKey(key: string): boolean {
-  const normalizedKey = normalizeKey(key);
-  if ([...sensitiveKeys].some((sensitiveKey) => normalizeKey(sensitiveKey) === normalizedKey)) {
-    return true;
-  }
-
-  return sensitiveKeyFragments.some((fragment) => normalizedKey.includes(fragment));
-}
-
-function normalizeKey(key: string): string {
-  return key.replace(/[-_\s]/g, "").toLowerCase();
-}
-
 async function addHashChainIntegrity(path: string, event: AuditEvent): Promise<AuditEvent> {
-  const previousHash = await readLastIntegrityHash(path);
-  const hash = computeAuditHash(event, previousHash);
+  const integrity = {
+    algorithm: "sha256",
+    version: 2,
+    previousHash: await readLastIntegrityHash(path)
+  } as const;
 
-  return {
-    ...event,
-    integrity: {
-      algorithm: "sha256",
-      previousHash,
-      hash
-    }
-  };
+  return { ...event, integrity: { ...integrity, hash: computeAuditHash(event, integrity) } };
 }
 
 async function readLastIntegrityHash(path: string): Promise<string | null> {
-  let contents: string;
-  try {
-    contents = await readFile(path, "utf8");
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") {
-      return null;
-    }
-    throw error;
-  }
-
-  const lines = contents.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  if (lines.length === 0) {
+  const lastLine = await readLastLine(path);
+  if (lastLine === null) {
     return null;
   }
 
-  const lastLine = lines[lines.length - 1];
-  const parsed = JSON.parse(lastLine ?? "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(lastLine);
+  } catch {
+    throw new Error(
+      `the last line of ${path} is not a complete audit event. Move this file away, and a new one begins`
+    );
+  }
   if (!isPlainObject(parsed) || !isAuditEventIntegrity(parsed.integrity)) {
     throw new Error("existing audit log does not contain integrity metadata");
   }
@@ -310,36 +253,73 @@ async function readLastIntegrityHash(path: string): Promise<string | null> {
   return parsed.integrity.hash;
 }
 
-function computeAuditHash(event: Record<string, unknown>, previousHash: string | null): string {
+const TAIL_BYTES = 64 * 1024;
+const NEWLINE = 0x0a;
+
+/** Reads from the end, so that a long log does not make every tool call slower. Null when there is no event yet. */
+async function readLastLine(path: string): Promise<string | null> {
+  let file;
+  try {
+    file = await open(path, "r");
+  } catch (error) {
+    if (isNodeError(error) && error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+
+  try {
+    const { size } = await file.stat();
+    for (let length = Math.min(TAIL_BYTES, size); length > 0; length = Math.min(length * 2, size)) {
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await file.read(buffer, 0, length, size - length);
+      const tail = buffer.subarray(0, bytesRead);
+
+      let end = tail.length;
+      while (end > 0 && (tail[end - 1] ?? 0) <= 0x20) {
+        end -= 1; // the line breaks after the last event
+      }
+      const start = tail.lastIndexOf(NEWLINE, end - 1) + 1;
+      if (end > 0 && (start > 0 || length === size)) {
+        return tail.toString("utf8", start, end);
+      }
+      if (length === size) {
+        return null;
+      }
+    }
+    return null;
+  } finally {
+    await file.close();
+  }
+}
+
+function computeAuditHash(
+  event: Record<string, unknown>,
+  { algorithm, version, previousHash }: Omit<AuditEventIntegrity, "hash">
+): string {
+  const isOldFormat = version === undefined;
   const eventForHash = {
     ...event,
-    integrity: {
-      algorithm: "sha256",
-      previousHash
-    }
+    integrity: { algorithm, ...(isOldFormat ? {} : { version }), previousHash }
   };
 
-  return createHash("sha256").update(stableStringify(eventForHash)).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify(toCanonicalValue(eventForHash, isOldFormat)))
+    .digest("hex");
 }
 
-function stableStringify(value: unknown): string {
-  return JSON.stringify(toCanonicalValue(value));
-}
-
-function toCanonicalValue(value: unknown): unknown {
+function toCanonicalValue(value: unknown, isOldFormat: boolean): unknown {
   if (Array.isArray(value)) {
-    return value.map((item) => toCanonicalValue(item));
+    return value.map((item) => toCanonicalValue(item, isOldFormat));
   }
 
   if (isPlainObject(value)) {
-    const canonical: Record<string, unknown> = {};
-    for (const key of Object.keys(value).sort()) {
-      const nestedValue = value[key];
-      if (nestedValue !== undefined && key !== "hash") {
-        canonical[key] = toCanonicalValue(nestedValue);
-      }
-    }
-    return canonical;
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .filter((key) => value[key] !== undefined && !(isOldFormat && key === "hash"))
+        .map((key) => [key, toCanonicalValue(value[key], isOldFormat)])
+    );
   }
 
   return value;
@@ -349,6 +329,7 @@ function isAuditEventIntegrity(value: unknown): value is AuditEventIntegrity {
   return (
     isPlainObject(value) &&
     value.algorithm === "sha256" &&
+    (value.version === undefined || value.version === 2) &&
     (typeof value.previousHash === "string" || value.previousHash === null) &&
     typeof value.hash === "string"
   );

@@ -2,7 +2,7 @@
 
 Enforra can optionally add hash-chain integrity metadata to local JSONL audit logs.
 
-This mode is tamper-evident, not tamper-proof. A local attacker with filesystem access can rewrite the whole audit file. Hash-chain verification helps detect modified, deleted, or reordered events when the log is verified later.
+This mode is tamper-evident, not tamper-proof. A local attacker with filesystem access can rewrite the whole audit file. Hash-chain verification helps detect modified or reordered events, and deleted ones between others, when the log is verified later.
 
 ## Enable Hash-Chain Mode
 
@@ -36,6 +36,7 @@ When enabled, each audit event includes:
 {
   "integrity": {
     "algorithm": "sha256",
+    "version": 2,
     "previousHash": null,
     "hash": "..."
   }
@@ -44,7 +45,11 @@ When enabled, each audit event includes:
 
 The first event has `previousHash: null`. Later events store the hash of the previous event.
 
-Hashes are computed over a stable representation of the event plus the previous hash. The `hash` field itself is excluded from its own hash calculation.
+Hashes are computed over a stable representation of the event plus the previous hash. The field `integrity.hash` itself is excluded from its own hash calculation.
+
+Logs without `version` were written before version 2. There, every field called `hash` was left out of the calculation, also in the arguments. They still verify.
+
+Tool calls that run at the same time in one process are written one after the other. Give every process a log file of its own: two processes that write to the same file break the chain.
 
 ## Verify a Log
 
@@ -91,6 +96,7 @@ Hash-chain mode does not provide:
 - hosted retention
 - log shipping
 - protection if an attacker rewrites the entire file and all hashes
+- a sign that events are missing at the end of the file: what is left is still a whole chain
 
 Use normal filesystem permissions and your own log retention system when stronger guarantees are required.
 

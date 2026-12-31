@@ -18,10 +18,13 @@ export interface CreateEnforraClientOptions {
   policyPath: string;
   auditPath?: string;
   auditIntegrity?: AuditIntegrityMode;
+  /** The agent of every call that names none itself. */
   agent?: string;
 }
 
-export interface EnforceToolCallInput<TData> extends ToolCallInput {
+export interface EnforceToolCallInput<TData> extends Omit<ToolCallInput, "agent"> {
+  /** Can be left out when the client was created with an agent. */
+  agent?: string;
   execute: () => Promise<TData>;
 }
 
@@ -107,8 +110,9 @@ export function createClient(
   return {
     agent,
     async enforceToolCall<TData>(
-      input: EnforceToolCallInput<TData>
+      call: EnforceToolCallInput<TData>
     ): Promise<EnforceToolCallResult<TData>> {
+      const input = { ...call, agent: resolveAgent(policyFile, call.agent ?? agent) };
       const startedAt = performance.now();
       const evaluation = evaluatePolicy(policyFile, input);
 
@@ -252,6 +256,21 @@ export function createClient(
       }
     }
   };
+}
+
+/** Without a name, a rule for one agent would be passed over, and nobody would notice. */
+function resolveAgent(policyFile: PolicyFile, agent: string | undefined): string {
+  if (agent) {
+    return agent;
+  }
+
+  const rule = policyFile.policies.find(({ match }) => match.agent && match.agent !== "*");
+  if (rule) {
+    throw new Error(
+      `policy ${rule.id} is for one agent, and this call names none: set agent in enforceToolCall or in createEnforraClient`
+    );
+  }
+  return "unknown-agent";
 }
 
 function auditFields(

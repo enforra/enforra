@@ -98,11 +98,36 @@ export interface PolicyFile {
   policies: PolicyRule[];
 }
 
-const conditionSchema = z.object({
-  field: z.string().min(1),
-  operator: z.enum(operators),
-  value: z.union([z.string(), z.number(), z.boolean()])
-});
+/** In a match, "*" stands for every agent or every tool. */
+const ANY_NAME = "*";
+const numericOperators: ReadonlySet<ConditionOperator> = new Set(["gt", "gte", "lt", "lte"]);
+
+// A rule that can never match is worse than an error: a block rule would quietly not block. So whatever cannot work is
+// refused here, when the policy is loaded.
+const conditionSchema = z
+  .object({
+    field: z.string().min(1),
+    operator: z.enum(operators),
+    value: z.union([z.string(), z.number(), z.boolean()])
+  })
+  .strict()
+  .superRefine((condition, context) => {
+    if (!isRootedField(condition.field)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `field must start with "args." or "context.", received "${condition.field}"`,
+        path: ["field"]
+      });
+    }
+
+    if (numericOperators.has(condition.operator) && typeof condition.value !== "number") {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `operator ${condition.operator} needs a number without quotes`,
+        path: ["value"]
+      });
+    }
+  });
 
 const conditionGroupSchema = z
   .object({
@@ -119,10 +144,17 @@ const conditionGroupSchema = z
     }
   });
 
+const matchNameSchema = z
+  .string()
+  .min(1)
+  .refine((name) => name === ANY_NAME || !name.includes(ANY_NAME), {
+    message: 'patterns are not supported: use the exact name, or "*" for all'
+  });
+
 const policyMatchSchema = z
   .object({
-    agent: z.string().min(1).optional(),
-    tool: z.string().min(1).optional()
+    agent: matchNameSchema.optional(),
+    tool: matchNameSchema.optional()
   })
   .strict();
 
@@ -313,7 +345,7 @@ function traceMatchChecks(match: PolicyMatch, input: ToolCallInput): PolicyCheck
   const checks: PolicyCheckTrace[] = [];
 
   if (match.agent !== undefined) {
-    const passed = input.agent === match.agent;
+    const passed = matchesName(match.agent, input.agent);
     checks.push({
       type: "agent",
       field: "agent",
@@ -326,7 +358,7 @@ function traceMatchChecks(match: PolicyMatch, input: ToolCallInput): PolicyCheck
   }
 
   if (match.tool !== undefined) {
-    const passed = match.tool === "*" || input.tool === match.tool;
+    const passed = matchesName(match.tool, input.tool);
     checks.push({
       type: "tool",
       field: "tool",
@@ -339,6 +371,10 @@ function traceMatchChecks(match: PolicyMatch, input: ToolCallInput): PolicyCheck
   }
 
   return checks;
+}
+
+function matchesName(expected: string, actual: string): boolean {
+  return expected === ANY_NAME || expected === actual;
 }
 
 interface ConditionTraceResult {
@@ -499,6 +535,15 @@ function compareNumbers(
   }
 
   return compare(actual, expected);
+}
+
+function isRootedField(field: string): boolean {
+  const [root, ...path] = field.split(".");
+  return (
+    (root === "args" || root === "context") &&
+    path.length > 0 &&
+    path.every((segment) => segment.length > 0)
+  );
 }
 
 function getPathValue(input: ToolCallInput, field: string): unknown {

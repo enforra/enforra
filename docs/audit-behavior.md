@@ -97,6 +97,14 @@ Examples of redacted key patterns include:
 - `set_cookie`
 - `privateKey`
 - `private_key`
+- `passwd`
+- `pwd`
+- `passphrase`
+- `credentials`
+
+A field counts when its name contains one of these words, whatever its capital letters and its `-`, `_` or spaces. So `X-Api-Key` is hidden, and `max_tokens` as well.
+
+Texts that look like a secret are hidden in every field: long bearer tokens, keys that begin like those of OpenAI, Anthropic, Stripe, GitHub, GitLab, Slack, AWS or Google, private keys, and the password in a web address. Other secrets inside of a longer text are not found. Keep them out of tool arguments.
 
 Redacted values are written as:
 
@@ -104,9 +112,15 @@ Redacted values are written as:
 [REDACTED]
 ```
 
-Error messages written to audit logs are also redacted for common secret patterns, including bearer tokens, `token=...`, `api_key=...`, `apikey=...`, `authorization=...`, `password=...`, `secret=...`, and `sk_` style keys.
+Error messages written to audit logs are also redacted. Whatever follows a name such as `password=`, `token:` or `"api_key":` is hidden, and so are bearer tokens and `sk-` or `sk_` style keys of any length.
 
 The original `Error` object is preserved in the SDK result returned to the caller. Redaction applies to audit output only.
+
+The Node and the Python package hide the same fields and texts.
+
+## Values That JSON Does Not Know
+
+Dates and web addresses are written as texts, maps as objects, sets as lists, and large integers as texts. Bytes become `[12 bytes]`, an object that contains itself becomes `[Circular]`, and nothing is written deeper than 100 levels. In Python, `Decimal` and `UUID` are written as texts, dataclasses as objects, and an object of any other class as its name, such as `[Customer]`.
 
 ## Pre-Execution Audit Behavior
 
@@ -141,11 +155,13 @@ For execution failure:
 - Enforra attempts to write a `failed` audit event
 - if that audit write also fails, the original execution error is still preserved and the result includes `auditFailed: true`
 
+In Python, the field is called `audit_failed`. The callback result is in `result`.
+
 ## Current Limitation
 
 Default local audit logs are redacted but do not include integrity metadata.
 
-The OSS runtime includes an optional local hash-chain mode that can detect modified, deleted, or reordered events when the log is verified later. It is tamper-evident, not tamper-proof: a local attacker with filesystem access can rewrite the whole file.
+The OSS runtime includes an optional local hash-chain mode that can detect modified or reordered events, and deleted ones between others, when the log is verified later. It is tamper-evident, not tamper-proof: a local attacker with filesystem access can rewrite the whole file.
 
 The current OSS runtime does not implement:
 

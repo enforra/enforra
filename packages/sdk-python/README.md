@@ -43,6 +43,10 @@ result = client.run_tool(
 - Write local JSONL audit events with redacted args and context
 - Provide a sync, typed `EnforraClient.run_tool(...)` API
 
+`run_tool` never raises an error of your tool. Look at `result.ok`, `result.executed` and `result.error`. If the audit log cannot be written, `result.audit_failed` is true. Together with `result.executed`, the tool has run all the same, so do not simply run it again.
+
+`run_tool` does not wait for async functions. With one, it warns, and the tool only runs when you await `result.result`.
+
 ## Supported Policy Fields
 
 - `version`
@@ -55,6 +59,8 @@ result = client.run_tool(
 - `policies[].match.tool`
 - `policies[].decision`
 - `policies[].conditions`
+
+A policy with a misspelled or unknown field does not load. See [the policy language](https://github.com/enforra/enforra/blob/main/docs/policy-language.md).
 
 ## Supported Condition Operators
 

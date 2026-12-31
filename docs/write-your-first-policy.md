@@ -59,6 +59,8 @@ match:
 
 Tool names are application-defined. Enforra does not require a specific naming scheme.
 
+Write the whole name, or `"*"` for every tool. Patterns such as `web.*` are not supported. The same goes for `match.agent`.
+
 ## Conditions
 
 Conditions add structured checks against `args` or `context`.

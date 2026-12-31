@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import difflib
+from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
+from numbers import Real
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
+from .policy_yaml import read_yaml
 
 Decision = Literal["allow", "block", "require_approval", "log_only"]
 ConditionOperator = Literal[
@@ -21,6 +25,20 @@ ConditionGroupOperator = Literal["all", "any"]
 
 VALID_DECISIONS = {"allow", "block", "require_approval", "log_only"}
 VALID_OPERATORS = {"eq", "neq", "gt", "gte", "lt", "lte", "contains", "not_contains"}
+NUMERIC_OPERATORS = {"gt", "gte", "lt", "lte"}
+
+# In a match, "*" stands for every agent or every tool.
+ANY_NAME = "*"
+
+POLICY_FILE_FIELDS = ("version", "mode", "observe_only", "defaults", "policies")
+DEFAULTS_FIELDS = ("decision",)
+RULE_FIELDS = ("id", "description", "priority", "match", "conditions", "decision")
+MATCH_FIELDS = ("agent", "tool")
+CONDITION_GROUP_FIELDS = ("all", "any")
+CONDITION_FIELDS = ("field", "operator", "value")
+
+# What a path in a condition leads to when nothing is there. None is a value that somebody has sent.
+_MISSING = object()
 
 
 @dataclass(frozen=True)
@@ -78,12 +96,13 @@ def load_policy_file(path: str | Path) -> PolicyFile:
 
 
 def parse_policy_yaml(source: str) -> PolicyFile:
-    parsed = yaml.safe_load(source)
+    parsed = read_yaml(source)
     if not isinstance(parsed, dict):
         raise ValueError("policy file must be a YAML object")
+    _check_fields(parsed, POLICY_FILE_FIELDS, "policy file")
 
     version = parsed.get("version")
-    if version != 1:
+    if isinstance(version, bool) or version != 1:
         raise ValueError("policy version must be 1")
 
     policies_raw = parsed.get("policies")
@@ -95,6 +114,7 @@ def parse_policy_yaml(source: str) -> PolicyFile:
     if defaults is not None:
         if not isinstance(defaults, dict):
             raise ValueError("defaults must be an object")
+        _check_fields(defaults, DEFAULTS_FIELDS, "defaults")
         default_decision = defaults.get("decision")
         if default_decision is not None:
             _validate_decision(default_decision)
@@ -169,12 +189,15 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
     if not isinstance(rule_id, str) or not rule_id:
         raise ValueError("policy rule id must be a non-empty string")
 
+    _check_fields(raw, RULE_FIELDS, f"policy {rule_id}")
+
     match_raw = raw.get("match")
     if not isinstance(match_raw, dict):
         raise ValueError(f"policy {rule_id} must include match")
+    _check_fields(match_raw, MATCH_FIELDS, f"policy {rule_id} match")
 
     match = PolicyMatch(
-        agent=_optional_non_empty_string(match_raw.get("agent"), "match.agent"),
+        agent=_optional_agent_name(match_raw.get("agent")),
         tool=_optional_non_empty_string(match_raw.get("tool"), "match.tool"),
     )
 
@@ -187,7 +210,11 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
     _validate_decision(decision)
 
     priority = raw.get("priority")
-    if priority is not None and (not isinstance(priority, int) or priority <= 0):
+    if isinstance(priority, float) and priority.is_integer():  # 1.0 and 1 are the same number in the Node package
+        priority = int(priority)
+    if priority is not None and (
+        isinstance(priority, bool) or not isinstance(priority, int) or priority <= 0
+    ):
         raise ValueError(f"policy {rule_id} priority must be a positive integer")
 
     description = raw.get("description")
@@ -215,6 +242,7 @@ def _parse_conditions(
             raise ValueError(f"policy {rule_id} conditions list cannot be empty")
         return tuple(_parse_condition(condition, rule_id) for condition in raw)
     if isinstance(raw, dict):
+        _check_fields(raw, CONDITION_GROUP_FIELDS, f"policy {rule_id} conditions")
         has_all = "all" in raw
         has_any = "any" in raw
         if not has_all and not has_any:
@@ -236,18 +264,25 @@ def _parse_conditions(
 def _parse_condition(raw: Any, rule_id: str) -> PolicyCondition:
     if not isinstance(raw, dict):
         raise ValueError(f"policy {rule_id} condition must be an object")
+    _check_fields(raw, CONDITION_FIELDS, f"policy {rule_id} condition")
 
     field = raw.get("field")
     operator = raw.get("operator")
     value = raw.get("value")
     if not isinstance(field, str) or not field:
         raise ValueError(f"policy {rule_id} condition field must be a non-empty string")
+    if not _is_rooted_field(field):
+        raise ValueError(
+            f'policy {rule_id} condition field must start with "args." or "context.", received "{field}"'
+        )
     if operator not in VALID_OPERATORS:
         raise ValueError(
             f"policy {rule_id} condition operator must be one of {sorted(VALID_OPERATORS)}"
         )
-    if not isinstance(value, (str, int, float, bool)):
+    if not isinstance(value, (str, int, float, bool)) or value != value:  # only NaN is not itself
         raise ValueError(f"policy {rule_id} condition value must be string, number, or boolean")
+    if operator in NUMERIC_OPERATORS and not _is_number(value):
+        raise ValueError(f"policy {rule_id} operator {operator} needs a number without quotes")
     return PolicyCondition(field=field, operator=operator, value=value)
 
 
@@ -259,7 +294,7 @@ def _policy_matches(
     args: dict[str, Any],
     context: dict[str, Any] | None,
 ) -> bool:
-    if policy.match.agent is not None and policy.match.agent != agent:
+    if policy.match.agent not in (None, ANY_NAME, agent):
         return False
     if policy.match.tool is not None and policy.match.tool != "*" and policy.match.tool != tool_name:
         return False
@@ -292,13 +327,13 @@ def _evaluate_condition(
     condition: PolicyCondition, *, args: dict[str, Any], context: dict[str, Any] | None
 ) -> bool:
     actual = _get_path_value(condition.field, args=args, context=context)
-    if actual is None:
+    if actual is _MISSING:
         return False
 
     if condition.operator == "eq":
-        return actual == condition.value
+        return _is_same_value(actual, condition.value)
     if condition.operator == "neq":
-        return actual != condition.value
+        return not _is_same_value(actual, condition.value)
     if condition.operator == "gt":
         return _compare_numbers(actual, condition.value, lambda left, right: left > right)
     if condition.operator == "gte":
@@ -308,35 +343,63 @@ def _evaluate_condition(
     if condition.operator == "lte":
         return _compare_numbers(actual, condition.value, lambda left, right: left <= right)
     if condition.operator == "contains":
-        return isinstance(actual, str) and str(condition.value) in actual
+        return isinstance(actual, str) and _as_text(condition.value) in actual
     if condition.operator == "not_contains":
-        return isinstance(actual, str) and str(condition.value) not in actual
+        return isinstance(actual, str) and _as_text(condition.value) not in actual
     raise ValueError(f"unsupported operator {condition.operator}")
 
 
+def _is_number(value: Any) -> bool:
+    """Decimal is how Python programs count money. To Python, True is a number as well, and here it is not."""
+    return isinstance(value, (Real, Decimal)) and not isinstance(value, bool)
+
+
+def _is_same_value(actual: Any, expected: str | int | float | bool) -> bool:
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return isinstance(expected, bool) and isinstance(actual, bool) and actual == expected
+    if isinstance(expected, str):
+        return isinstance(actual, str) and actual == expected
+    return _is_number(actual) and bool(actual == expected)
+
+
+def _as_text(value: str | int | float | bool) -> str:
+    """The text of a value from the policy file, as the Node package writes it."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def _compare_numbers(actual: Any, expected: Any, compare: Any) -> bool:
-    if isinstance(actual, bool) or isinstance(expected, bool):
+    if not _is_number(actual) or not _is_number(expected):
         return False
-    if not isinstance(actual, (int, float)) or not isinstance(expected, (int, float)):
+    try:
+        return bool(compare(actual, expected))
+    except (ArithmeticError, TypeError):  # such as Decimal("NaN"), which is neither more nor less
         return False
-    return bool(compare(actual, expected))
+
+
+def _is_rooted_field(field: str) -> bool:
+    root, *segments = field.split(".")
+    return root in ("args", "context") and bool(segments) and all(segments)
 
 
 def _get_path_value(field: str, *, args: dict[str, Any], context: dict[str, Any] | None) -> Any:
     root, *segments = field.split(".")
     if not segments:
-        return None
+        return _MISSING
 
     if root == "args":
         current: Any = args
     elif root == "context":
         current = context
     else:
-        return None
+        return _MISSING
 
     for segment in segments:
-        if not isinstance(current, dict) or segment not in current:
-            return None
+        if not isinstance(current, Mapping) or segment not in current:
+            return _MISSING
         current = current[segment]
     return current
 
@@ -351,6 +414,26 @@ def _get_policies_in_evaluation_order(policies: tuple[PolicyRule, ...]) -> tuple
         )
     )
     return tuple(policy for _, policy in indexed)
+
+
+def _check_fields(raw: dict[Any, Any], known: tuple[str, ...], where: str) -> None:
+    """A misspelled field must not go unnoticed: without its conditions, a rule counts for every call."""
+    for name, value in raw.items():
+        if name not in known:
+            near = difflib.get_close_matches(str(name), known, n=1)
+            hint = f', did you mean "{near[0]}"?' if near else f". Known fields: {', '.join(known)}"
+            raise ValueError(f'{where} has an unknown field "{name}"{hint}')
+        if value is None:
+            raise ValueError(f'{where} has an empty field "{name}"')
+
+
+def _optional_agent_name(value: Any) -> str | None:
+    name = _optional_non_empty_string(value, "match.agent")
+    if name is not None and name != ANY_NAME and ANY_NAME in name:
+        raise ValueError(
+            f'match.agent "{name}": patterns are not supported, use the exact name, or "*" for all'
+        )
+    return name
 
 
 def _optional_non_empty_string(value: Any, field_name: str) -> str | None:

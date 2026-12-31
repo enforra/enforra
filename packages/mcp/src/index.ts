@@ -1,4 +1,4 @@
-import type { EnforraClient } from "@enforra/sdk-node";
+import type { EnforceToolCallResult, EnforraClient } from "@enforra/sdk-node";
 
 type JsonObject = Record<string, unknown>;
 type McpTextContent = {
@@ -6,11 +6,27 @@ type McpTextContent = {
   text: string;
 };
 
+/** A picture, a sound, a link or a resource. It is passed on as the tool has made it. */
+type McpOtherContent = {
+  type: "image" | "audio" | "resource" | "resource_link";
+  [field: string]: unknown;
+};
+export type McpContent = McpTextContent | McpOtherContent;
+
 type SuccessfulDecision = "allow" | "log_only";
 type McpLikeResult = {
-  content: McpTextContent[];
+  content: McpContent[];
+  structuredContent?: JsonObject;
+  _meta?: JsonObject;
   isError?: boolean;
 };
+
+const otherContentTypes: ReadonlySet<unknown> = new Set([
+  "image",
+  "audio",
+  "resource",
+  "resource_link"
+]);
 
 /**
  * Options for guarding an MCP-style tool call.
@@ -76,9 +92,24 @@ export interface GuardMcpToolResult<TResult = unknown> {
   error?: string;
 
   /**
+   * The handler has run, but its audit event could not be written. Do not simply run it again.
+   */
+  auditFailed?: true;
+
+  /**
    * Standard MCP tool response content list.
    */
-  content: McpTextContent[];
+  content: McpContent[];
+
+  /**
+   * The structured part of the response, when the handler returned one.
+   */
+  structuredContent?: JsonObject;
+
+  /**
+   * The MCP metadata of the response, when the handler returned some.
+   */
+  _meta?: JsonObject;
 
   /**
    * Standard MCP tool response error flag.
@@ -144,26 +175,9 @@ export function guardMcpTool<
     }
 
     // 3. Handle allow or log_only decision
-    if (enforceResult.ok) {
-      // Execution succeeded
-      return createSuccessfulResult(
-        enforceResult.decision,
-        enforceResult.reason,
-        enforceResult.data
-      );
-    } else {
-      // Execution failed (due to handler throwing or audit logger failing)
-      const errorMsg = enforceResult.error?.message || "Unknown tool execution error";
-      return {
-        ok: false,
-        decision: enforceResult.decision,
-        executed: enforceResult.executed,
-        reason: enforceResult.reason,
-        error: errorMsg,
-        isError: true,
-        content: [{ type: "text", text: `Error: ${errorMsg}` }]
-      };
-    }
+    return enforceResult.ok
+      ? createSuccessfulResult(enforceResult.decision, enforceResult.reason, enforceResult.data)
+      : createFailedResult(enforceResult);
   };
 }
 
@@ -200,12 +214,16 @@ export interface WrapMcpToolOptions<
  * Standard MCP CallToolResult structure returned by wrapMcpTool.
  */
 export interface McpCallToolResult {
-  content: McpTextContent[];
+  content: McpContent[];
+  structuredContent?: JsonObject;
+  _meta?: JsonObject;
   isError?: boolean;
 }
 
 export interface WrappedMcpToolResult<TResult = unknown>
-  extends McpCallToolResult, Omit<GuardMcpToolResult<TResult>, "content" | "isError"> {
+  extends
+    McpCallToolResult,
+    Omit<GuardMcpToolResult<TResult>, "content" | "isError" | "structuredContent" | "_meta"> {
   isError: boolean;
 }
 
@@ -268,25 +286,38 @@ export function wrapMcpTool<
     }
 
     // 3. Handle allow or log_only decision
-    if (enforceResult.ok) {
-      return createSuccessfulResult(
-        enforceResult.decision,
-        enforceResult.reason,
-        enforceResult.data
-      );
-    } else {
-      // Execution failed (due to handler throwing or audit logger failing)
-      const errorMsg = enforceResult.error?.message || "Unknown tool execution error";
-      return {
-        isError: true,
-        content: [{ type: "text", text: `Error: ${errorMsg}` }],
-        ok: false,
-        decision: enforceResult.decision,
-        executed: enforceResult.executed,
-        reason: enforceResult.reason,
-        error: errorMsg
-      };
-    }
+    return enforceResult.ok
+      ? createSuccessfulResult(enforceResult.decision, enforceResult.reason, enforceResult.data)
+      : createFailedResult(enforceResult);
+  };
+}
+
+type FailedCall<TResult> = Extract<EnforceToolCallResult<TResult>, { ok: false }>;
+
+/** The handler threw an error, or the audit log could not be written. */
+function createFailedResult<TResult>(call: FailedCall<TResult>): GuardMcpToolResult<TResult> {
+  const problem = call.error?.message || "Unknown tool execution error";
+  const failed = {
+    ok: false,
+    decision: call.decision,
+    executed: call.executed,
+    reason: call.reason,
+    error: problem,
+    isError: true
+  } as const;
+
+  if (!("data" in call)) {
+    return { ...failed, content: [{ type: "text", text: `Error: ${problem}` }] };
+  }
+
+  // The side effect has happened. An agent that only hears "Error" would try again, and refund twice.
+  const { data } = call;
+  const text = `The tool ran, but this could not be written to the audit log (${problem}). Do not run it again.`;
+  return {
+    ...failed,
+    auditFailed: true,
+    data,
+    content: [{ type: "text", text }, ...contentOf(data)]
   };
 }
 
@@ -303,6 +334,8 @@ function createSuccessfulResult<TResult>(
       reason,
       data,
       content: data.content,
+      ...(data.structuredContent && { structuredContent: data.structuredContent }),
+      ...(data._meta && { _meta: data._meta }),
       isError: data.isError === true
     };
   }
@@ -314,8 +347,12 @@ function createSuccessfulResult<TResult>(
     reason,
     data,
     isError: false,
-    content: [{ type: "text", text: stringifyToolData(data) }]
+    content: contentOf(data)
   };
+}
+
+function contentOf(data: unknown): McpContent[] {
+  return isMcpLikeResult(data) ? data.content : [{ type: "text", text: stringifyToolData(data) }];
 }
 
 function stringifyToolData(data: unknown): string {
@@ -340,15 +377,17 @@ function isMcpLikeResult(value: unknown): value is McpLikeResult {
     return false;
   }
 
-  return content.every(isMcpTextContent);
+  return content.every(isMcpContent);
 }
 
-function isMcpTextContent(value: unknown): value is McpTextContent {
+function isMcpContent(value: unknown): value is McpContent {
   if (!isRecord(value)) {
     return false;
   }
 
-  return value["type"] === "text" && typeof value["text"] === "string";
+  return value["type"] === "text"
+    ? typeof value["text"] === "string"
+    : otherContentTypes.has(value["type"]);
 }
 
 function isRecord(value: unknown): value is JsonObject {
