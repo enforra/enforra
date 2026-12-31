@@ -140,7 +140,7 @@ const RUNS_A_SOURCE = new Map(
 );
 /** The file that one of these options names is run as well, before the script. */
 const RUNS_FIRST =
-  /^(?:-r|--(?:require|import|loader|experimental-loader|rcfile|init-file))(?:=(.*))?$/su;
+  /^(?:-r|--(?:require|import|loader|experimental-loader|preload|rcfile|init-file))(?:=(.*))?$/su;
 /** `coverage run x.py`, `python3 -m pdb x.py`. */
 const RUNS_PYTHON = new RegExp(
   "^(?:i?pdb|pudb|cprofile|profile|trace|coverage|debugpy|viztracer|pyinstrument|scalene|kernprof|line_profiler|memory_profiler|mprof" +
@@ -1040,12 +1040,18 @@ function startedIn(all, folders, { isPowerShell = false, isStrict = true, depth 
       ? (other) =>
           look({ ...command, program: { text: other }, name: other, args: [] }, isMaybe, turn + 1)
       : undefined;
-    const line = lineOfAPackage(command);
-    if (line)
-      add(
-        { kind: "shell", paths: pathsIn(pathsIn(where, line.folder), "package.json"), entry: line },
-        isMaybe || true
-      );
+    // `bun run node x.js` starts the line "node" of package.json, if there is one, and node otherwise.
+    for (const line of [command, command.manager ?? {}].map(lineOfAPackage)) {
+      if (line)
+        add(
+          {
+            kind: "shell",
+            paths: pathsIn(pathsIn(where, line.folder), "package.json"),
+            entry: line
+          },
+          isMaybe || true
+        );
+    }
     const runner = runnerOf(name);
     if (runner) {
       for (const one of whatRuns(runner, command)) {
@@ -1197,7 +1203,7 @@ function filesPutIn({ text, by = [] }) {
 }
 
 /** The names in package.json of what this starts, its folder, and the words that npm hands on: `npm run build`, `pnpm -C app build`, `npm ci`. */
-function lineOfAPackage({ name: manager, args }) {
+function lineOfAPackage({ name: manager, args = [] }) {
   if (!MANAGES_PACKAGES.test(manager ?? "")) return undefined;
   const isNpm = manager === "npm";
   let folder = { text: "." };
@@ -1374,9 +1380,12 @@ function programOf(all, turn = 0) {
           (index === first && (/^\.{0,2}\//u.test(text) || IS_SCRIPT.test(text))))
     );
     if (at < 0) return { program, name, args };
-    return /\.py$/u.test(args[at].text)
+    const inner = /\.py$/u.test(args[at].text)
       ? { program: { text: "python3" }, name: "python3", args: args.slice(at) }
       : programOf(args.slice(at), turn + 1);
+    return MANAGES_PACKAGES.test(name) && name !== "npm"
+      ? { ...inner, manager: { name, args } }
+      : inner;
   }
   const takesValues = STARTERS.get(name);
   if (takesValues === undefined) return { program, name, args };

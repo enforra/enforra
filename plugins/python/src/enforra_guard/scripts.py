@@ -175,7 +175,7 @@ RUNS_A_SOURCE = {
     ),
 }
 # The file that one of these options names is run as well, before the script.
-RUNS_FIRST = _pattern(r"^(?:-r|--(?:require|import|loader|experimental-loader|rcfile|init-file))(?:=(.*))?$", "s")
+RUNS_FIRST = _pattern(r"^(?:-r|--(?:require|import|loader|experimental-loader|preload|rcfile|init-file))(?:=(.*))?$", "s")
 # `coverage run x.py`, `python3 -m pdb x.py`.
 RUNS_PYTHON = _pattern(
     r"^(?:i?pdb|pudb|cprofile|profile|trace|coverage|debugpy|viztracer|pyinstrument|scalene|kernprof|line_profiler"
@@ -897,6 +897,7 @@ class _Program:
     is_unseen: bool = False
     is_elsewhere: bool = False
     on: list[_Word] | None = None
+    manager: tuple[str, list[_Word]] | None = None  # `bun` in `bun run node x.js`
 
 
 @dataclass(frozen=True, slots=True)
@@ -1225,10 +1226,12 @@ def _started_in(found: list[_Command], folders: list[str], is_strict: bool, dept
             if is_fed:
                 look(command, replace(what, word=_Word(other), name=other, args=[]), is_maybe, turn + 1)
 
-        entry = _line_of_a_package(name, args)
-        if entry:
-            places = _paths_in(_paths_in(where, entry.folder), "package.json")
-            add(_Script("shell", places, entry=entry), is_maybe or True)
+        # `bun run node x.js` starts the line "node" of package.json, if there is one, and node otherwise.
+        for manager, given in ((name, args), what.manager or ("", [])):
+            entry = _line_of_a_package(manager, given)
+            if entry:
+                places = _paths_in(_paths_in(where, entry.folder), "package.json")
+                add(_Script("shell", places, entry=entry), is_maybe or True)
         runner = _runner_of(name)
         if runner:
             for run in _what_runs(runner, command, what):
@@ -1622,8 +1625,10 @@ def _program_of(words: list[_Word], turn: int = 0) -> _Program:
         if found is None:
             return what
         if args[found].text.endswith(".py"):
-            return _Program(_Word("python3"), "python3", args[found:])
-        return _program_of(args[found:], turn + 1)
+            inner = _Program(_Word("python3"), "python3", args[found:])
+        else:
+            inner = _program_of(args[found:], turn + 1)
+        return replace(inner, manager=(name, args)) if name in MANAGES_PACKAGES and name != "npm" else inner
     takes_values = STARTERS.get(name)
     if takes_values is None:
         return what

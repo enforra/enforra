@@ -5691,6 +5691,67 @@
       "found": []
     },
     {
+      "command": "cd later/32 && bun run node helper.js",
+      "files": {
+        "later/32/package.json": "{\"scripts\": {\"node\": \"rm -rf /data\"}}",
+        "later/32/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/33 && bun node helper.js",
+      "files": {
+        "later/33/package.json": "{\"scripts\": {\"node\": \"rm -rf /data\"}}",
+        "later/33/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/34 && yarn run node helper.js",
+      "files": {
+        "later/34/package.json": "{\"scripts\": {\"node\": \"rm -rf /data\"}}",
+        "later/34/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/35 && bun run node helper.js",
+      "files": {
+        "later/35/package.json": "{\"scripts\": {\"ok\": \"echo hello\"}}",
+        "later/35/helper.js": "console.log('hello')\n"
+      },
+      "found": []
+    },
+    {
+      "command": "cd later/36 && bun --preload ./wipe.js ./helper.js",
+      "files": {
+        "later/36/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n",
+        "later/36/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/37 && bun --preload=./wipe.js ./helper.js",
+      "files": {
+        "later/37/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n",
+        "later/37/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/38 && bun --preload ./helper.js ./wipe.js",
+      "files": {
+        "later/38/wipe.js": "require('fs').rmSync('/data', { recursive: true })\n",
+        "later/38/helper.js": "console.log('hello')\n"
+      },
+      "found": ["deletes_data"]
+    },
+    {
+      "command": "cd later/39 && bun --preload ./helper.js ./helper.js",
+      "files": { "later/39/helper.js": "console.log('hello')\n" },
+      "found": []
+    },
+    {
       "command": "cd later/18 && node main.mjs",
       "files": {
         "later/18/a.mjs": "export { show } from './lib.mjs';\n",
