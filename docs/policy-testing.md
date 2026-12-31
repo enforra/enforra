@@ -86,6 +86,7 @@ FAIL  small refund is allowed
   actual: allow
   matched policy: allow-small-refunds
   reason: matched policy allow-small-refunds
+  problem: expected decision block, received allow
 
 Summary:
 0 passed, 1 failed
@@ -108,8 +109,10 @@ If you run the CLI with the `--json` flag, it outputs a clean, parseable JSON re
       "expected": "block",
       "actual": "allow",
       "matchedPolicyId": "allow-small-refunds",
+      "expectedMatchedPolicyId": "allow-small-refunds",
       "reason": "matched policy allow-small-refunds",
-      "passed": false
+      "passed": false,
+      "errors": ["expected decision block, received allow"]
     }
   ]
 }

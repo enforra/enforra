@@ -175,6 +175,7 @@ policies:
     match: { tool: "stripe.*" }
     conditions:
       - { field: amount, operator: gt, value: 500 }
+      - { field: args.reason, operator: equals, value: fraud }
     decision: block
 `,
       starterCases()
@@ -188,13 +189,12 @@ policies:
 
     expect(exitCode).toBe(1);
     expect(output.lines).toEqual([]);
-    expect(output.errors.join("\n")).toBe(
-      [
-        "The file has mistakes:",
-        '  policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all',
-        '  policies[0].conditions[0].field: field must start with "args." or "context.", received "amount"'
-      ].join("\n")
-    );
+    expect(output.errors.join("\n").split("\n")).toEqual([
+      "The file has mistakes:",
+      '  policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all',
+      '  policies[0].conditions[0].field: field must start with "args." or "context.", received "amount"',
+      expect.stringMatching(/^ {2}policies\[0\]\.conditions\[1\]\.operator: .*expected one of "eq"/)
+    ]);
   });
 
   it("audit verify passes valid hash-chain log", async () => {

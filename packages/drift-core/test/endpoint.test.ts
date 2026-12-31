@@ -11,7 +11,16 @@ describe("endpoints", () => {
     ["jdbc:postgresql://db.example.com/app?password=PW", "jdbc:postgresql://db.example.com/app"],
     ["npx server --api-key PW --port 80", "npx server --api-key [REDACTED] --port 80"],
     ["npx server --token=PW", "npx server --token=[REDACTED]"],
-    ["GITHUB_TOKEN=PW npx server", "GITHUB_TOKEN=[REDACTED] npx server"]
+    ['npx server --token "PW PW" --port 80', "npx server --token [REDACTED] --port 80"],
+    ["GITHUB_TOKEN=PW npx server", "GITHUB_TOKEN=[REDACTED] npx server"],
+    ["api.example.com/mcp?code=PW", "api.example.com/mcp"],
+    ["localhost:3000/mcp?key=PW", "localhost:3000/mcp"],
+    ["npx mcp-remote user:PW@10.0.0.5:3000", "npx mcp-remote 10.0.0.5:3000"],
+    [
+      "npx mcp-remote https://a.example.com --header 'Authorization: Bearer PW' --debug",
+      "npx mcp-remote https://a.example.com --header 'Authorization: [REDACTED]' --debug"
+    ],
+    ["npx mcp-remote a --header X-Api-Key:PW b", "npx mcp-remote a --header X-Api-Key:[REDACTED] b"]
   ])("keeps no password of %s", (endpoint, expected) => {
     expect(sanitizeEndpoint(endpoint)).toBe(expected);
   });
@@ -19,7 +28,14 @@ describe("endpoints", () => {
   it.each([
     "npx -y @acme/files",
     "npx npm:@acme/files",
+    "deno run -A npm:files@1.0.0",
+    "deno run jsr:@acme/files@latest",
+    "docker run -i files:1.2@sha256:0a1b2c",
+    "github:acme/files#main",
     "uvx files==1.2.0",
+    "npx --no-access-token files",
+    "files --token-file /run/secrets/token",
+    "files --max-tokens-per-call 100",
     "/usr/local/bin/server --author Kim",
     "local://filesystem"
   ])("leaves %s as it is", (endpoint) => {
@@ -34,6 +50,37 @@ describe("endpoints", () => {
 
     expect(finding).toMatchObject({ type: "endpoint_changed" });
     expect(finding?.detail).toContain("current=bunx ...");
+  });
+
+  it.each([
+    ["npm:good-server@1.0.0", "npm:evil-server@1.0.0"],
+    ["github:acme/files#main", "github:acme/files#other"]
+  ])("notices that %s is now %s", (before, after) => {
+    const asCommand = (name: string) => ({
+      name: "files.read",
+      endpoint: `npx --no-access-token ${name}`
+    });
+    const asList = (name: string) => ({
+      name: "files.read",
+      server: { command: "npx", args: ["--no-access-token", name] }
+    });
+
+    for (const tool of [asCommand, asList]) {
+      expect(drift(tool(before), tool(after))).toMatchObject([{ type: "endpoint_changed" }]);
+    }
+  });
+
+  it.each([
+    ["api.example.com/mcp?key=1", "api.example.com/mcp?key=2"],
+    ["https://api.example.com/mcp?key=1", "https://api.example.com/mcp?key=2"]
+  ])("does not take a new key in %s for another endpoint", (before, after) => {
+    const tool = (address: string) => ({
+      name: "chat.post",
+      endpoint: address,
+      server: { url: address }
+    });
+
+    expect(drift(tool(before), tool(after))).toEqual([]);
   });
 
   it("notices the endpoint of the tool beside the one of its server", () => {
@@ -58,21 +105,29 @@ describe("endpoints", () => {
     ]);
   });
 
-  it("does not print a path, because it can be a key", () => {
-    const [finding] = drift(
-      { name: "chat.post" },
-      { name: "chat.post", endpoint: "https://hooks.example.com/services/T0/B0/KEY" }
-    );
+  it.each([
+    ["https://hooks.example.com/services/T0/B0/PW", "https://hooks.example.com"],
+    ["hooks.example.com/services/T0/B0/PW", "hooks.example.com"],
+    ["PW@git.example.com/acme/files", "git.example.com"],
+    ["files:3000/PW", "files:3000"],
+    ["GITHUB_PAT=PW npx server", "npx ..."],
+    ["GITHUB_PAT='PW PW' npx server --verbose", "npx ..."],
+    ['GITHUB_PAT="PW PW npx server', "GITHUB_PAT ..."],
+    ["npx server PW", "npx ..."],
+    ["./server", "./server"],
+    ["/usr/local/bin/server", "/usr/local/bin/server"],
+    ["server@1.2.0", "server@1.2.0"]
+  ])("prints of %s only %s, because a key can stand in the rest", (endpoint, printed) => {
+    const [finding] = drift({ name: "chat.post" }, { name: "chat.post", endpoint });
 
-    expect(finding?.detail).toBe(
-      "endpoint changed: baseline=(none) current=https://hooks.example.com"
-    );
+    expect(finding?.detail).toBe(`endpoint changed: baseline=(none) current=${printed}`);
   });
 
   it("is quick with a very long text from a manifest", () => {
     const started = process.cpuUsage();
-    for (const text of ["-", "a:", "://", "://a", "token", "x "]) {
-      sanitizeEndpoint(text.repeat(100_000 / text.length));
+    for (const text of ["-", "a:", "a.", "a@", "a=", "://", "://a", "token", "token='", "x "]) {
+      const endpoint = text.repeat(100_000 / text.length);
+      drift({ name: "files.read" }, { name: "files.read", endpoint });
     }
 
     expect(process.cpuUsage(started).user).toBeLessThan(2_000_000);

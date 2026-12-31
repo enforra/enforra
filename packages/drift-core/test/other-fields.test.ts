@@ -48,7 +48,7 @@ describe("fields that Enforra does not know", () => {
         name: "s",
         env: { API_KEY: password, REGION: "eu" },
         headers: { Authorization: `Bearer ${password}` },
-        args: ["--api-key", password, "--root", "/data"]
+        args: ["--api-key", password, "--token", `${password} ${password}`, "--root", "/data"]
       }
     });
     const [entry] = createToolBaseline({ tools: [tool("old")] }).tools;
@@ -59,21 +59,14 @@ describe("fields that Enforra does not know", () => {
     expect(check(tool("old"), tool("new")).drifts).toEqual([]);
   });
 
-  it("are named when the baseline is too old to compare them", () => {
-    const baseline = createToolBaseline({ tools: [{ name: "t" }, { name: "u" }] });
-    for (const tool of baseline.tools) {
-      delete tool.otherFields;
-    }
-    const tools = [
-      { name: "t", title: "Read", annotations: {} },
-      { name: "u", title: "Write" }
-    ];
-
-    const result = checkToolDrift({ baseline, currentManifest: { tools } });
-
-    expect(result.drifts).toEqual([]);
-    expect(result.notices).toHaveLength(1);
-    expect(result.notices[0]).toContain("annotations, title");
+  it.each([
+    [{ tokenUrl: "https://login.example.com" }, { tokenUrl: "https://login.example.org" }],
+    [{ authorization: "required" }, { authorization: "none" }],
+    [{ tokenFile: "/run/a" }, { tokenFile: "/run/b" }]
+  ])("are not taken for a secret because of their name: %o", (before, after) => {
+    expect(
+      check({ name: "t", server: { auth: before } }, { name: "t", server: { auth: after } }).drifts
+    ).toMatchObject([{ type: "other_fields_changed" }]);
   });
 
   it("do not change the fingerprint of a tool that has none", () => {
@@ -103,30 +96,41 @@ describe("the input schema", () => {
 });
 
 describe("an empty field", () => {
-  it("is the same as a missing one", () => {
-    const empty = parseToolManifest(
-      JSON.stringify({
-        tools: [
-          {
-            name: "t",
-            description: null,
-            inputSchema: null,
-            permissions: null,
-            capabilities: null,
-            riskTags: null,
-            endpoint: null,
-            server: null,
-            metadata: null,
-            annotations: null
-          }
-        ]
-      })
-    );
+  const empty = parseToolManifest(
+    JSON.stringify({
+      tools: [
+        {
+          name: "t",
+          description: null,
+          inputSchema: null,
+          permissions: null,
+          capabilities: null,
+          riskTags: null,
+          endpoint: null,
+          server: null,
+          metadata: null,
+          annotations: null
+        }
+      ]
+    })
+  );
 
+  it("is the same as a missing one", () => {
     const baseline = parseBaselineFile(
       JSON.stringify(createToolBaseline({ tools: [{ name: "t" }] }))
     );
     expect(checkToolDrift({ baseline, currentManifest: empty }).drifts).toEqual([]);
+  });
+
+  it("does not stop a check of a new tool with a risk profile and lint rules", () => {
+    const { drifts } = checkToolDrift({
+      baseline: createToolBaseline({ tools: [] }),
+      currentManifest: empty,
+      riskProfile: { highRiskRiskTags: ["production"], highRiskPermissions: ["admin"] },
+      rules: [{ pattern: /delete/, capability: "delete" }]
+    });
+
+    expect(drifts).toMatchObject([{ type: "new_tool", severity: "low" }]);
   });
 });
 

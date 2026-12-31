@@ -9,8 +9,12 @@ import type {
 } from "./types.js";
 import { createBaselineTool } from "./baseline.js";
 import { describeEndpoint } from "./endpoint.js";
-import { collectOtherFields } from "./normalize.js";
 import { detectCapabilityMetadataMismatches } from "./metadata-lint.js";
+import {
+  createOlderBaselineTool,
+  fieldsOlderVersionMissed,
+  isFromOlderVersion
+} from "./older-baseline.js";
 import { addedSeverity, newToolSeverity, driftSeverity } from "./severity.js";
 import { analyzePolicyImpact } from "./policy-impact.js";
 
@@ -29,7 +33,9 @@ export function compareTool(
   riskProfile?: RiskProfile
 ): DriftFinding[] {
   const findings: DriftFinding[] = [];
-  const now = createBaselineTool(current);
+  const now = isFromOlderVersion(baseline)
+    ? createOlderBaselineTool(current)
+    : createBaselineTool(current);
   const otherFields = changedOtherFields(now, baseline);
 
   // 1. Schema drift
@@ -342,19 +348,21 @@ export function checkToolDrift(input: CheckToolDriftInput): DriftCheckResult {
   };
 }
 
+/** Without this, "no drift" would sound as if everything had been compared. */
 function noticesAbout(baseline: Map<string, BaselineTool>, tools: ToolDefinition[]): string[] {
-  const unwatched = new Set(
-    tools
-      .filter((tool) => {
-        const entry = baseline.get(tool.name);
-        return entry !== undefined && entry.otherFields === undefined;
-      })
-      .flatMap((tool) => Object.keys(collectOtherFields(tool)))
-  );
+  const olderTools = tools.filter((tool) => {
+    const entry = baseline.get(tool.name);
+    return entry !== undefined && isFromOlderVersion(entry);
+  });
+  if (olderTools.length === 0) {
+    return [];
+  }
 
-  return unwatched.size === 0
-    ? []
-    : [
-        `The baseline is from an older version of Enforra, so changes in these fields are not reported: ${[...unwatched].sort().join(", ")}. Record it again to have them compared.`
-      ];
+  const fields = [...new Set(olderTools.flatMap(fieldsOlderVersionMissed))].sort();
+  return [
+    "The baseline is from an older version of Enforra, which did not store everything." +
+      (fields.length === 0
+        ? " Record it again to have everything compared."
+        : ` Not every change can be seen in: ${fields.join(", ")}. Record it again to have them compared.`)
+  ];
 }

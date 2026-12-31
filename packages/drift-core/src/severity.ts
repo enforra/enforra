@@ -75,24 +75,20 @@ export function newToolSeverity(
   const highRiskPerms = new Set(riskProfile.highRiskPermissions ?? []);
 
   // Check explicit risk tags
-  if (tool.riskTags !== undefined) {
-    for (const tag of tool.riskTags) {
-      if (highRiskTags.has(tag)) {
-        return "high";
-      }
+  for (const tag of tool.riskTags ?? []) {
+    if (highRiskTags.has(tag)) {
+      return "high";
     }
   }
 
   // Check explicit permissions
-  if (tool.permissions !== undefined) {
-    for (const perm of tool.permissions) {
-      if (highRiskPerms.has(perm)) {
-        return "high";
-      }
+  for (const perm of tool.permissions ?? []) {
+    if (highRiskPerms.has(perm)) {
+      return "high";
     }
   }
 
-  if (tool.capabilities !== undefined && tool.capabilities.length > 0) {
+  if (tool.capabilities?.length) {
     // If capabilities are explicitly declared and non-empty
     const declared = new Set(tool.capabilities);
     // 1. Check if any declared capability is high risk

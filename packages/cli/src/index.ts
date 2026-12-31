@@ -9,6 +9,7 @@ import {
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { describeError } from "./errors.js";
+import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
 import {
   countBy,
@@ -484,7 +485,7 @@ function formatAuditReportText(report: AuditReport): string {
     lines.push("", "Ran only because of observe mode:", ...formatActionLines(observed));
   }
 
-  return lines.join("\n");
+  return lines.map(printable).join("\n");
 }
 
 /** What a person reads counts calls. Only the first and the last line are about the log itself. */
@@ -511,7 +512,7 @@ function formatAuditReportMarkdown(report: AuditReport): string {
   const lines = [
     "# Enforra Audit Report",
     "",
-    `Audit file: \`${report.auditFile}\``,
+    `Audit file: ${asCode(report.auditFile)}`,
     "",
     "## Summary",
     "",
@@ -567,7 +568,7 @@ function formatMarkdownCountLines(counts: Record<string, number>, label: string)
   return [
     `| ${label} | Count |`,
     "| --- | ---: |",
-    ...entries.map(([name, count]) => `| \`${name}\` | ${count} |`)
+    ...entries.map(([name, count]) => `| ${asCode(name).replaceAll("|", "\\|")} | ${count} |`)
   ];
 }
 
@@ -594,12 +595,12 @@ function formatMarkdownActionLines(events: SafeAuditEvent[]): string[] {
   }
 
   return events.flatMap((event) => {
-    const lines = [`- ${formatEventHeader(event)}`];
+    const lines = [`- ${asCode(formatEventHeader(event))}`];
     if (event.reason !== undefined) {
-      lines.push(`  - reason: ${event.reason}`);
+      lines.push(`  - reason: ${asCode(event.reason)}`);
     }
     if (event.matchedPolicyId !== undefined) {
-      lines.push(`  - matched policy: \`${event.matchedPolicyId}\``);
+      lines.push(`  - matched policy: ${asCode(event.matchedPolicyId)}`);
     }
     return lines;
   });
