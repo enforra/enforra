@@ -495,7 +495,15 @@ See [docs/roadmap.md](docs/roadmap.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Would you like to help? Every [good first issue](https://github.com/enforra/enforra/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) is small and says what to do. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set everything up.
+
+### Contributors
+
+Thank you to everybody who has helped to build Enforra:
+
+<a href="https://github.com/rohitguptap"><img src="https://github.com/rohitguptap.png?size=96" width="48" height="48" alt="rohitguptap" title="rohitguptap"></a>
+<a href="https://github.com/Raihana-Hashimi"><img src="https://github.com/Raihana-Hashimi.png?size=96" width="48" height="48" alt="Raihana-Hashimi" title="Raihana-Hashimi"></a>
+<a href="https://github.com/Darsh-Nandu"><img src="https://github.com/Darsh-Nandu.png?size=96" width="48" height="48" alt="Darsh-Nandu" title="Darsh-Nandu"></a>
 
 ## License
 
