@@ -15,14 +15,14 @@ import { isDeepStrictEqual } from "node:util";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
 import { factsAbout } from "./facts.js";
 import { factsAboutScripts, type Script } from "./scripts.js";
-import { Keeper, placeholdersIn, sameName } from "./texts.js";
+import { fingerprint, Keeper, placeholdersIn, sameName } from "./texts.js";
 
 export type Args = Record<string, unknown>;
 
 export type GuardOptions = {
   /** A fixed name for this agent, such as "support-agent". Otherwise ENFORRA_AGENT_KEY. */
   agentKey?: string;
-  /** Otherwise ENFORRA_AGENT_ENVIRONMENT, or "development". */
+  /** Such as "production". Otherwise ENFORRA_AGENT_ENVIRONMENT, the `environment` in `context`, or "development". */
   environment?: string;
   /** Otherwise ENFORRA_API_KEY. */
   apiKey?: string;
@@ -37,7 +37,7 @@ export type GuardOptions = {
    * are read here, and Enforra learns whether they delete data, read secrets, use the network or hide what they do.
    */
   commandFolder?: string;
-  /** Names of arguments whose value never leaves this process, besides the texts. */
+  /** Names of arguments whose value never leaves this process, besides the texts. In "customer.iban", the last word is the name. */
   hide?: readonly string[];
   /** Names of arguments that are sent as they are, although they are texts. */
   send?: readonly string[];
@@ -56,6 +56,19 @@ export type RunOptions<Result> = {
    */
   failure?: (result: Result) => string | undefined;
 };
+
+const SETTINGS: ReadonlySet<string> = new Set<keyof GuardOptions>([
+  "agentKey",
+  "environment",
+  "apiKey",
+  "apiBase",
+  "approvalTimeoutSeconds",
+  "context",
+  "commandFolder",
+  "hide",
+  "send",
+  "sentLog"
+]);
 
 /** What Enforra learns about a tool. */
 export type ToolDescription = {
@@ -127,13 +140,19 @@ class Client extends Enforra {
     eventId: string,
     options: WaitOptions = {}
   ): Promise<CloudDecisionWaitResult> {
-    const { signal, onWaiting, timeoutMs = 60_000 } = options;
+    const { signal, onWaiting, timeoutMs = 60_000, intervalMs = 2_000 } = options;
     const deadline = Date.now() + timeoutMs;
     onWaiting?.();
     for (;;) {
-      const answer = await super.waitForDecision(eventId, { ...options, timeoutMs: 1 }); // asks once, then pauses
+      const left = deadline - Date.now(); // it is asked one last time when the time is up
+      const pause = Math.max(1, Math.min(intervalMs, left));
+      const answer = await super.waitForDecision(eventId, {
+        ...options,
+        timeoutMs: 1, // asks once, then pauses
+        intervalMs: pause
+      });
       const answered = answer.status !== "expired" || answer.bindingVerified === true;
-      if (answered || signal?.aborted || Date.now() >= deadline) return answer;
+      if (answered || signal?.aborted || left <= 0) return answer;
     }
   }
 }
@@ -150,10 +169,13 @@ export class Guard {
   readonly #enforra: Client;
   readonly #apiKey: string;
   readonly #context: Args;
+  /** What was set as the environment. Empty when nobody did. */
+  readonly #setEnvironment: string;
   readonly #commandFolder: string | undefined;
   readonly #hide: ReadonlySet<string>;
   readonly #send: ReadonlySet<string>;
-  readonly #registered = new Set<string>();
+  /** What Enforra was told about each tool. */
+  readonly #registered = new Map<string, Registration>();
   #registration: Promise<void> = Promise.resolve();
   /** Tools that Enforra could not be told about. */
   #unsent: Registration = [];
@@ -161,6 +183,10 @@ export class Guard {
   #tryAgainAt = 0;
 
   constructor(options: GuardOptions = {}) {
+    for (const name of Object.keys(options)) {
+      if (!SETTINGS.has(name))
+        console.warn(`Enforra has no setting called "${name}", so it has no effect.`);
+    }
     this.agentKey = setting(options.agentKey, "ENFORRA_AGENT_KEY");
     if (!/^[A-Za-z0-9_-]{1,128}$/u.test(this.agentKey)) {
       throw new Error(
@@ -174,7 +200,8 @@ export class Guard {
         "ENFORRA_API_KEY is missing or not an API key. Create one in Enforra under API Keys."
       );
     }
-    this.environment = setting(options.environment, "ENFORRA_AGENT_ENVIRONMENT", "development");
+    this.#setEnvironment = setting(options.environment, "ENFORRA_AGENT_ENVIRONMENT");
+    this.environment = this.#environmentOf(options.context) || "development";
     this.apiBase = withoutSlash(setting(options.apiBase, "ENFORRA_API_BASE", DEFAULT_API_BASE));
     if (!/^https?:\/\//u.test(this.apiBase)) {
       throw new Error(`ENFORRA_API_BASE must be an address such as ${DEFAULT_API_BASE}.`);
@@ -190,8 +217,13 @@ export class Guard {
       options.commandFolder === undefined
         ? undefined
         : resolve(options.commandFolder.replace(/^~(?=[/\\]|$)/u, homedir()));
-    this.#hide = namesOf(options.hide);
+    this.#hide = new Set([...namesOf(options.hide), ...namesOf(options.hide, "last word")]);
     this.#send = namesOf(options.send);
+    for (const name of split(options.send).filter((name) => name.includes("."))) {
+      console.warn(
+        `send: ["${name}"] has no effect: name the argument itself, such as "${lastWord(name)}".`
+      );
+    }
     const sentLog = setting(options.sentLog, "ENFORRA_SENT_LOG").replace(/^~(?=[/\\])/u, homedir());
     this.#enforra = new Client(
       { apiKey: this.#apiKey, agentKey: this.agentKey, baseUrl: this.apiBase },
@@ -199,15 +231,42 @@ export class Guard {
     );
   }
 
+  /** Without a setting, what the context says counts. A rule for production would otherwise not apply. */
+  #environmentOf(context: Args | undefined): string {
+    const named = typeof context?.environment === "string" ? context.environment.trim() : "";
+    const isOther = named !== "" && this.#setEnvironment !== "" && named !== this.#setEnvironment;
+    if (isOther && isFirst(`environment ${this.agentKey} ${named}`)) {
+      console.warn(
+        `The context says environment "${named}", but this guard is set to "${this.#setEnvironment}", and that counts.`
+      );
+    }
+    return this.#setEnvironment || named;
+  }
+
+  /**
+   * For the adapters. Without a name of its own, a framework calls an MCP server by its address, which can hold a password
+   * or a key. In the place of a key, there is a fingerprint, so that a rule can still name the server.
+   */
+  nameOfServer(name: string): string {
+    const address = name.replace(/\/\/[^/@\s]*@/u, "//").split(/[?#]/u)[0] ?? "";
+    const [start = "", ...rest] = address.split(/(?<=\/\/)/u);
+    if (rest.length === 0) return cut(start, 256);
+    const [host = "", ...path] = rest.join("").split("/");
+    const parts = path.map((part) =>
+      looksLikeKey(part) ? `[fingerprint ${fingerprint(this.#apiKey, part)}]` : part
+    );
+    return cut(start + [host, ...parts].join("/"), 256);
+  }
+
   /** Runs execute(args) once Enforra allows it and returns its result. Throws Blocked when it does not. */
-  async run<Result>(
+  async run<Result, Given extends object = Args>(
     toolName: string,
-    args: Args,
-    execute: (args: Args) => Result | Promise<Result>,
+    args: Given,
+    execute: (args: Given) => Result | Promise<Result>,
     options: RunOptions<Result> = {}
   ): Promise<Result> {
     try {
-      return await this.#run(toolName, args, execute, options);
+      return await this.#run(toolName, args as Args, (given) => execute(given as Given), options);
     } catch (error) {
       if (error instanceof Blocked) console.warn(`${toolId(toolName)}: ${error.message}`);
       throw error;
@@ -221,7 +280,9 @@ export class Guard {
     { context, signal, failure }: RunOptions<Result>
   ): Promise<Result> {
     const keeper = new Keeper(this.#apiKey, this.#hide, this.#send);
-    const sent = keeper.sent(plain(args)) as Args;
+    const before = plain(args);
+    const sent = keeper.sent(before) as Args;
+    const facts = plain({ ...this.#context, ...context }) as Args;
     const scriptsOf = async (given: Args): Promise<Script | undefined> =>
       this.#commandFolder === undefined
         ? undefined
@@ -258,13 +319,20 @@ export class Guard {
         action: toolId(toolName),
         input: sent,
         context: {
-          ...withFacts({ ...this.#context, ...context }, keeper.kept, script),
-          environment: this.environment
+          ...withFacts(facts, keeper.kept, script),
+          environment: this.#environmentOf(facts) || this.environment
         }
       },
       async (effective, { enforcementMode }): Promise<void> => {
-        signal?.throwIfAborted();
         try {
+          signal?.throwIfAborted();
+          // Whoever called still has the same object, and minutes can pass until a person has answered.
+          if (!isDeepStrictEqual(plain(args), before))
+            throw new Blocked(
+              "the arguments changed after they were checked, so the call did not run."
+            );
+          if (!isRecord(effective))
+            throw new NoDecision("Enforra sent an answer that could not be read.");
           const given = restore(args, sent, effective, keeper.names) as Args;
           stopWithoutTexts(given, args, keeper.names);
           if (enforcementMode !== "observe" && !isDeepStrictEqual(await scriptsOf(given), script))
@@ -276,7 +344,7 @@ export class Guard {
           // This is what Enforra is told. The kind of error is enough, its text may hold private data.
           throw new Error(shortName(error instanceof Error ? error.name : "Error"));
         }
-        const problem = failure?.(ran.result);
+        const problem = problemIn(ran.result, failure);
         if (problem) throw new Error(shortName(problem));
       },
       wait
@@ -323,19 +391,40 @@ export class Guard {
     return this.#registered.has(toolId(toolName));
   }
 
-  /** Tells Enforra which tools the agent has. In the background, each tool once. A failure stops nothing. */
-  register(tools: Iterable<ToolDescription>): void {
-    const entries = [...tools]
-      .filter((tool) => !this.isRegistered(tool.name))
-      .map((tool) => ({
+  /**
+   * Tells Enforra which tools the agent has. In the background, each tool once. A failure stops nothing.
+   *
+   * With `watch`, for tools that come from somewhere else, Enforra also hears when a system changes one of them.
+   */
+  register(tools: Iterable<ToolDescription>, { watch = false }: { watch?: boolean } = {}): void {
+    const entries: Registration = [];
+    for (const tool of tools) {
+      const entry = {
         name: toolId(tool.name),
-        displayName: tool.name.slice(0, 128),
-        system: tool.system?.slice(0, 128),
-        description: tool.description?.slice(0, 1024),
+        displayName: cut(tool.name, 128),
+        system: tool.system === undefined ? undefined : cut(tool.system, 128),
+        description: tool.description === undefined ? undefined : cut(tool.description, 1024),
         inputSchema: tool.inputSchema
-      }));
-    for (const { name } of entries) this.#registered.add(name);
+      };
+      const known = this.#registered.get(entry.name) ?? [];
+      const [first] = known;
+      if (first && first.system !== entry.system) {
+        this.#warnAboutSameName(first.system, entry.system, tool.name);
+      } else if (!first || (watch && !known.some((other) => isDeepStrictEqual(other, entry)))) {
+        this.#registered.set(entry.name, [...known, entry]);
+        entries.push(entry);
+      }
+    }
     this.#sendTools(entries);
+  }
+
+  #warnAboutSameName(first = "Your code", second = "your code", toolName: string): void {
+    if (isFirst(`same name ${this.agentKey} ${second} ${toolName}`)) {
+      console.warn(
+        `${first} and ${second} both have a tool called ${toolName}. ` +
+          "Enforra knows the first one, and its rules count for both."
+      );
+    }
   }
 
   #sendTools(entries: Registration): void {
@@ -344,7 +433,7 @@ export class Guard {
       try {
         for (const batch of batches(entries)) {
           await this.#enforra.registerCapabilities({
-            environment: this.environment.slice(0, 64),
+            environment: cut(this.environment, 64),
             tools: batch
           });
         }
@@ -416,6 +505,9 @@ function plain(args: Args): unknown {
   return JSON.parse(
     JSON.stringify(args, function replace(this: Args, name: string, value: unknown) {
       const given = this[name]; // a Buffer has already turned itself into a list of numbers
+      // As {}, a list of recipients would pass every rule about them.
+      if (given instanceof Set) return [...given];
+      if (given instanceof Map) return Object.fromEntries(given);
       if (given instanceof Uint8Array)
         return Buffer.from(given).toString(isUtf8(given) ? "utf8" : "latin1");
       return typeof value === "bigint" ? value.toString() : value;
@@ -496,14 +588,43 @@ function withFacts(context: Args, texts: readonly string[], script: Script | und
 }
 
 /** JavaScript lets somebody write hide: 'customer_name, iban' instead of a list. */
-const namesOf = (names: readonly string[] = []): ReadonlySet<string> =>
+const split = (names: readonly string[] = []): string[] =>
+  [names].flat().flatMap((name) => name.split(",").map((part) => part.trim()));
+
+const lastWord = (name: string): string => name.slice(name.lastIndexOf(".") + 1);
+
+const namesOf = (names: readonly string[] | undefined, which?: "last word"): ReadonlySet<string> =>
   new Set(
-    [names]
-      .flat()
-      .flatMap((name) => name.split(","))
-      .map(sameName)
+    split(names)
+      .map((name) => sameName(which ? lastWord(name) : name))
       .filter(Boolean)
   );
+
+/** The tool has run. So its result is never lost, also when nobody can tell whether it is an error. */
+function problemIn<Result>(
+  result: Result,
+  failure: ((result: Result) => string | undefined) | undefined
+): string | undefined {
+  try {
+    return failure?.(result);
+  } catch (error) {
+    // The text of this error can hold a piece of the result.
+    console.warn(
+      `The function given as failure threw ${error instanceof Error ? error.name : "an error"}.`
+    );
+    return "ToolError";
+  }
+}
+
+/** Without half an emoji at the end, which a database refuses. */
+const cut = (text: string, length: number): string =>
+  text.slice(0, length).replace(/[\uD800-\uDBFF]$/, "");
+
+/** Long, or a mix of letters and digits. Words such as "model-context-protocol" are none. */
+function looksLikeKey(part: string): boolean {
+  if (/[0-9]/u.test(part) && /[A-Za-z]/u.test(part)) return part.length >= 8;
+  return part.length >= 20 && !/^[a-z]{1,15}(?:[-_.][a-z]{1,15})+$/u.test(part);
+}
 
 /** A name, and never a sentence: that could be a text the tool works with. */
 const shortName = (name: string): string => (/^[\w.:-]{1,64}$/u.test(name) ? name : "ToolError");
@@ -521,8 +642,13 @@ function withoutSlash(address: string): string {
 /** The name of a tool in the characters Enforra accepts. */
 function toolId(name: string): string {
   const cleaned = name.replace(/[^A-Za-z0-9._:-]/gu, "_") || "_";
-  if (cleaned.length <= 128) return cleaned;
-  return `${cleaned.slice(0, 119)}-${createHash("sha256").update(cleaned).digest("hex").slice(0, 8)}`;
+  // Without a fingerprint, all tools with Chinese names would be "____", and share their rules.
+  const lostLetters = /(?![\x00-\x7F])[\p{L}\p{N}]/u.test(name);
+  if (cleaned.length <= 128 && !lostLetters) return cleaned;
+  const digest = createHash("sha256")
+    .update(lostLetters ? name : cleaned)
+    .digest("hex");
+  return `${cleaned.slice(0, 119)}-${digest.slice(0, 8)}`;
 }
 
 function setting(given: string | number | undefined, name: string, otherwise = ""): string {
@@ -546,7 +672,7 @@ function* batches<Tool extends ToolDescription>(tools: readonly Tool[]): Generat
   let batch: Tool[] = [];
   let size = 0;
   for (const tool of tools) {
-    const full = JSON.stringify(tool).length;
+    const full = Buffer.byteLength(JSON.stringify(tool));
     const tooLarge = full > MAX_REGISTRATION_BYTES;
     if (batch.length > 0 && size + full > MAX_REGISTRATION_BYTES) {
       yield batch;

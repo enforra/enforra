@@ -162,9 +162,12 @@ export class Keeper {
   /** With the fingerprint, Enforra can tell two texts apart. Without the API key nobody can guess the text from it. */
   #keep(kind: "text" | "hidden", text: string): string {
     this.kept.push(text);
-    const digest = createHmac("sha256", this.#apiKey).update(text).digest("hex");
-    return `[${kind}: ${charactersIn(text)} characters, fingerprint ${digest.slice(0, 16)}]`;
+    return `[${kind}: ${charactersIn(text)} characters, fingerprint ${fingerprint(this.#apiKey, text)}]`;
   }
+}
+
+export function fingerprint(apiKey: string, text: string): string {
+  return createHmac("sha256", apiKey).update(text).digest("hex").slice(0, 16);
 }
 
 /** Those lines in a value, also when one was cut off. */

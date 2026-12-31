@@ -328,7 +328,8 @@ def test_the_approval_of_the_sdk_still_works(enforra):
         refunds.append(amount)
         return "paid"
 
-    model = ScriptedModel([("pay", {"amount": 75})], "done")
+    # With 75, the SDK asks without a look at only_large, because it makes 75.0 of it.
+    model = ScriptedModel([("pay", {"amount": 75.5})], "done")
     agent = protect(Agent(name="Support", model=model, tools=[pay]), "support-agent")
 
     async def main() -> Any:
@@ -339,7 +340,24 @@ def test_the_approval_of_the_sdk_still_works(enforra):
         return await Runner.run(agent, state)
 
     assert asyncio.run(main()).final_output == "done"
-    assert refunds == [75] and enforra.steps() == ["decide"] and asked[0] == {"amount": 75}
+    assert refunds == [75.5] and enforra.steps() == ["decide"] and asked[0] == {"amount": 75.5}
+
+
+@pytest.mark.parametrize("arguments", [{}, {"amount": 75}, {"amount": 20.5}, {"amount": 75.5}])
+def test_the_sdk_asks_exactly_when_it_would_ask_without_enforra(enforra, arguments):
+    async def only_large(context: Any, args: dict[str, Any], call_id: str) -> bool:
+        return args.get("amount", 0) > 50
+
+    async def is_held(protected: bool) -> bool:
+        @function_tool(needs_approval=only_large)
+        def pay(amount: float = 100) -> str:
+            """Pay an amount."""
+            return "paid"
+
+        agent = Agent(name="Support", model=ScriptedModel([("pay", arguments)], "done"), tools=[pay])
+        return bool((await Runner.run(protect(agent, "a") if protected else agent, "Please")).interruptions)
+
+    assert asyncio.run(is_held(True)) == asyncio.run(is_held(False))
 
 
 def test_a_waiting_call_does_not_hold_up_the_loop(enforra):

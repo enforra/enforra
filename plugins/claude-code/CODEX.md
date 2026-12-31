@@ -95,7 +95,7 @@ Codex has no settings for plugins. They come from the environment, or from the f
 | `ENFORRA_CODEX_CHECK_READS`      | With `false`, Enforra neither checks nor records looking at pictures and reading MCP resources, notes and skills. Rules about these tools then do nothing. |
 | `ENFORRA_CODEX_APPROVAL_MINUTES` | How long a call waits for a person. 5 unless you change it, 60 at most.                                                                                    |
 | `ENFORRA_CODEX_SEND`             | Names of arguments, such as `body, comment`. These texts are sent after all. The text of your files never is.                                              |
-| `ENFORRA_CODEX_HIDE`             | Names of arguments, such as `customer_name, iban`. Their values stay here. This counts more than the line above.                                           |
+| `ENFORRA_CODEX_HIDE`             | Names of arguments, such as `customer_name, customer.iban`. Of a path, the last word counts. Their values stay here. This counts more than the line above. |
 | `ENFORRA_SENT_LOG`               | A file for everything that is sent. A full path, or one that begins with `~/`.                                                                             |
 | `ENFORRA_API_BASE`               | Only for Enforra in your own cloud.                                                                                                                        |
 

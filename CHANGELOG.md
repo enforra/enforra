@@ -22,6 +22,21 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **All Node packages:** they contain only the files of their version. `@enforra/mcp` 0.3.0 still had an unused proxy program in it. Installing them no longer shows a security warning about `zod`, and `require()` works from Node.js 20.19 on.
 - **Templates and guides:** the templates install the current versions, and the first code in the READMEs works in an empty folder. The code for the Vercel AI SDK is for version 5 and newer.
 
+## Plugins 0.3.1 — not released yet
+
+**Look at your rules for production when you update.** Some of them start to work with this version.
+
+- **The environment in `context` counts.** With `context={"environment": "production"}`, calls were checked as "development" without a word, so no rule for production applied. Now it counts when you set no other environment. If you set one, that one counts, and the package says once that the two differ.
+- **CrewAI:** a yes is for one run. When a model writes its tool calls as text, CrewAI repeats a tool that fails, and one approval covered up to six runs. A call that CrewAI answers itself is no longer reported as "executed".
+- **OpenAI Agents SDK:** your own `needs_approval` works as it does without Enforra, also when the model leaves an argument out. In Node.js, `toolNeedsApproval` counts for MCP tools that were fetched before, and a call of an MCP tool is checked once. It was checked twice, so a person had to say yes twice.
+- **Arguments that change after the check do not run.** This happened when your own code changed the object while a person was asked.
+- **Rules see values as they are:** the value of an `Enum` in Python, and a `Set` or `Map` in Node.js, which arrived as `{}`.
+- **More stays with you:** a key in the address of an MCP server, short texts inside objects of pydantic 1, attrs and `SimpleNamespace`, arguments of Codex that are no valid JSON, and in Node.js the text of an error in your `failure` function and the reason of a cancel.
+- **Node.js** does not follow a redirect to another address, and stops when Enforra sends arguments that cannot be read, as Python does.
+- **Settings:** `hide` takes `customer.iban` and `"name, iban"` in a list. Node.js names a setting that does not exist. `ENFORRA_CODEX_CHECK_READS` takes `False`, `0`, `no` and `off`, and `ENFORRA_CODEX_APPROVAL_MINUTES` takes `10m`.
+- **Tools:** Enforra hears when an MCP server changes a tool while your agent runs. Tools with names in Chinese, Cyrillic or with accents get names of their own. **If you have rules for such tools, give them the new names.** Two tools with the same name are named in the log.
+- Text in other alphabets no longer counts six times against the limit of 128 KB in Python. Long descriptions with emojis no longer keep Enforra from learning the tools of an agent. A yes in the last two seconds of the wait counts in Node.js.
+
 ## Plugins 0.3.0 — 2026-12-30
 
 - **A look into scripts.** `python3 cleanup.py` shows a name, and not what happens. The plugins now read the scripts that a command starts, on your computer, and answer yes or no: does it delete data, read keys, use the network, hide what it does, or could it not be read? No line of a script is sent. Code that stands in the command itself is sent with the command.

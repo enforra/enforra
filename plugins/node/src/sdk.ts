@@ -38,6 +38,8 @@ export class Enforra {
           "X-Enforra-Constraint-Version": "1",
           ...options.headers
         },
+        // Another address would get the arguments, and its answer would count.
+        redirect: "error",
         signal: controller.signal
       });
 

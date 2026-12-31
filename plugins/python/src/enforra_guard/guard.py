@@ -26,14 +26,16 @@ import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, fields, is_dataclass, replace
+from enum import Enum
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote
 
 from .commands import facts_about_scripts
 from .facts import facts_about
-from .texts import Keeper, placeholders, same_name
+from .texts import Keeper, fingerprint, placeholders, same_name, to_json
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -92,13 +94,14 @@ class Guard:
     ENFORRA_AGENT_ENVIRONMENT, ENFORRA_API_BASE, ENFORRA_APPROVAL_WAIT_SECONDS and ENFORRA_SENT_LOG.
 
     agent_key         a fixed name for this agent, such as "support-agent"
-    environment       "development" unless you say otherwise
+    environment       such as "production". Without it, the "environment" in context counts, and otherwise "development"
     approval_timeout  how many seconds a call waits for a person, 600 unless you say otherwise
     context           facts about every call that your rules look at, such as {"team": "billing"}. Sent as they are
     command_folder    the folder on this computer in which your tools run commands, such as ".". With it, the scripts that
                       a command starts are read here, and Enforra learns whether they delete data, read secrets, use the
                       network or hide what they do
-    hide              names of arguments whose value never leaves this process, besides the texts
+    hide              names of arguments whose value never leaves this process, besides the texts. In "customer.iban",
+                      the last word is the name
     send              names of arguments that are sent as they are, although they are texts
     sent_log          a file on this computer that gets a line for each request, with everything that was sent
     """
@@ -128,7 +131,8 @@ class Guard:
         self._api_key = _setting(api_key, "ENFORRA_API_KEY")
         if not re.fullmatch(r"[!-~]+", self._api_key):
             raise ValueError("ENFORRA_API_KEY is missing or not an API key. Create one in Enforra under API Keys.")
-        self.environment = _setting(environment, "ENFORRA_AGENT_ENVIRONMENT", "development")
+        self._set_environment = _setting(environment, "ENFORRA_AGENT_ENVIRONMENT")
+        self.environment = self._environment_of(context)
         self.api_base = _setting(api_base, "ENFORRA_API_BASE", DEFAULT_API_BASE).rstrip("/")
         if not re.match(r"https?://", self.api_base):
             raise ValueError(f"ENFORRA_API_BASE must be an address such as {DEFAULT_API_BASE}.")
@@ -137,14 +141,17 @@ class Guard:
         except ValueError:
             raise ValueError("ENFORRA_APPROVAL_WAIT_SECONDS must be a number of seconds.") from None
         self.context = _plain(context or {})
-        self.command_folder = command_folder and os.path.abspath(os.path.expanduser(command_folder))
-        self.hide, self.send = _names(hide), _names(send)
+        self.command_folder = None if command_folder is None else os.path.abspath(os.path.expanduser(command_folder))
+        self.hide, self.send = _names(hide) | _names(hide, last_word=True), _names(send)
+        for name in _split(send):
+            if "." in name:
+                logger.warning('send=["%s"] has no effect: name the argument itself, such as "%s".', name, name.rsplit(".")[-1])
         self.sent_log = os.path.expanduser(_setting(sent_log, "ENFORRA_SENT_LOG"))
 
         self._http = urllib.request.build_opener(
             urllib.request.HTTPSHandler(context=_certificates()), _NoRedirects()
         )
-        self._registered: set[str] = set()
+        self._registered: dict[str, list[dict[str, Any]]] = {}  # what Enforra was told about each tool
         self._registration: threading.Thread | None = None
         self._registration_lock = threading.Lock()
         self._unsent: list[dict[str, Any]] = []  # tools that Enforra could not be told about
@@ -197,30 +204,34 @@ class Guard:
 
     def _ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
         with _logged(tool_name):
-            sent, keeper = self._without_texts(args)
+            before = _plain(args)
+            sent, keeper = self._without_texts(before)
             script = self._look_into_scripts(tool_name, args)
             decision = self._decide(tool_name, sent, keeper.kept, context, script)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
                 while not _is_approved(status := self._status(permit), permit):
-                    self._stop_when_late(deadline, status)
-                    time.sleep(self.poll_seconds)
+                    time.sleep(self._pause_before(deadline, status))
+                _stop_when_args_changed(args, before)
                 self._claim(permit)
+            _stop_when_args_changed(args, before)
             return self._with_script(permit, tool_name, script, decision)
 
     async def _aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
         with _logged(tool_name):
-            sent, keeper = self._without_texts(args)
+            before = _plain(args)
+            sent, keeper = self._without_texts(before)
             script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
             decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
                 while not _is_approved(status := await asyncio.to_thread(self._status, permit), permit):
-                    self._stop_when_late(deadline, status)
-                    await asyncio.sleep(self.poll_seconds)
+                    await asyncio.sleep(self._pause_before(deadline, status))
+                _stop_when_args_changed(args, before)
                 await asyncio.to_thread(self._claim, permit)
+            _stop_when_args_changed(args, before)
             return self._with_script(permit, tool_name, script, decision)
 
     def use(
@@ -236,7 +247,7 @@ class Guard:
         except BaseException as error:
             self.report(permit, type(error).__name__)
             raise
-        self.report(permit, failure(result) if failure else None)
+        self.report(permit, _problem_in(result, failure))
         return result
 
     async def ause(
@@ -256,7 +267,7 @@ class Guard:
             if isinstance(error, Exception):  # a cancelled call has no time to wait
                 await reported
             raise
-        await asyncio.to_thread(self.report, permit, failure(result) if failure else None)
+        await asyncio.to_thread(self.report, permit, _problem_in(result, failure))
         return result
 
     def report(self, permit: Permit, error: str | None = None) -> None:
@@ -276,15 +287,32 @@ class Guard:
     def is_registered(self, tool_name: str) -> bool:
         return _tool_id(tool_name) in self._registered
 
-    def register(self, tools: Iterable[Mapping[str, Any]]) -> None:
+    def register(self, tools: Iterable[Mapping[str, Any]], *, watch: bool = False) -> None:
         """Tells Enforra which tools the agent has. In the background, each tool once. A failure stops nothing.
 
-        A tool is a dict with a "name" and, if there are any, a "description", an "input_schema" and a "system".
+        A tool is a dict with a "name" and, if there are any, a "description", an "input_schema" and a "system". With
+        `watch`, for tools that come from somewhere else, Enforra also hears when a system changes one of them.
         """
         with self._registration_lock:
-            new = {_tool_id(tool["name"]): tool for tool in tools if not self.is_registered(tool["name"])}
-            self._registered.update(new)
-            self._start_sending([self._describe(name, tool) for name, tool in new.items()])
+            entries = []
+            for tool in tools:
+                entry = self._describe(_tool_id(tool["name"]), tool)
+                known = self._registered.setdefault(entry["name"], [])
+                if known and known[0]["system"] != entry["system"]:
+                    self._warn_about_same_name(known[0], entry)
+                elif not known or (watch and entry not in known):
+                    known.append(entry)
+                    entries.append(entry)
+            self._start_sending(entries)
+
+    def _warn_about_same_name(self, known: Mapping[str, Any], entry: Mapping[str, Any]) -> None:
+        if _is_first("same name", self.agent_key, entry["name"], str(entry["system"])):
+            logger.warning(
+                "%s and %s both have a tool called %s. Enforra knows the first one, and its rules count for both.",
+                known["system"] or "Your code",
+                entry["system"] or "your code",
+                entry["display_name"],
+            )
 
     def _start_sending(self, entries: list[dict[str, Any]]) -> None:
         """Whoever calls this holds the lock."""
@@ -310,17 +338,17 @@ class Guard:
         schema = tool.get("input_schema")
         return {
             "name": name,
-            "display_name": str(tool["name"])[:128],
-            "system": str(tool["system"])[:128] if tool.get("system") else None,
-            "description": str(tool["description"])[:1024] if tool.get("description") else None,
+            "display_name": _cut(tool["name"], 128),
+            "system": _cut(tool["system"], 128) if tool.get("system") else None,
+            "description": _cut(tool["description"], 1024) if tool.get("description") else None,
             "input_schema": _plain(schema) if isinstance(schema, Mapping) else None,
-            "environment": self.environment[:64],
+            "environment": _cut(self.environment, 64),
         }
 
     def _send_tools(self, entries: list[dict[str, Any]], earlier: threading.Thread | None) -> None:
         if earlier:
             earlier.join()
-        agent = {"key": self.agent_key, "name": self.agent_key, "environment": self.environment[:64]}
+        agent = {"key": self.agent_key, "name": self.agent_key, "environment": _cut(self.environment, 64)}
         try:
             for batch in _batches(entries):
                 self._call("POST", "/v1/agent-capabilities/register", {"agent": agent, "source": "sdk", "tools": batch})
@@ -338,10 +366,31 @@ class Guard:
 
     # Requests to Enforra --------------------------------------------------------------------------------------------
 
+    def _environment_of(self, context: Mapping[str, Any] | None) -> str:
+        """Without a setting, what the context says counts. A rule for production would otherwise not apply."""
+        named = _text((context or {}).get("environment"))
+        if named and self._set_environment and named != self._set_environment:
+            if _is_first("environment", self.agent_key, named):
+                logger.warning(
+                    'The context says environment "%s", but this guard is set to "%s", and that counts.',
+                    named,
+                    self._set_environment,
+                )
+        return self._set_environment or named or getattr(self, "environment", "development")
+
+    def name_of_server(self, name: Any) -> str:
+        """For the adapters. Without a name of its own, a framework calls an MCP server by its address, which can hold a
+        password or a key. In the place of a key, there is a fingerprint, so that a rule can still name the server."""
+        address = re.split(r"[?#]", re.sub(r"//[^/@\s]*@", "//", str(name)))[0]
+        start, slashes, rest = address.partition("//")
+        host, *path = rest.split("/")
+        parts = [f"[fingerprint {fingerprint(self._api_key, part)}]" if _looks_like_a_key(part) else part for part in path]
+        return _cut(start + slashes + "/".join([host, *parts]), 256)
+
     def _without_texts(self, args: Mapping[str, Any]) -> tuple[dict[str, Any], Keeper]:
-        """The arguments as Enforra gets them, and who has the texts."""
+        """The arguments as Enforra gets them, and who has the texts. `args` are plain JSON."""
         keeper = Keeper(self._api_key, self.hide, self.send)
-        return keeper.sent(_plain(args)), keeper
+        return keeper.sent(args), keeper
 
     def _look_into_scripts(self, tool_name: str, args: Mapping[str, Any]) -> dict[str, Any] | None:
         if not self.command_folder:
@@ -402,7 +451,7 @@ class Guard:
             "args_summary": sent,
             "context": {
                 **_with_facts({**self.context, **_plain(context or {})}, texts, script),
-                "environment": self.environment,
+                "environment": self._environment_of(context),
                 "enforra_guard": {"version": 1, "placement": "execution_boundary"},
             },
         }
@@ -440,15 +489,18 @@ class Guard:
         )
         return time.monotonic() + self.approval_timeout
 
-    def _stop_when_late(self, deadline: float, status: Mapping[str, Any]) -> None:
-        if time.monotonic() >= deadline:
+    def _pause_before(self, deadline: float, status: Mapping[str, Any]) -> float:
+        """How long to wait until Enforra is asked again. The last time is when the time is up."""
+        left = deadline - time.monotonic()
+        if left <= 0:
             raise Blocked(
                 status.get("problem") or f"nobody approved this action within {_duration(self.approval_timeout)}."
             )
+        return min(self.poll_seconds, left)
 
     def _call(self, method: str, path: str, body: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """One request. Raises _Problem for everything that is not a JSON object."""
-        data = None if body is None else json.dumps(body).encode()
+        data = None if body is None else _encoded(body)
         if data and len(data) > MAX_BODY:
             raise _Problem("The arguments are too large to check, Enforra reads up to 128 KB.")
         self._write_down(method, path, data)
@@ -490,6 +542,21 @@ class Guard:
         except OSError as problem:
             if _is_first(self.sent_log):
                 logger.warning("What is sent to Enforra cannot be written to %s. %s", self.sent_log, problem)
+
+
+def _stop_when_args_changed(args: Mapping[str, Any], before: Any) -> None:
+    """Whoever called still has the same dict, and minutes can pass until a person has answered."""
+    if _plain(args) != before:
+        raise Blocked("the arguments changed after they were checked, so the call did not run.")
+
+
+def _problem_in(result: Any, failure: Callable[[Any], str | None] | None) -> str | None:
+    """The tool has run. So its result is never lost, also when nobody can tell whether it is an error."""
+    try:
+        return failure(result) if failure else None
+    except Exception as error:
+        logger.warning("The function given as `failure` raised %s.", type(error).__name__)
+        return "ToolError"
 
 
 # What Enforra answered ----------------------------------------------------------------------------------------------
@@ -592,13 +659,44 @@ def _with_facts(context: dict[str, Any], texts: list[str], script: dict[str, Any
     return {**context, **more}
 
 
-def _names(given: Iterable[str]) -> frozenset[str]:
+def _split(given: Iterable[str]) -> list[str]:
     """Somebody may write hide="customer_name, iban" instead of a list. Taken letter by letter, that would hide nothing."""
-    return frozenset(map(same_name, given.split(",") if isinstance(given, str) else given)) - {""}
+    return [part.strip() for name in ([given] if isinstance(given, str) else given) for part in str(name).split(",")]
+
+
+def _names(given: Iterable[str], *, last_word: bool = False) -> frozenset[str]:
+    return frozenset(same_name(name.rsplit(".")[-1] if last_word else name) for name in _split(given)) - {""}
+
+
+def _text(value: Any) -> str:
+    """An Enum writes itself as "Environment.PRODUCTION", and rules compare with "production"."""
+    return "" if value is None else str(value.value if isinstance(value, Enum) else value).strip()
+
+
+def _cut(value: Any, length: int) -> str:
+    """Enforra counts as JavaScript does, where an emoji has two characters."""
+    units = _text(value).encode("utf-16-le", "replace")
+    return units[: 2 * length].decode("utf-16-le", "ignore")
+
+
+def _looks_like_a_key(part: str) -> bool:
+    """Long, or a mix of letters and digits. Words such as "model-context-protocol" are none."""
+    if re.search(r"[0-9]", part) and re.search(r"[A-Za-z]", part):
+        return len(part) >= 8
+    return len(part) >= 20 and not re.fullmatch(r"[a-z]{1,15}(?:[-_.][a-z]{1,15})+", part)
+
+
+def _encoded(body: Any) -> bytes:
+    try:
+        return to_json(body).encode()
+    except UnicodeEncodeError:  # half an emoji, which only JSON can write down
+        return json.dumps(body).encode()
 
 
 def _plain(value: Any) -> Any:
     """The value as JSON carries it. A number that would be rounded on the way is sent as text."""
+    if isinstance(value, Enum):
+        return _plain(value.value)
     if value is None or isinstance(value, (bool, str)):
         return value
     if isinstance(value, (bytes, bytearray)):
@@ -623,7 +721,12 @@ def _fields_of(value: Any) -> Mapping[str, Any] | None:
         return {field.name: getattr(value, field.name) for field in fields(value)}
     if isinstance(value, tuple) and hasattr(value, "_asdict"):  # a named tuple
         return value._asdict()
-    dump = getattr(value, "model_dump", None)  # a model of pydantic
+    if isinstance(value, SimpleNamespace):
+        return vars(value)
+    if hasattr(type(value), "__attrs_attrs__"):  # a class of attrs
+        return {field.name: getattr(value, field.name) for field in type(value).__attrs_attrs__}
+    # a model of pydantic, and of its version 1
+    dump = getattr(value, "model_dump", None) or (hasattr(type(value), "__fields__") and getattr(value, "dict", None))
     named = dump() if callable(dump) else None
     return named if isinstance(named, Mapping) else None
 
@@ -638,9 +741,12 @@ def _decoded(value: bytes) -> str:
 def _tool_id(name: str) -> str:
     """The name of a tool in the characters Enforra accepts."""
     cleaned = re.sub(r"[^A-Za-z0-9._:-]", "_", str(name)) or "_"
-    if len(cleaned) <= 128:
+    # Without a fingerprint, all tools with Chinese names would be "____", and share their rules.
+    lost_letters = any(char.isalnum() and not char.isascii() for char in str(name))
+    if len(cleaned) <= 128 and not lost_letters:
         return cleaned
-    return f"{cleaned[:119]}-{hashlib.sha256(cleaned.encode()).hexdigest()[:8]}"
+    full = str(name) if lost_letters else cleaned
+    return f"{cleaned[:119]}-{hashlib.sha256(full.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
 
 
 def _duration(seconds: float) -> str:
@@ -676,7 +782,7 @@ def refuse_unchecked(names: Iterable[str], unchecked: Iterable[str]) -> None:
 
 
 def _setting(given: Any, name: str, default: str = "") -> str:
-    return str(given if given is not None else os.environ.get(name) or default).strip()
+    return _text(given if given is not None else os.environ.get(name) or default)
 
 
 def _event_path(permit: Permit, step: str) -> str:
@@ -688,7 +794,7 @@ def _batches(entries: list[dict[str, Any]], limit: int = 100_000) -> Iterator[li
     batch: list[dict[str, Any]] = []
     size = 0
     for entry in entries:
-        length = len(json.dumps(entry))
+        length = len(_encoded(entry))
         if length > limit:
             entry, length = {**entry, "input_schema": None}, 0
         if batch and size + length > limit:

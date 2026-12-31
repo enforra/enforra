@@ -108,4 +108,6 @@ def _describe(tool: BaseTool) -> dict[str, Any]:
 
 
 def _provider_tool(tool: dict[str, Any]) -> str:
-    return str(tool.get("name") or tool.get("function", {}).get("name") or tool.get("type"))
+    """The one of Gemini is {"google_search": {}}: there, the name is the key."""
+    name = tool.get("name") or tool.get("function", {}).get("name") or tool.get("type")
+    return str(name or next(iter(tool), "a tool without a name"))
