@@ -81,6 +81,16 @@
     "expect": "refused"
   },
   {
+    "name": "a pattern as the tool is refused",
+    "policy": "version: 1\npolicies:\n  - id: rule\n    match: {tool: \"web.*\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": "refused"
+  },
+  {
     "name": "a field without args or context is refused",
     "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: amount, operator: gt, value: 5}\n    decision: block\n",
     "call": {

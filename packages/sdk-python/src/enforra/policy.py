@@ -211,8 +211,8 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
     _check_fields(match_raw, MATCH_FIELDS, f"policy {rule_id} match")
 
     match = PolicyMatch(
-        agent=_optional_agent_name(match_raw.get("agent")),
-        tool=_optional_non_empty_string(match_raw.get("tool"), "match.tool"),
+        agent=_optional_name(match_raw.get("agent"), "match.agent"),
+        tool=_optional_name(match_raw.get("tool"), "match.tool"),
     )
 
     if match.agent is None and match.tool is None and raw.get("conditions") is None:
@@ -449,11 +449,11 @@ def _check_fields(raw: dict[Any, Any], known: tuple[str, ...], where: str) -> No
             raise ValueError(f'{where} has an empty field "{name}"')
 
 
-def _optional_agent_name(value: Any) -> str | None:
-    name = _optional_non_empty_string(value, "match.agent")
+def _optional_name(value: Any, field: str) -> str | None:
+    name = _optional_non_empty_string(value, field)
     if name is not None and name != ANY_NAME and ANY_NAME in name:
         raise ValueError(
-            f'match.agent "{name}": patterns are not supported, use the exact name, or "*" for all'
+            f'{field} "{name}": patterns are not supported, use the exact name, or "*" for all'
         )
     return name
 

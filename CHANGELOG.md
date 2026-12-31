@@ -24,6 +24,11 @@ A rule that can never work is refused when the policy is loaded. Before, it was 
 - **All Node packages:** they contain only the files of their version. `@enforra/mcp` 0.3.0 still had an unused proxy program in it. Installing them no longer shows a security warning about `zod`, and `require()` works from Node.js 20.19 on.
 - **Templates and guides:** the templates install the current versions, build without our repository around them, and are tried out every week. The first code in the READMEs works in an empty folder. The code for the Vercel AI SDK is for version 5 and newer.
 
+## Python 0.1.1 — unreleased
+
+- `tool: "*"` stands for every tool, as in Node. In 0.1.0 on PyPI, such a rule was ignored, so a `block` rule did not block.
+- A pattern such as `tool: "web.*"` is refused when the policy is loaded. Before, it was ignored without an error.
+
 ## Plugins 0.3.0 — 2026-12-30
 
 - **A look into scripts.** `python3 cleanup.py` shows a name, and not what happens. The plugins now read the scripts that a command starts, on your computer, and answer yes or no: does it delete data, read keys, use the network, hide what it does, or could it not be read? No line of a script is sent. Code that stands in the command itself is sent with the command.
