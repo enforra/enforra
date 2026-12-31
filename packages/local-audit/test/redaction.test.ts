@@ -23,6 +23,7 @@ describe("redaction, the same as in the Python package", () => {
 
   it.each(vectors.errorTexts)("error message: %s", (text, expected) => {
     expect(redactErrorMessage(text)).toBe(expected);
+    expect(redactErrorMessage(expected)).toBe(expected); // the SDK and the log both do it
   });
 
   it.each(vectors.values)("text in an argument: %s", (text, expected) => {
@@ -82,7 +83,10 @@ describe("values that JSON does not know", () => {
     const started = process.cpuUsage();
     redactErrorMessage("a-".repeat(100_000));
     redactErrorMessage("-----BEGIN PRIVATE KEY-----".repeat(5_000));
-    redactPayload({ text: "eyJ".repeat(50_000) });
+    for (const text of ["eyJ", "eyJ-", "sk-", 'password=\\"', 'password="\\\\', "token:"]) {
+      redactPayload({ text: text.repeat(150_000 / text.length) });
+      redactErrorMessage(text.repeat(150_000 / text.length));
+    }
     expect(process.cpuUsage(started).user).toBeLessThan(2_000_000);
   });
 });

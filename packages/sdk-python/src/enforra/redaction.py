@@ -41,24 +41,45 @@ _SECRET_SHAPES = tuple(
     for pattern, flags in (
         (r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", 0),
         (r"\bBearer\s+[-._~+/A-Za-z0-9]{16,}=*", re.IGNORECASE),
-        (r"\b(?:sk|rk)[-_][A-Za-z0-9_-]{16,}", 0),
-        (r"\b(?:gh[opsur]_|github_pat_|glpat-)[A-Za-z0-9_-]{16,}", 0),
-        (r"\bxox[a-z]-[A-Za-z0-9-]{10,}", 0),
+        (r"\b(?:sk|rk|whsec)[-_](?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}", 0),  # "sk-learn-extra-model" has no digit
+        (
+            r"\b(?:gh[opsur]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-)"
+            r"(?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}",
+            0,
+        ),
+        (r"\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}", 0),
+        (r"\bGOCSPX-[A-Za-z0-9_-]{20,}", 0),
+        (r"\bya29\.[A-Za-z0-9_-]{20,}", 0),
         (r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", 0),
         (r"\bAIza[A-Za-z0-9_-]{30,}", 0),
-        (r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*", 0),
+        # Only at the start of a word. With a new try at each "eyJ-", a long text would take minutes.
+        (r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*", 0),
     )
 )
 _URL_CREDENTIALS = re.compile(
-    r"\b([a-z][a-z0-9+.-]{0,20}://)[^\s/@:]*:[^\s/@]+@", re.IGNORECASE | re.ASCII
+    r"\b([a-z][a-z0-9+.-]{0,20}://)[^\s/@:?#]*:[^\s/@?#]+@", re.IGNORECASE | re.ASCII
 )
 
-# In an error message, a name such as "password" is enough to hide what follows it.
-_NAMED_SECRET = re.compile(
-    r"(\b[\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)"
-    r"[\"']?\s*[=:]\s*)(?:(?:Bearer|Basic|Digest|Token)\s+)?(?:\"[^\"]*\"|'[^']*'|[^\s&,;\"'}\]]+)",
-    re.IGNORECASE | re.ASCII,
+# In an error message, a name such as "password" is enough to hide what follows it: a text in quotes, also in JSON that
+# stands inside of a text, or everything up to the next space.
+_SECRET_NAME = (
+    r"\b[\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)"
+    r"(?:[-_]?(?:access|key|id|value|hash|[0-9]+)){0,3}"
 )
+_SCHEME = r"(?:(?:Bearer|Basic|Digest|Token|ApiKey|Api-Key|Key|OAuth|Negotiate)\s+)?"
+_SECRET_VALUE = "|".join(
+    (
+        r"\[REDACTED\]",  # so that a second time changes nothing
+        r'\\+"[\s\S]*?\\+"',
+        r'"(?:\\.|[^"\\])*"',
+        r"'(?:\\.|[^'\\])*'",
+        r"[^\s&]+",
+    )
+)
+_NAMED_SECRET = re.compile(
+    rf"({_SECRET_NAME}\\*[\"']?\s*[=:]\s*){_SCHEME}(?:{_SECRET_VALUE})", re.IGNORECASE | re.ASCII
+)
+_COOKIES = re.compile(r"(\b(?:set-)?cookie[\"']?\s*:\s*)[^\r\n]+", re.IGNORECASE | re.ASCII)
 _LOOSE_ERROR_SHAPES = (
     re.compile(r"\bBearer\s+[-._~+/A-Za-z0-9]+=*", re.IGNORECASE | re.ASCII),
     re.compile(r"\bsk[-_][A-Za-z0-9_=-]+", re.ASCII),
@@ -70,7 +91,8 @@ def redact_payload(value: Any) -> Any:
 
 
 def redact_error_message(message: str) -> str:
-    text = _NAMED_SECRET.sub(rf"\1{REDACTED_VALUE}", _redact_secret_shapes(message))
+    text = _COOKIES.sub(rf"\1{REDACTED_VALUE}", _redact_secret_shapes(message))
+    text = _NAMED_SECRET.sub(rf"\1{REDACTED_VALUE}", text)
     for shape in _LOOSE_ERROR_SHAPES:
         text = shape.sub(REDACTED_VALUE, text)
     return text

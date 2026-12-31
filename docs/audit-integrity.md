@@ -18,6 +18,8 @@ const enforra = await createEnforraClient({
 });
 ```
 
+Start with a new log file. When the log already has events without a hash, Enforra does not add to it, and no tool runs: the result has `auditFailed`.
+
 The default remains:
 
 ```ts

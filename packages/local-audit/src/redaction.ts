@@ -23,18 +23,38 @@ const sensitiveKeys: ReadonlySet<string> = new Set(["pass", "pwd"]);
 const secretShapes: readonly RegExp[] = [
   /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|$)/g,
   /\bBearer\s+[-._~+/A-Za-z0-9]{16,}=*/gi,
-  /\b(?:sk|rk)[-_][A-Za-z0-9_-]{16,}/g,
-  /\b(?:gh[opsur]_|github_pat_|glpat-)[A-Za-z0-9_-]{16,}/g,
-  /\bxox[a-z]-[A-Za-z0-9-]{10,}/g,
+  /\b(?:sk|rk|whsec)[-_](?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}/g, // "sk-learn-extra-model" has no digit
+  /\b(?:gh[opsur]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-)(?=[A-Za-z_-]{0,100}[0-9])[A-Za-z0-9_-]{16,}/g,
+  /\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}/g,
+  /\bGOCSPX-[A-Za-z0-9_-]{20,}/g,
+  /\bya29\.[A-Za-z0-9_-]{20,}/g,
   /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
   /\bAIza[A-Za-z0-9_-]{30,}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g
+  // Only at the start of a word. With a new try at each "eyJ-", a long text would take minutes.
+  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g
 ];
-const urlCredentials = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@:]*:[^\s/@]+@/gi;
+const urlCredentials = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@:?#]*:[^\s/@?#]+@/gi;
 
-/** In an error message, a name such as "password" is enough to hide what follows it. */
-const namedSecret =
-  /(\b[\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)["']?\s*[=:]\s*)(?:(?:Bearer|Basic|Digest|Token)\s+)?(?:"[^"]*"|'[^']*'|[^\s&,;"'}\]]+)/gi;
+/**
+ * In an error message, a name such as "password" is enough to hide what follows it: a text in quotes, also in JSON that
+ * stands inside of a text, or everything up to the next space.
+ */
+const secretName =
+  "\\b[\\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)" +
+  "(?:[-_]?(?:access|key|id|value|hash|[0-9]+)){0,3}";
+const scheme = "(?:(?:Bearer|Basic|Digest|Token|ApiKey|Api-Key|Key|OAuth|Negotiate)\\s+)?";
+const secretValue = [
+  "\\[REDACTED\\]", // so that a second time changes nothing
+  '\\\\+"[^]*?\\\\+"',
+  '"(?:\\\\.|[^"\\\\])*"',
+  "'(?:\\\\.|[^'\\\\])*'",
+  "[^\\s&]+"
+].join("|");
+const namedSecret = new RegExp(
+  `(${secretName}\\\\*["']?\\s*[=:]\\s*)${scheme}(?:${secretValue})`,
+  "gi"
+);
+const cookies = /(\b(?:set-)?cookie["']?\s*:\s*)[^\r\n]+/gi;
 const looseErrorShapes: readonly RegExp[] = [
   /\bBearer\s+[-._~+/A-Za-z0-9]+=*/gi,
   /\bsk[-_][A-Za-z0-9_=-]+/g
@@ -46,7 +66,9 @@ export function redactPayload(value: unknown): unknown {
 }
 
 export function redactErrorMessage(message: string): string {
-  const withoutNamed = redactSecretShapes(message).replace(namedSecret, `$1${REDACTED_VALUE}`);
+  const withoutNamed = redactSecretShapes(message)
+    .replace(cookies, `$1${REDACTED_VALUE}`)
+    .replace(namedSecret, `$1${REDACTED_VALUE}`);
   return looseErrorShapes.reduce(
     (text, shape) => text.replace(shape, REDACTED_VALUE),
     withoutNamed
