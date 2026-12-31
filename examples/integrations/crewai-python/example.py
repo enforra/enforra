@@ -1,75 +1,65 @@
-"""CrewAI-style custom tool pattern with Enforra policy enforcement.
+"""Guardrails for CrewAI tools: Enforra checks every refund before it happens.
 
-This example shows how Enforra wraps a custom tool _run method that would
-be used in a CrewAI crew. No real CrewAI dependency or LLM API key is
-required. The pattern is the same: Enforra evaluates policy before the
-tool body runs.
+The crew, the agent and the tool are real. A script takes the place of the model, so this needs no API key.
 """
 
-from __future__ import annotations
-
+import os
 from pathlib import Path
 
+# CrewAI reads these when it is imported. Without them, it sends usage data and asks whether you want to see a trace.
+os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
+os.environ["CREWAI_TRACING_ENABLED"] = "false"
+
+from crewai import Agent, Crew, Task
+from crewai.tools import tool
 from enforra import EnforraClient
+from scripted_model import ScriptedModel
+
+here = Path(__file__).resolve().parent
+enforra = EnforraClient(
+    policy_path=here / "policy.yaml",
+    audit_path=here / ".enforra" / "audit.jsonl",
+    agent="support-agent",
+)
 
 
-def main() -> None:
-    example_dir = Path(__file__).resolve().parent
-    client = EnforraClient(
-        policy_path=example_dir / "policy.yaml",
-        audit_path=example_dir / ".enforra" / "audit.jsonl",
-        agent="coding-agent",
+def pay_back(amount: float) -> str:
+    """In your crew, this calls the payment provider."""
+    return f"${amount:,.2f} refunded"
+
+
+@tool
+def refund_customer(amount: float) -> str:
+    """Refund an amount in dollars to the customer."""
+    call = enforra.run_tool(
+        tool_name="refund_customer",
+        args={"amount": amount},
+        handler=lambda: pay_back(amount),  # only runs when policy.yaml allows it
     )
-
-    print("=" * 56)
-    print("Enforra + CrewAI-Style Custom Tool Pattern")
-    print("=" * 56)
-
-    # --- Tool 1: filesystem.read (safe → allow) ---
-    result = client.run_tool(
-        tool_name="filesystem.read",
-        args={"path": "/workspace/config.json"},
-        handler=lambda: {"content": '{"debug": true}'},
-    )
-    _print_result("filesystem.read", {"path": "/workspace/config.json"}, result)
-
-    # --- Tool 2: filesystem.write (→ require_approval) ---
-    result = client.run_tool(
-        tool_name="filesystem.write",
-        args={"path": "/workspace/output.txt", "content": "results"},
-        handler=lambda: {"written": True},
-    )
-    _print_result("filesystem.write", {"path": "/workspace/output.txt"}, result)
-
-    # --- Tool 3: support.refund (small → allow) ---
-    result = client.run_tool(
-        tool_name="support.refund",
-        args={"amount": 15, "customer_id": "cus_321"},
-        handler=lambda: {"refund_id": "ref_crew", "status": "succeeded"},
-    )
-    _print_result("support.refund", {"amount": 15}, result)
-
-    # --- Tool 4: support.refund (large → block) ---
-    result = client.run_tool(
-        tool_name="support.refund",
-        args={"amount": 999, "customer_id": "cus_999"},
-        handler=lambda: {"refund_id": "ref_big", "status": "succeeded"},
-    )
-    _print_result("support.refund", {"amount": 999}, result)
-
-    audit_path = example_dir / ".enforra" / "audit.jsonl"
-    print(f"\nAudit log written to {audit_path}")
+    if call.ok:
+        return call.result
+    if call.executed:
+        return f"The refund ran into an error. Do not repeat it: {call.error}"
+    return f"Stopped by Enforra: {call.decision}, {call.reason}"
 
 
-def _print_result(tool: str, args: dict, result) -> None:
-    print(f"\n--- Tool: {tool} ---")
-    print(f"Args: {args}")
-    print(f"Decision: {result.decision}")
-    print(f"Executed: {'yes' if result.executed else 'no'}")
-    print(f"Status: {result.status}")
-    if result.reason:
-        print(f"Reason: {result.reason}")
+agent = Agent(
+    role="Support agent",
+    goal="Help customers",
+    backstory="You work for a small shop.",
+    tools=[refund_customer],
+    # In your crew, this is a real model.
+    llm=ScriptedModel(
+        model="scripted",
+        steps=[("refund_customer", {"amount": 20}), ("refund_customer", {"amount": 5000}), "Done."],
+    ),
+)
+task = Task(description="Refund the order of the customer.", expected_output="A short answer.", agent=agent)
 
+result = Crew(agents=[agent], tasks=[task]).kickoff()
 
-if __name__ == "__main__":
-    main()
+for message in result.tasks_output[0].messages:
+    for call in message.get("tool_calls") or []:
+        print(f"\nThe agent calls {call['function']['name']} with {call['function']['arguments']}")
+    if message["role"] == "tool":
+        print(f"  {message['content']}")

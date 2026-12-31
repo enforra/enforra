@@ -1,68 +1,85 @@
-# CrewAI Integration Pattern
+# Enforra with CrewAI
 
-This doc shows how to use Enforra to enforce policies on CrewAI-style custom tool functions.
-
-## What This Pattern Shows
-
-CrewAI custom tools implement a `_run` method that performs the tool action. Enforra wraps the tool function body so that policy is evaluated **before** the side-effect callback runs. The crew continues to plan and assign tasks as usual.
-
-> [!NOTE]
-> This is a CrewAI-style tool wrapper pattern that intentionally avoids installing the heavy `crewai` package and setup dependencies. It demonstrates the exact wrapping logic you would implement inside a CrewAI custom tool class.
+How to check the tool calls of a CrewAI crew before they run. To see it work first, start the [example](../../examples/integrations/crewai-python/README.md). It needs no API key.
 
 ## Install
 
 ```bash
-pip install enforra
+pip install enforra crewai
 ```
 
-## Where Enforra Sits
+## Where Enforra sits
 
-```
-CrewAI Crew → Agent calls custom tool → Enforra evaluates policy → Tool _run body (if allowed)
+```text
+Crew → agent → your tool → Enforra reads the policy → the action (if allowed)
 ```
 
-## Example Code
+## Add it to a tool
+
+The [policy.yaml](../../examples/integrations/crewai-python/policy.yaml) of the example allows refunds of up to $50, and asks for a person above that.
 
 ```python
+from crewai import Agent
+from crewai.tools import tool
 from enforra import EnforraClient
 
-client = EnforraClient(
+enforra = EnforraClient(
     policy_path="policy.yaml",
     audit_path=".enforra/audit.jsonl",
-    agent="coding-agent",
+    agent="support-agent",
 )
 
-# This would be inside a CrewAI custom tool _run method
-def write_file(path: str, content: str) -> dict:
-    result = client.run_tool(
-        tool_name="filesystem.write",
-        args={"path": path, "content": content},
-        handler=lambda: {"written": True},
+
+@tool
+def refund_customer(amount: float) -> str:
+    """Refund an amount in dollars to the customer."""
+    call = enforra.run_tool(
+        tool_name="refund_customer",
+        args={"amount": amount},
+        handler=lambda: f"${amount:,.2f} refunded",  # your code, only runs when the policy allows it
     )
-    return {"decision": result.decision, "executed": result.executed}
+    if call.ok:
+        return call.result
+    if call.executed:
+        return f"The refund ran into an error. Do not repeat it: {call.error}"
+    return f"Stopped by Enforra: {call.decision}, {call.reason}"
+
+
+agent = Agent(
+    role="Support agent",
+    goal="Help customers",
+    backstory="You work for a small shop.",
+    tools=[refund_customer],
+)
 ```
 
-## Run the Example
+A tool that is a class works in the same way: put `enforra.run_tool` into its `_run` method.
+
+`run_tool` does not wait for `async` functions. The [README of the SDK](../../packages/sdk-python/README.md) says what happens then.
+
+## What happens with each decision
+
+| Decision           | What the tool does                             | What the agent hears                  |
+| ------------------ | ---------------------------------------------- | ------------------------------------- |
+| `allow`            | It runs                                        | The result of the tool                |
+| `log_only`         | It runs, and the log marks it for a later look | The result of the tool                |
+| `require_approval` | It does not run                                | That a person has to approve, and why |
+| `block`            | It does not run                                | That it was stopped, and why          |
+
+Enforra does not ask a person by itself. After `require_approval`, your application asks, and runs the action after a yes. The [refund approval demo](../../examples/quickstart/refund-approval/README.md) shows how.
+
+## Test the policy
+
+This needs Node.js, and runs no tool:
 
 ```bash
-python examples/integrations/crewai-python/example.py
+npx @enforra/cli test --policy policy.yaml --cases policy-cases.yaml
 ```
 
-## Expected Output
+## Limits
 
-- Safe file read → **allow**, executed
-- File write → **require_approval**, not executed
-- Small refund → **allow**, executed
-- Large refund → **block**, not executed
-
-## Audit Log
-
-Written to `examples/integrations/crewai-python/.enforra/audit.jsonl`.
-
-## What Is Not Included
-
-- Real CrewAI dependency or crew execution
-- LLM provider API keys
-- Network calls
-
-See the [example directory](../../examples/integrations/crewai-python/) for full runnable code.
+- CrewAI 1.15 needs Python 3.10 to 3.13.
+- Enforra sends nothing anywhere, but CrewAI sends usage data to its makers unless you set `CREWAI_DISABLE_TELEMETRY=true`. The example does so.
+- The example has no real model. A script asks for the refunds in its place.
+- Only tools with this check are checked. Enforra does not find the other tools of your agent.
+- This shows how the two work together. It is not an official integration of the framework.
