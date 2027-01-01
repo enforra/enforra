@@ -34,7 +34,7 @@ const MAX_RECORD = 1_000_000;
 const LINK = /(?:(?:https?|wss?|ftp):[/\\]{2,}|\b(?=www\.[^\s/?#]))([^\s/?#]+)/gu;
 /** A value that is an address as a whole. Programs also open `https:shop.example`, leave out line breaks, and take spaces in front of an @. */
 const WHOLE_LINK =
-  /^(?:(?:https?|wss?|ftp):[/\\]*|(?=www\.[^\s/?#]))([^/?#]*@[^\s/?#]*|[^\s/?#]+)/u;
+  /^(?:(?:https?|wss?|ftp):[/\\]*(?![/\\])|(?=www\.[^\s/?#]))([^/?#]*@[^\s/?#]*|[^\s/?#]+)/u;
 const LEFT_OUT = /[\t\n\r\uFEFF]/gu;
 /** Some tools put the https:// in front themselves. */
 const ADDRESS =
@@ -111,11 +111,12 @@ function namesSite(text: string, site: string): boolean {
   return false;
 }
 
-/** What follows in a longer number or name. 1234 and 1234.0 are the same number. */
-const GOES_ON = /\w|\.(?!0+(?:\D|$))\d/uy;
+/** Whether a longer number or name goes on here. 1234 and 1234.0 are the same number, and 1234.01 is another one. */
 function goesOn(text: string, at: number): boolean {
-  GOES_ON.lastIndex = at;
-  return GOES_ON.test(text);
+  if (text[at] !== ".") return /\w/u.test(text[at] ?? " ");
+  let end = at + 1;
+  while (text[end] === "0") end += 1;
+  return /\d/u.test(text[end] ?? " ");
 }
 
 /** Where `value` stands in `text` as a whole, and not as a part of a longer number or name. -1: nowhere. */

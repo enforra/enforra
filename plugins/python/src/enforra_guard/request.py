@@ -28,7 +28,7 @@ _LINK = re.compile(r"(?:(?:https?|wss?|ftp):[/\\]{2,}|\b(?=www\.[^\s/?#]))([^\s/
 # A value that is an address as a whole. Programs also open "https:shop.example", leave out line breaks, and take spaces in front
 # of an @.
 _WHOLE_LINK = re.compile(
-    r"(?:\W|[0-9_])*(?:(?:https?|wss?|ftp):[/\\]*|(?=www\.[^\s/?#]))([^/?#]*@[^\s/?#]*|[^\s/?#]+)"
+    r"(?:\W|[0-9_])*(?:(?:https?|wss?|ftp):[/\\]*(?![/\\])|(?=www\.[^\s/?#]))([^/?#]*@[^\s/?#]*|[^\s/?#]+)"
 )
 _LEFT_OUT = re.compile("[\t\n\r\ufeff]")
 _HOST = re.compile(r"""[^:"'<>()\[\]{},;|\\@]*""")

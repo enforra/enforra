@@ -32,6 +32,7 @@ def test_a_long_conversation_takes_no_time() -> None:
 def test_an_address_that_was_made_to_be_slow_takes_no_time() -> None:
     dots, parts = "." * 120_000, "a." * 60_000
     urls = [f"https://{dots}x", f"www.{dots}x", f"https://{parts}", f"{parts}1", "https://" + "@" * 120_000, "https://" * 15_000]
+    urls += ["ftp:" + "\\" * 120_000, "ftp:" + "/\\" * 60_000, "1." + "0" * 120_000, "1.0" * 40_000]
     urls += ["https:" + "/" * 120_000, "https://a" + '"' * 120_000 + "b", "@a.b" * 30_000 + "/", "a@" * 60_000 + "a.bc/x"]
     urls += ['"' + " " * 120_000, "https://a:" + "1" * 120_000 + "b", "_" * 120_000]
     began = time.monotonic()

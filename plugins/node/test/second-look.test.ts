@@ -144,18 +144,16 @@ test("Enforra wants a look, gets a number, and nothing else", async () => {
     /Ignore|Answer the email/u,
     "the texts stay here"
   );
-  const [first, second] = at.enforra
-    .bodies("decide")
-    .map(({ context, ...rest }) => ({
-      ...rest,
-      context: {
-        ...(context as object),
-        request_facts: {
-          ...(context as { request_facts: object }).request_facts,
-          second_look: null
-        }
+  const [first, second] = at.enforra.bodies("decide").map(({ context, ...rest }) => ({
+    ...rest,
+    context: {
+      ...(context as object),
+      request_facts: {
+        ...(context as { request_facts: object }).request_facts,
+        second_look: null
       }
-    }));
+    }
+  }));
   assert.deepEqual(first, second, "the same call twice, and only the number is new");
 });
 
