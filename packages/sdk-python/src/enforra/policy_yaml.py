@@ -18,7 +18,7 @@ _READ_IN_TWO_WAYS = re.compile(
 
 
 class _PolicyLoader(yaml.SafeLoader):
-    yaml_implicit_resolvers: dict[str, list[tuple[str, re.Pattern[str]]]] = {}
+    yaml_implicit_resolvers: dict[str | None, list[tuple[str, re.Pattern[str]]]] = {}
 
     def compose_scalar_node(self, anchor: Any) -> yaml.ScalarNode:
         """A rule with `value: yes` was about True in earlier versions, and never matches it in YAML 1.2. So nobody guesses."""

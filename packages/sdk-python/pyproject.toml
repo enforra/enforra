@@ -36,13 +36,17 @@ Issues = "https://github.com/enforra/enforra/issues"
 
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "mypy>=1.11", "types-PyYAML>=6.0"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Tells mypy and editors that the package has types (PEP 561).
+[tool.setuptools.package-data]
+enforra = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
