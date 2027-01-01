@@ -1,6 +1,6 @@
 {
   "name": "@enforra/sdk-node",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Node.js SDK for local Enforra tool-call enforcement.",
   "license": "Apache-2.0",
   "keywords": [
@@ -40,8 +40,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/local-audit": "^0.3.0",
-    "@enforra/policy-core": "^0.4.0"
+    "@enforra/local-audit": "^0.3.1",
+    "@enforra/policy-core": "^0.4.1"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

@@ -1,6 +1,6 @@
 {
   "name": "@enforra/policy-simulator",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Local policy simulation and test runner for Enforra.",
   "license": "Apache-2.0",
   "keywords": [
@@ -36,7 +36,7 @@
     "prepack": "pnpm run build"
   },
   "dependencies": {
-    "@enforra/policy-core": "^0.4.0",
+    "@enforra/policy-core": "^0.4.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.6"
   },

@@ -1,6 +1,6 @@
 {
   "name": "@enforra/mcp",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Enforra policy enforcement integration for Model Context Protocol (MCP) tool handlers.",
   "license": "Apache-2.0",
   "keywords": [
@@ -40,11 +40,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/sdk-node": "^0.4.1"
+    "@enforra/sdk-node": "^0.4.2"
   },
   "devDependencies": {
-    "@enforra/local-audit": "^0.3.0",
-    "@enforra/policy-core": "^0.4.0",
+    "@enforra/local-audit": "^0.3.1",
+    "@enforra/policy-core": "^0.4.1",
     "tsup": "^8.5.0",
     "tsx": "^4.23.18"
   }
