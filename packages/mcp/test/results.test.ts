@@ -84,6 +84,44 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     ]);
   });
 
+  it("turns a BigInt deep inside the answer into digits", async () => {
+    const answer = { order: { id: 42n, total: { cents: 9007199254740993n }, status: "created" } };
+    const result = await wrap(9, () => answer)({});
+
+    expect(result).toMatchObject({ ok: true, isError: false, data: answer });
+    expect(result.content).toEqual([
+      {
+        type: "text",
+        text: '{"order":{"id":"42","total":{"cents":"9007199254740993"},"status":"created"}}'
+      }
+    ]);
+  });
+
+  it("says the tool ran when its answer cannot be written as text", async () => {
+    const answer: Record<string, unknown> = { name: "loop" };
+    answer["self"] = answer;
+    const result = await wrap(9, () => answer)({});
+
+    expect(result).toMatchObject({ ok: true, isError: false, data: answer });
+    expect(result.content).toEqual([
+      {
+        type: "text",
+        text: expect.stringMatching(/^The tool ran, .*Do not run it again\.$/s)
+      }
+    ]);
+  });
+
+  it("gives an empty text for a function or a symbol", async () => {
+    const fn = () => "value";
+    const symbol = Symbol("value");
+
+    for (const answer of [fn, symbol]) {
+      const result = await wrap(9, () => answer)({});
+      expect(result).toMatchObject({ ok: true, isError: false, data: answer });
+      expect(result.content).toEqual([{ type: "text", text: "" }]);
+    }
+  });
+
   it("says that the tool ran when only the audit log failed", async () => {
     const result = await wrap(1, () => "refund ref_1 created")({});
 
