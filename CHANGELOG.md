@@ -1,5 +1,11 @@
 # Changelog
 
+## CLI 0.7.0 — 2027-01-01, night
+
+`@enforra/cli` 0.7.0
+
+- **`test --junit <file>`** writes the results as JUnit XML, so that GitLab, Jenkins, Azure DevOps and CircleCI show every policy test and say which one failed. The arguments of the calls stay out of the file (@nawazish2).
+
 ## CLI 0.6.0 — 2027-01-01, night
 
 `@enforra/cli` 0.6.0
