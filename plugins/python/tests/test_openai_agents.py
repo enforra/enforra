@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +50,7 @@ class ScriptedModel(Model):
 
     async def get_response(self, system_instructions: Any, input: Any, *args: Any, **kwargs: Any) -> ModelResponse:
         self.seen.append(input)
-        step, turn = self.script[len(self.seen) - 1], len(self.seen)
+        step = self.script[len(self.seen) - 1]
         if isinstance(step, str):
             text = ResponseOutputText(text=step, type="output_text", annotations=[])
             output = [ResponseOutputMessage(id="m", type="message", role="assistant", content=[text], status="completed")]
@@ -58,12 +59,12 @@ class ScriptedModel(Model):
                 one
                 if not isinstance(one, tuple)
                 else ResponseFunctionToolCall(
-                    call_id=f"call_{id(self)}_{turn}_{n}",
+                    call_id=f"call_{uuid.uuid4()}",  # the SDK leaves out a call whose id it has seen before
                     type="function_call",
                     name=one[0],
                     arguments=one[1] if isinstance(one[1], str) else json.dumps(one[1]),
                 )
-                for n, one in enumerate(step)
+                for one in step
             ]
         return ModelResponse(output=output, usage=Usage(), response_id=None)
 
