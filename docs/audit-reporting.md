@@ -77,9 +77,11 @@ npx @enforra/cli report --agent coding-agent
 npx @enforra/cli report --tool terminal.run
 npx @enforra/cli report --since 2026-06-12T10:30:00Z
 npx @enforra/cli report --since 24h
+npx @enforra/cli report --since 2026-06-12T10:00:00Z --until 2026-06-12T11:00:00Z
+npx @enforra/cli report --since 7d --until 1d
 ```
 
-Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `--since` takes an ISO date such as `2026-06-12`, a timestamp as above, or a relative duration: a whole number with `m`, `h` or `d` (for example `30m`, `24h` or `7d`), counted back from now.
+Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `--since` takes an ISO date such as `2026-06-12`, a timestamp as above, or a relative duration: a whole number with `m`, `h` or `d` (for example `30m`, `24h` or `7d`), counted back from now. `--until` takes the same forms and ends the window: events after it are left out. A date without a time means the whole day in UTC, so `--since 2026-06-12 --until 2026-06-12` shows one day. An event without a valid time is left out when you use `--since` or `--until`, and an `--until` before `--since` is an error.
 
 If a field is absent from an audit event, the report handles it gracefully. For example, Node audit events use `tool` and `matchedPolicyId`, while Python audit events use `tool_name` and `matched_policy_id`.
 

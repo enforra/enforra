@@ -11,6 +11,7 @@ What happened?
 ## Environment
 
 - Node version:
+- Enforra CLI version (`npx @enforra/cli --version`):
 - pnpm version:
 - Package affected (`@enforra/policy-core`, `@enforra/local-audit`, `@enforra/sdk-node`, example app):
 
