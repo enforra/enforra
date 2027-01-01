@@ -55,7 +55,20 @@ Tool calls that run at the same time in one process are written one after the ot
 
 ## Verify a Log
 
-Use `verifyAuditLog` from `@enforra/local-audit`:
+Run the CLI from your application root to check `.enforra/audit.jsonl`. Add `--json` to read the result in a script.
+
+```bash
+npx @enforra/cli audit verify
+npx @enforra/cli audit verify --json
+```
+
+Both commands exit with 0 for a valid log and 1 for an invalid or missing log. With `--json`, read the single object on stdout even when the exit code is 1. For example, a missing log produces:
+
+```json
+{ "valid": false, "eventsChecked": 0, "reason": "Audit log not found" }
+```
+
+In Node.js, use `verifyAuditLog` from `@enforra/local-audit`:
 
 ```ts
 import { verifyAuditLog } from "@enforra/local-audit";

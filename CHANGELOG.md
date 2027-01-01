@@ -9,7 +9,7 @@
 - **command-guard:** Git commands that throw work away, such as `git reset --hard` and `git push --force`, have the signal `delete_operation` and a high risk (@Aishwari2). Programs called `constructor` and the like no longer confuse it.
 - **mcp:** a tool that returns a `BigInt`, as many databases do, no longer looks as if it had failed. The agent gets the same digits as text. When an answer cannot be written at all, the agent reads that the tool has run, and that it should not run it again (@Blessing-co).
 - **cli, `test`:** names the rules that no test case reaches (@ujjwali2s).
-- **cli, `audit verify`:** says that a log without a hash chain cannot be checked, instead of calling it invalid.
+- **cli, `audit verify`:** `--json` prints an answer that a program can read (@nawazish2). And a log without a hash chain is no longer called invalid: the text says that it cannot be checked.
 - **policy-core:** an argument such as `{"toString": 1}` no longer stops the check with an error.
 - **local-audit:** two large events that are written at the same time no longer mix, and the log stays in its folder when the program changes its own.
 - **sdk-node:** the type of a result says that a tool that has run was allowed.

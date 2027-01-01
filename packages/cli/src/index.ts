@@ -167,7 +167,7 @@ Commands:
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
                      --until <ISO date|30m|24h|7d>
   audit verify     Verify hash-chain audit log integrity
-                     --path <file>
+                     --path <file>, --json
   drift baseline   Record approved tool baseline
                      --tools <file>, --out <file>
   drift check      Detect tool definition drift from baseline
@@ -262,20 +262,31 @@ async function runAuditVerify(
 ): Promise<number> {
   const options = parseOptions(args, {
     commandName: "audit verify",
+    flags: ["--json"],
     values: ["--path"],
     suggestions: {
       "--audit": "Use --path for audit verification."
     }
   });
+  const json = options.flags.has("--json");
   const auditPath = resolveCliPath(cwd, options.values.get("--path") ?? defaultAuditPath);
 
   if (!(await pathExists(auditPath))) {
+    if (json) {
+      stdout.log(JSON.stringify({ valid: false, eventsChecked: 0, reason: "Audit log not found" }));
+      return 1;
+    }
     stderr.error(`Audit log not found: ${auditPath}`);
     stderr.error("Run an Enforra-protected tool call first, then try again.");
     return 1;
   }
 
   const result = await verifyAuditLog(auditPath);
+  if (json) {
+    stdout.log(JSON.stringify(result));
+    return result.valid ? 0 : 1;
+  }
+
   if (result.valid) {
     stdout.log(`Audit verification: valid
 Events checked: ${result.eventsChecked}`);

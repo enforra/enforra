@@ -76,7 +76,7 @@ describe("options", () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.lines).not.toContain("valid");
-    expect(result.errors).toContain("It takes --path.");
+    expect(result.errors).toContain("It takes --path, --json.");
   });
 
   it("help lists the options of every command", async () => {
