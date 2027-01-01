@@ -7,8 +7,8 @@
     "start": "tsx src/index.ts"
   },
   "dependencies": {
-    "@enforra/mcp": "^0.4.0",
-    "@enforra/sdk-node": "^0.4.0",
+    "@enforra/mcp": "^0.4.1",
+    "@enforra/sdk-node": "^0.4.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "zod": "^4.6.6"
