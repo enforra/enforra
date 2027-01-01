@@ -403,9 +403,9 @@ policies:
   - `effective_decision`: the actual enforcement outcome (e.g., `allow`).
   - `shadow: true` and `observe_mode: true` flags.
 
-For a step-by-step guide to trying a new policy in observe mode, see [Observe mode](docs/observe-mode.md)
+For a step-by-step guide to trying a new policy in observe mode, see [Observe mode](docs/observe-mode.md).
 
-.## What gets logged
+## What gets logged
 
 Audit events are appended to `.enforra/audit.jsonl`. Arguments and context are recursively redacted for common secret fields before they are written. For `allow` and `log_only`, the runtime writes a decision audit event before calling `execute`; if that audit write fails, the callback is not run. Successful executed tool calls can create more than one audit event: a pre-execution `decision_logged` event and a final `executed` or `logged` event.
 
