@@ -16,17 +16,24 @@ function hasFlag(args: readonly string[], longFlag: string, shortFlag?: string):
   return args.includes(longFlag) || (shortFlag !== undefined && hasShortFlag(args, shortFlag));
 }
 
+/**
+ * The same for an option that makes a command harmless. What stands behind `--`, `-e` or `--exclude` can be a name, and
+ * `--no-dry-run` takes a `--dry-run` back. In doubt, the command counts as destructive.
+ */
+function isSurelyOn(args: readonly string[], longFlag: string, shortFlag: string): boolean {
+  const end = args.findIndex((arg) => /^(?:--$|--exclude|-[a-zA-Z]*e)/.test(arg));
+  const options = end < 0 ? args : args.slice(0, end);
+  return hasFlag(options, longFlag, shortFlag) && !args.includes(longFlag.replace("--", "--no-"));
+}
+
 /** Check whether a git subcommand and its own arguments discard or destroy work. */
 function isDestructiveGitCommand(subcommand: string, args: readonly string[]): boolean {
   switch (subcommand) {
     case "reset":
       return args.includes("--hard");
 
-    case "clean": {
-      const hasForce = hasFlag(args, "--force", "f");
-      const hasDryRun = hasFlag(args, "--dry-run", "n");
-      return hasForce && !hasDryRun;
-    }
+    case "clean":
+      return hasFlag(args, "--force", "f") && !isSurelyOn(args, "--dry-run", "n");
 
     case "push":
       return (
@@ -45,7 +52,7 @@ function isDestructiveGitCommand(subcommand: string, args: readonly string[]): b
       return hasFlag(args, "--force", "f") || args.includes("--discard-changes");
 
     case "restore": {
-      const onlyStaged = hasFlag(args, "--staged", "S") && !hasFlag(args, "--worktree", "W");
+      const onlyStaged = isSurelyOn(args, "--staged", "S") && !hasFlag(args, "--worktree", "W");
       return !onlyStaged;
     }
 
