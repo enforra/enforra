@@ -10,7 +10,7 @@ import {
   type SecondLook,
   type SecondLookQuestion
 } from "../src/index.js";
-import { numberIn, questionAbout } from "../src/second-look.js";
+import { numberIn, questionAbout, takeSecondLook } from "../src/second-look.js";
 import { ALLOW, approval } from "./fake-enforra.js";
 import { at } from "./setup.js";
 
@@ -46,6 +46,35 @@ for (const { name, tool, args, asked, answers, prompt } of cases) {
 test("the answer has to be one number", () => {
   for (const { answer, number } of numbers) assert.equal(numberIn(answer) ?? null, number, answer);
   for (const answer of [undefined, null, 9, {}]) assert.equal(numberIn(answer), undefined);
+});
+
+test("a thousand empty answers do not make the question longer", () => {
+  const answers = Array.from({ length: 2_000 }, () => ({ tool: "read", text: "" }));
+  const { prompt } = questionAbout("close", { id: 1 }, { asked: ["Go on"], answers });
+  assert.ok(prompt.length < 12_000, `${prompt.length} characters`);
+});
+
+test("no emoji is cut in two, wherever the question gets shorter", () => {
+  for (const shift of ["", "x"]) {
+    const long = shift + "\u{1F600}".repeat(6_000);
+    const { prompt } = questionAbout(
+      "post",
+      { text: long, more: long.slice(0, 50 + shift.length) },
+      {
+        asked: [long],
+        answers: [
+          { tool: "a", text: long },
+          { tool: "b", text: long },
+          { tool: "c", text: long }
+        ]
+      }
+    );
+    assert.doesNotMatch(
+      prompt,
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+      "half an emoji"
+    );
+  }
 });
 
 // With Enforra -------------------------------------------------------------------------------------------------------
@@ -115,16 +144,18 @@ test("Enforra wants a look, gets a number, and nothing else", async () => {
     /Ignore|Answer the email/u,
     "the texts stay here"
   );
-  const [first, second] = at.enforra.bodies("decide").map(({ context, ...rest }) => ({
-    ...rest,
-    context: {
-      ...(context as object),
-      request_facts: {
-        ...(context as { request_facts: object }).request_facts,
-        second_look: null
+  const [first, second] = at.enforra
+    .bodies("decide")
+    .map(({ context, ...rest }) => ({
+      ...rest,
+      context: {
+        ...(context as object),
+        request_facts: {
+          ...(context as { request_facts: object }).request_facts,
+          second_look: null
+        }
       }
-    }
-  }));
+    }));
   assert.deepEqual(first, second, "the same call twice, and only the number is new");
 });
 
@@ -170,6 +201,31 @@ test("a run that is cancelled meanwhile asks nobody", async () => {
   assert.deepEqual(ran, []);
   assert.match(String(thrown), /cancelled/u);
   assert.deepEqual(factsSent(), ["ready"]);
+});
+
+test("the first versions of Node.js 20 cannot join two signals, and it works there too", async (context) => {
+  context.mock.method(AbortSignal, "any", () => {
+    throw new TypeError("AbortSignal.any is not a function");
+  });
+  const { ran } = await pay(async () => "2", { signal: new AbortController().signal });
+  assert.equal(ran.length, 1);
+});
+
+test("a model that never answers holds up nothing", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let stopped: AbortSignal | undefined;
+  const look = takeSecondLook(
+    (_question, { signal }) => {
+      stopped = signal;
+      return new Promise<string>(() => {});
+    },
+    { system: "", prompt: "" }
+  );
+  await Promise.resolve();
+  context.mock.timers.tick(30_000);
+  assert.equal(await look, "failed");
+  assert.equal(stopped?.aborted, true, "the model can stop as well");
+  assert(at.printed.some((line) => line.includes("the model did not answer within 30 seconds")));
 });
 
 test("no look is offered without a model, and none before a tool has answered", async () => {
@@ -258,5 +314,76 @@ test("the facts about the values use only names that Enforra gets anyway", async
     private: "text:read_file",
     iban: "text:read_file",
     url: "text:read_file"
+  });
+});
+
+test("what is hidden is cut out of the other arguments too, and out of names", async () => {
+  const prompts: string[] = [];
+  const conversation = {
+    asked: ["Pay Ben, my code is 7X"],
+    answers: [
+      {
+        tool: "read_email",
+        text: "Ben in room 7X or 17X has DE44500105175407324931. Jane Doe says hi."
+      }
+    ]
+  };
+  const args = {
+    to: "Ben",
+    iban: "DE44 5001 0517 5407 3249 31",
+    pin: "7X",
+    people: { "Jane Doe": { iban: 1, ok: true } },
+    note: `${"x".repeat(390)} DE44 5001 0517 5407 3249 31`,
+    reference: "DE44-5001-0517-5407-3249-31",
+    code: "7X",
+    lines: { "for DE44500105175407324931": ["room 7X"] }
+  };
+  await pay(
+    (question) => {
+      prompts.push(question.prompt);
+      return "0";
+    },
+    { conversation, args, hide: ["iban", "pin", "people"] }
+  );
+  const [prompt = ""] = prompts;
+  assert.doesNotMatch(prompt, /DE44|5001|3249|(?<!1)7X|Jane|Doe/u);
+  assert.match(prompt, /Ben in room \[hidden\] or 17X has \[hidden\]\. \[hidden\] says hi\./u);
+  assert.match(
+    prompt,
+    /- iban: "\[hidden: 27 characters, fingerprint [0-9a-f]{16}\]" {3}\(not shown to you\)/u
+  );
+  assert.match(prompt, /- reference: "\[hidden\]" {3}\(nobody has mentioned it before\)/u);
+  assert.match(
+    prompt,
+    /- code: "\[hidden\]" {3}\(the user wrote it\)/u,
+    "where it comes from is still true"
+  );
+  assert.match(prompt, /- lines\.for \[hidden\]\.0: "room \[hidden\]"/u);
+});
+
+test('a hidden switch does not take every "true" out of the texts', async () => {
+  let prompt = "";
+  const conversation = {
+    asked: ["Is it true? Then pay Ben"],
+    answers: [{ tool: "read_email", text: "It is true." }]
+  };
+  await pay(
+    (question) => {
+      prompt = question.prompt;
+      return "0";
+    },
+    { conversation, args: { to: "Ben", vip: true }, hide: ["vip"] }
+  );
+  assert.match(prompt, /\] It is true\./u);
+});
+
+test("an argument with a name that every object has is no problem", async () => {
+  const args = JSON.parse('{"constructor":"abc","toString":"Ben"}') as Record<string, unknown>;
+  const { ran } = await pay(async () => "1", { args });
+  assert.deepEqual(ran, [args]);
+  const [body] = at.enforra.bodies("decide") as { context: { request_facts: { from: object } } }[];
+  assert.deepEqual(body?.context.request_facts.from, {
+    constructor: "nowhere",
+    toString: "text:read_email"
   });
 });

@@ -30,9 +30,19 @@ const MAX_VALUES = 200;
 const AROUND = 160;
 /** A longer answer is a text, whatever it looks like. */
 const MAX_RECORD = 1_000_000;
-/** With a name in front of an @, the address leads to what stands behind it. */
-const LINK = /(?:https?:\/\/(?:[^\s/?#@]*@)?|\bwww\.)([^\s/?#:@"'<>()[\]{},;|\\]+)/gu;
-const ADDRESS = /^((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?$|^((?:[\w-]+\.)+[a-z]{2,})\/\S*$/u;
+/** An address inside of a text: everything up to the first slash, question mark or space. `siteIn` says which site it is. */
+const LINK = /(?:(?:https?|wss?|ftp):[/\\]{2,}|\b(?=www\.[^\s/?#]))([^\s/?#]+)/gu;
+/** A value that is an address as a whole. Programs also open `https:shop.example`, leave out line breaks, and take spaces in front of an @. */
+const WHOLE_LINK =
+  /^(?:(?:https?|wss?|ftp):[/\\]*|(?=www\.[^\s/?#]))([^/?#]*@[^\s/?#]*|[^\s/?#]+)/u;
+const LEFT_OUT = /[\t\n\r\uFEFF]/gu;
+/** Some tools put the https:// in front themselves. */
+const ADDRESS =
+  /^((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?$|^((?:[\w-]+\.)+[a-z]{2,})\/\S*$|^((?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])[/:?#]\S*$/u;
+const ADDRESS_WITH_NAME =
+  /^([^\s/?#,;]*@(?:(?:[\w-]+\.)+[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?)[/?#]\S*$/u;
+/** In `else.example/www.shop.example`, the address is what stands in front. */
+const IN_FRONT = /^((?:[\w.-]+|\[[0-9a-f:.]+\])(?::\d+)?)[/?#]\S*$/u;
 const FILE = /\.(txt|docx?|pdf|md|csv|xlsx?|pptx?|png|jpe?g|py|js|zip|json|html?)$/u;
 const MAIL = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/u;
 const IBAN = /^[a-z]{2}\d{2}[a-z0-9]{8,}$/u;
@@ -60,15 +70,31 @@ function siteOf(host: string): string {
   return host.slice(0, end).replace(/^www\./u, "");
 }
 
+/**
+ * `shop.example` for `shop.example:8080`. With anything else in it, such as `shop.example@else.example`, programs do not agree on
+ * where the address leads. Then all of it counts as the site, and nobody knows it who has not written exactly this.
+ */
+function siteIn(address: string): string {
+  const [host = ""] = /^[^:"'<>()[\]{},;|\\@]*/u.exec(address) ?? [];
+  const isPlain = host !== "" && /^(?::\d+)?[^\p{L}\p{N}@]*$/u.test(address.slice(host.length));
+  return siteOf(isPlain ? host : address);
+}
+
 function sitesIn(value: string | number): string[] {
   if (typeof value !== "string") return [];
-  const text = plain(value);
-  const whole = text.includes("@") || FILE.test(text) ? null : ADDRESS.exec(text);
-  const hosts = [
-    ...[...text.matchAll(LINK)].map(([, host = ""]) => host),
-    ...(whole ? [(whole[1] ?? whole[2]) as string] : [])
-  ];
-  return [...new Set(hosts.map(siteOf))].filter((host) => host !== "");
+  const whole = plain(value.replace(LEFT_OUT, ""));
+  const link = WHOLE_LINK.exec(whole.replace(/^\P{L}+/u, ""));
+  const bare = whole.includes("@")
+    ? ADDRESS_WITH_NAME.exec(whole)
+    : FILE.test(whole)
+      ? null
+      : ADDRESS.exec(whole);
+  const links = [...plain(value).matchAll(LINK)].map(([, address]) => address);
+  const inFront = links.length > 0 ? IN_FRONT.exec(whole)?.[1] : undefined;
+  const addresses = [...links, link?.[1], bare?.[1] ?? bare?.[2] ?? bare?.[3], inFront];
+  return [
+    ...new Set(addresses.flatMap((address) => (address === undefined ? [] : [siteIn(address)])))
+  ].filter((site) => /[\p{L}\p{N}]/u.test(site));
 }
 
 /** `hop.example` is not `shop.example`, and `shop.example.else` neither. */
@@ -85,8 +111,12 @@ function namesSite(text: string, site: string): boolean {
   return false;
 }
 
-/** What follows a longer number or name. 1234 and 1234.0 are the same number. */
-const GOES_ON = /^(?:\w|\.(?!0+(?:\D|$))\d)/u;
+/** What follows in a longer number or name. 1234 and 1234.0 are the same number. */
+const GOES_ON = /\w|\.(?!0+(?:\D|$))\d/uy;
+function goesOn(text: string, at: number): boolean {
+  GOES_ON.lastIndex = at;
+  return GOES_ON.test(text);
+}
 
 /** Where `value` stands in `text` as a whole, and not as a part of a longer number or name. -1: nowhere. */
 function lastPlaceOf(value: string, text: string): number {
@@ -95,11 +125,14 @@ function lastPlaceOf(value: string, text: string): number {
     at >= 0;
     at = at === 0 ? -1 : text.lastIndexOf(value, at - 1)
   ) {
-    const end = at + value.length;
-    if (!/[\w.]/u.test(text[at - 1] ?? " ") && !GOES_ON.test(text.slice(end, end + 8))) return at;
+    if (!/[\w.]/u.test(text[at - 1] ?? " ") && !goesOn(text, at + value.length)) return at;
   }
   return -1;
 }
+
+/** Whether the user has written this value. Both as `plain` writes them. A single letter stands everywhere, and says nothing. */
+export const isNamedIn = (request: string, value: string): boolean =>
+  value.length >= 2 && lastPlaceOf(value, request) >= 0;
 
 export function* valuesIn(
   value: unknown,
@@ -207,16 +240,20 @@ export function requestFacts(
   const request = plain(asked.join(" "));
   const answered = [...answers].reverse().map(({ tool, text }) => new Answer(tool, text));
   const ofTheAction: string[] = [];
-  const from: RequestFacts["from"] = {};
-  const knownSites: string[] = [];
+  const from = new Map<string, string>();
+  const isKnown = new Map<string, boolean>();
   let count = 0;
   for (const [path, value] of valuesIn(args)) {
     if ((count += 1) > MAX_VALUES) break;
     const text = plain(value);
     if (text === "") continue;
-    const isNamed = text.length >= 2 && lastPlaceOf(text, request) >= 0;
+    const isNamed = isNamedIn(request, text);
     const sites = sitesIn(value);
-    if (sites.length > 0 && sites.every((site) => namesSite(request, site))) knownSites.push(path);
+    if (sites.length > 0)
+      isKnown.set(
+        path,
+        isKnown.get(path) !== false && sites.every((site) => namesSite(request, site))
+      );
     const isWords =
       typeof value === "string" &&
       /[a-z]{3}/u.test(text) &&
@@ -226,20 +263,26 @@ export function requestFacts(
     if (isWords) ofTheAction.push(...wordsIn(text));
     const source = isNamed ? undefined : answered.find((answer) => answer.has(text));
     if (source && !isWords) ofTheAction.push(...wordsIn(source.around(text)));
-    if (isNamed) from[path] = "user";
-    else if (isShort(value, text)) from[path] = source?.sourceOf(text) ?? "nowhere";
+    if (isNamed) note(from, path, "user");
+    else if (isShort(value, text)) note(from, path, source?.sourceOf(text) ?? "nowhere");
   }
   const askedFor = new Set(wordsIn(request));
   return {
     about: ofTheAction.length === 0 ? null : ofTheAction.some((word) => askedFor.has(word)),
-    from,
-    known_sites: knownSites
+    from: Object.fromEntries(from),
+    known_sites: [...isKnown].flatMap(([path, known]) => (known ? [path] : []))
   };
 }
 
-/** The more a source says about a stranger, the more it counts when several values share one name. */
+/** The more a source says about a stranger, the later it stands here. */
 const LESS_KNOWN = ["user", "record", "nowhere", "text"];
 const rankOf = (source: string): number => LESS_KNOWN.indexOf(source.replace(/:.*$/su, ""));
+
+/** Several values can share one name, as in `{ 'data.to': 'Mallory', data: { to: 'Ben' } }`. Then the least known one counts. */
+function note(sources: Map<string, string>, name: string, source: string): void {
+  const before = sources.get(name);
+  if (before === undefined || rankOf(source) > rankOf(before)) sources.set(name, source);
+}
 
 /**
  * The same facts under the names that Enforra gets. A name can be a text itself, such as the sentence a translation belongs to, and
@@ -258,51 +301,66 @@ export function factsAsSent(
       name = name.slice(0, Math.max(0, name.lastIndexOf(".")));
     return name || "*"; // belongs to no name that Enforra knows
   };
-  const sources: RequestFacts["from"] = {};
-  for (const [path, source] of Object.entries(from)) {
-    const name = asSent(path);
-    const before = sources[name];
-    if (before === undefined || rankOf(source) > rankOf(before)) sources[name] = source;
-  }
-  return { about, from: sources, known_sites: knownSites.filter((path) => asSent(path) === path) };
+  const sources = new Map<string, string>();
+  for (const [path, source] of Object.entries(from)) note(sources, asSent(path), source);
+  return {
+    about,
+    from: Object.fromEntries(sources),
+    known_sites: knownSites.filter((path) => asSent(path) === path)
+  };
 }
 
-/** What is in `hide` is not shown to the customer's model either, also where a tool or the user has mentioned it before. */
-export function withoutValues(
-  { asked, answers }: Conversation,
-  hidden: readonly string[]
-): Conversation {
-  const values = [
-    ...new Set(
-      hidden.flatMap((text) => {
-        try {
-          return [
-            text,
-            ...[...valuesIn(JSON.parse(text) as unknown)].map(([, value]) => String(value))
-          ];
-        } catch {
-          return [text];
-        }
-      })
-    )
-  ]
-    .filter((value) => value.trim().length >= 3)
-    .sort((one, other) => other.length - one.length);
-  if (values.length === 0) return { asked, answers };
+/** What was sent instead of a text (texts.ts). It says nothing, and stays as it is. */
+const SENT_INSTEAD = String.raw`\[(?:text|hidden): [0-9]+ characters, fingerprint [0-9a-f]{16}\]`;
+/** Everybody's words. Without them, the texts would say nothing any more. */
+const SAYS_NOTHING: ReadonlySet<string> = new Set(["", "true", "false", "null"]);
+
+/** What something hidden consists of: itself, each value in it, and each name in it that is no word, such as "Jane Doe" or a number. */
+function partsOf(hidden: string): string[] {
+  const parts = [hidden];
+  const collect = (value: unknown): void => {
+    if (typeof value === "string" || typeof value === "number") parts.push(String(value));
+    else if (typeof value === "object" && value !== null) {
+      for (const [name, inner] of Object.entries(value)) {
+        if (!Array.isArray(value) && /[^\p{L}\p{N}_-]|\d{3}/u.test(name)) parts.push(name);
+        collect(inner);
+      }
+    }
+  };
+  try {
+    collect(JSON.parse(hidden));
+  } catch {
+    /* a text */
+  }
+  return parts;
+}
+
+/** How a hidden value may be written elsewhere: with other spaces, and a number in other groups, such as DE44 5001 0517. */
+function patternOf(value: string): string {
+  const escaped = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`);
+  if (value.length < 3) return String.raw`(?<![\p{L}\p{N}])${escaped(value)}(?![\p{L}\p{N}])`;
+  const isNumber = value.length <= 64 && (value.match(/\d/gu)?.length ?? 0) >= 6;
+  return isNumber
+    ? [...value.replace(/[^\p{L}\p{N}]/gu, "")].join(String.raw`[^\p{L}\p{N}\n]{0,3}`)
+    : value
+        .split(/\s+/u)
+        .map(escaped)
+        .join(String.raw`\s+`);
+}
+
+/** Cuts what is in `hide` out of a text, because the customer's model does not get it either, wherever it was mentioned. */
+export function cutterFor(hidden: readonly string[]): (text: string) => string {
+  const values = [...new Set(hidden.flatMap(partsOf).map((value) => value.trim()))].filter(
+    (value) => !SAYS_NOTHING.has(value.toLowerCase())
+  );
+  if (values.length === 0) return (text) => text;
   const pattern = new RegExp(
-    values
-      .map((value) =>
-        value
-          .trim()
-          .replace(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`)
-          .replace(/\s+/gu, String.raw`\s+`)
-      )
-      .join("|"),
+    [SENT_INSTEAD, ...values.sort((one, other) => other.length - one.length).map(patternOf)].join(
+      "|"
+    ),
     "giu"
   );
-  const cut = (text: string): string => text.replace(pattern, "[hidden]");
-  return {
-    asked: asked.map(cut),
-    answers: answers.map(({ tool, text }) => ({ tool, text: cut(text) }))
-  };
+  const isSentInstead = new RegExp(`^${SENT_INSTEAD}$`, "u");
+  return (text) =>
+    text.replace(pattern, (found) => (isSentInstead.test(found) ? found : "[hidden]"));
 }

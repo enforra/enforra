@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from .commands import facts_about_scripts
 from .facts import facts_about
-from .request import Conversation, facts_as_sent, request_facts, without_values
+from .request import Conversation, cutter_for, facts_as_sent, request_facts
 from .second_look import SecondLook, question_about, take_second_look
 from .texts import Keeper, fingerprint, placeholders, same_name, to_json
 
@@ -485,7 +485,7 @@ class Guard:
         def look() -> float | str:
             keeper = Keeper(self._api_key, self.hide, self.send)  # everything is open here except for what is in `hide`
             shown = keeper.sent(args, wanted=True)
-            return take_second_look(ask, question_about(tool_name, shown, without_values(conversation, keeper.kept)))
+            return take_second_look(ask, question_about(tool_name, shown, conversation, cutter_for(keeper.kept)))
 
         return {**facts, "second_look": "ready"}, look
 

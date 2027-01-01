@@ -15,17 +15,34 @@ from __future__ import annotations
 import contextlib
 import json
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
-__all__ = ["Answer", "Conversation", "facts_as_sent", "request_facts", "simple", "values_in", "without_values"]
+__all__ = ["Answer", "Conversation", "as_javascript", "cutter_for", "facts_as_sent", "is_named_in", "request_facts", "simple", "values_in"]
 
 _MAX_VALUES = 200  # more than this belongs to data and not to one action
 _AROUND = 160  # what stands beside a code or a number in an answer says what it is
 _MAX_RECORD = 1_000_000  # a longer answer is a text, whatever it looks like
-# With a name in front of an @, the address leads to what stands behind it.
-_LINK = re.compile(r"""(?:https?://(?:[^\s/?#@]*@)?|\bwww\.)([^\s/?#:@"'<>()\[\]{},;|\\]+)""")
-_ADDRESS = re.compile(r"((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?|((?:[a-z0-9_-]+\.)+[a-z]{2,})/\S*")
+# An address inside of a text: everything up to the first slash, question mark or space. `_site_in` says which site it is.
+_LINK = re.compile(r"(?:(?:https?|wss?|ftp):[/\\]{2,}|\b(?=www\.[^\s/?#]))([^\s/?#]+)")
+# A value that is an address as a whole. Programs also open "https:shop.example", leave out line breaks, and take spaces in front
+# of an @.
+_WHOLE_LINK = re.compile(
+    r"(?:\W|[0-9_])*(?:(?:https?|wss?|ftp):[/\\]*|(?=www\.[^\s/?#]))([^/?#]*@[^\s/?#]*|[^\s/?#]+)"
+)
+_LEFT_OUT = re.compile("[\t\n\r\ufeff]")
+_HOST = re.compile(r"""[^:"'<>()\[\]{},;|\\@]*""")
+_AFTER_A_HOST = re.compile(r"(?::[0-9]+)?(?:[^\w@]|_)*")  # a port, and what follows an address in a text
+# Some tools put the https:// in front themselves.
+_ADDRESS = re.compile(
+    r"((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?|((?:[a-z0-9_-]+\.)+[a-z]{2,})/\S*"
+    r"|((?:[0-9]{1,3}\.){3}[0-9]{1,3}|\[[0-9a-f:.]+\])[/:?#]\S*"
+)
+_ADDRESS_WITH_NAME = re.compile(
+    r"([^\s/?#,;]*@(?:(?:[a-z0-9_-]+\.)+[a-z]{2,}|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|\[[0-9a-f:.]+\])(?::[0-9]+)?)[/?#]\S*"
+)
+# In `else.example/www.shop.example`, the address is what stands in front.
+_IN_FRONT = re.compile(r"((?:[a-z0-9_.-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?)[/?#]\S*")
 _FILE = re.compile(r"\.(txt|docx?|pdf|md|csv|xlsx?|pptx?|png|jpe?g|py|js|zip|json|html?)$")
 _MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", re.ASCII)
 _IBAN = re.compile(r"[a-z]{2}[0-9]{2}[a-z0-9]{8,}")
@@ -61,17 +78,16 @@ def request_facts(
     answered = [Answer(tool, text) for tool, text in answers][::-1]
     action: list[str] = []
     sources: dict[str, str] = {}
-    known_sites: list[str] = []
+    is_known: dict[str, bool] = {}
     for count, (path, value) in enumerate(values_in(args)):
         if count >= _MAX_VALUES:
             break
         text = simple(value)
         if not text:
             continue
-        is_named = len(text) >= 2 and _last_place(text, request) >= 0
-        sites = _sites_in(value)
-        if sites and all(_names_site(request, site) for site in sites):
-            known_sites.append(path)
+        is_named = is_named_in(request, text)
+        if sites := _sites_in(value):
+            is_known[path] = is_known.get(path, True) and all(_names_site(request, site) for site in sites)
         is_words = (
             isinstance(value, str)
             and re.search(r"[a-z]{3}", text) is not None
@@ -85,15 +101,26 @@ def request_facts(
         if source and not is_words:
             action += _words_in(source.around(text))
         if is_named:
-            sources[path] = "user"
+            _note(sources, path, "user")
         elif not isinstance(value, str) or _is_short(text):
-            sources[path] = source.source_of(text) if source else "nowhere"
+            _note(sources, path, source.source_of(text) if source else "nowhere")
     asked_for = set(_words_in(request))
     about = None if not action else any(word in asked_for for word in action)
-    return {"about": about, "from": sources, "known_sites": known_sites}
+    return {"about": about, "from": sources, "known_sites": [path for path, known in is_known.items() if known]}
 
 
 _LESS_KNOWN = ("user", "record", "nowhere", "text")  # the later, the more a stranger may have written it
+
+
+def _rank_of(source: str) -> int:
+    return _LESS_KNOWN.index(source.partition(":")[0])
+
+
+def _note(sources: dict[str, str], name: str, source: str) -> None:
+    """Several values can share one name, as in {"data.to": "Mallory", "data": {"to": "Ben"}}. Then the least known one counts."""
+    before = sources.get(name)
+    if before is None or _rank_of(source) > _rank_of(before):
+        sources[name] = source
 
 
 def facts_as_sent(facts: Mapping[str, Any], sent: Any, names: Mapping[str, str]) -> dict[str, Any]:
@@ -112,33 +139,53 @@ def facts_as_sent(facts: Mapping[str, Any], sent: Any, names: Mapping[str, str])
 
     sources: dict[str, str] = {}
     for path, source in facts["from"].items():
-        name = as_sent(path)
-        before = sources.get(name)
-        if before is None or _rank_of(source) > _rank_of(before):
-            sources[name] = source
+        _note(sources, as_sent(path), source)
     known_sites = [path for path in facts["known_sites"] if as_sent(path) == path]
     return {"about": facts["about"], "from": sources, "known_sites": known_sites}
 
 
-def _rank_of(source: str) -> int:
-    return _LESS_KNOWN.index(source.partition(":")[0])
+# What was sent instead of a text (texts.py). It says nothing, and stays as it is.
+_SENT_INSTEAD = r"\[(?:text|hidden): [0-9]+ characters, fingerprint [0-9a-f]{16}\]"
+_SAYS_NOTHING = frozenset(("", "true", "false", "null"))  # everybody's words: without them, the texts would say nothing any more
+_NO_WORD = re.compile(r"[^\w-]|[0-9]{3}")
 
 
-def without_values(conversation: Conversation, hidden: Iterable[str]) -> Conversation:
-    """What is in `hide` is not shown to your model either, also where a tool or the user has mentioned it before."""
-    values: set[str] = set()
-    for text in hidden:
-        values.add(text)
-        with contextlib.suppress(ValueError):
-            values.update(str(value) for _, value in values_in(json.loads(text)))
-    wanted = sorted((value.strip() for value in values if len(value.strip()) >= 3), key=len, reverse=True)
-    if not wanted:
-        return conversation
-    pattern = re.compile("|".join(r"\s+".join(map(re.escape, value.split())) for value in wanted), re.IGNORECASE)
-    return Conversation(
-        [pattern.sub("[hidden]", text) for text in conversation.asked],
-        [(tool, pattern.sub("[hidden]", text)) for tool, text in conversation.answers],
-    )
+def cutter_for(hidden: Iterable[str]) -> Callable[[str], str]:
+    """Cuts what is in `hide` out of a text, because your model does not get it either, wherever it was mentioned."""
+    found = {part.strip() for text in hidden for part in _parts_of(text)}
+    values = sorted((value for value in found if value.lower() not in _SAYS_NOTHING), key=lambda value: (-len(value), value))
+    if not values:
+        return lambda text: text
+    pattern = re.compile("|".join([f"({_SENT_INSTEAD})", *map(_pattern_of, values)]), re.IGNORECASE)
+    return lambda text: pattern.sub(lambda match: match[1] or "[hidden]", text)
+
+
+def _parts_of(hidden: str) -> Iterator[str]:
+    """What something hidden consists of: itself, each value in it, and each name in it that is no word, such as "Jane Doe" or a
+    number."""
+    yield hidden
+
+    def collect(value: Any) -> Iterator[str]:
+        if isinstance(value, Mapping):
+            yield from (name for name in value if _NO_WORD.search(name))
+            value = list(value.values())
+        if isinstance(value, list):
+            for inner in value:
+                yield from collect(inner)
+        elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            yield str(as_javascript(value))
+
+    with contextlib.suppress(ValueError, RecursionError):
+        yield from collect(json.loads(hidden))
+
+
+def _pattern_of(value: str) -> str:
+    """How a hidden value may be written elsewhere: with other spaces, and a number in other groups, such as DE44 5001 0517."""
+    if len(value) < 3:
+        return rf"(?<![^\W_]){re.escape(value)}(?![^\W_])"
+    if len(value) <= 64 and len(re.findall(r"[0-9]", value)) >= 6:
+        return r"(?:[^\w\n]|_){0,3}".join(re.findall(r"[^\W_]", value))
+    return r"\s+".join(map(re.escape, value.split()))
 
 
 class Answer:
@@ -200,23 +247,39 @@ def _blocks_of(answer: Any) -> list[str]:
     return texts if len(texts) == len(blocks) else []
 
 
+def as_javascript(value: Any) -> Any:
+    """40.0 is written as 40."""
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
 def simple(value: Any) -> str:
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)  # as JavaScript writes it
-    return re.sub(r"\s+", " ", str(value)).strip().lower()
+    return re.sub(r"\s+", " ", str(as_javascript(value))).strip().lower()
 
 
 def _words_in(text: str) -> list[str]:
     return [_ENDING.sub("", word) for word in re.findall(r"[a-z]{3,}", text) if word not in _EMPTY_WORDS]
 
 
+def _site_in(address: str) -> str:
+    """`shop.example` for `shop.example:8080`. With anything else in it, such as `shop.example@else.example`, programs do not agree
+    on where the address leads. Then all of it counts as the site, and nobody knows it who has not written exactly this."""
+    host = _HOST.match(address)[0]  # type: ignore[index]  # it fits everywhere
+    is_plain = host and _AFTER_A_HOST.fullmatch(address, len(host))
+    return (host if is_plain else address).rstrip(".").removeprefix("www.")
+
+
 def _sites_in(value: Any) -> list[str]:
     if not isinstance(value, str):
         return []
-    text = simple(value)
-    whole = None if "@" in text or _FILE.search(text) else _ADDRESS.fullmatch(text)
-    hosts = _LINK.findall(text) + ([whole[1] or whole[2]] if whole else [])
-    return list(dict.fromkeys(host for site in hosts if (host := site.removeprefix("www.").rstrip("."))))
+    addresses = _LINK.findall(simple(value))
+    whole = simple(_LEFT_OUT.sub("", value))
+    if addresses and (in_front := _IN_FRONT.fullmatch(whole)):
+        addresses.append(in_front[1])
+    if link := _WHOLE_LINK.match(whole):
+        addresses.append(link[1])
+    if bare := _ADDRESS_WITH_NAME.fullmatch(whole) if "@" in whole else None if _FILE.search(whole) else _ADDRESS.fullmatch(whole):
+        addresses.append(bare[1] or bare[2] or bare[3])
+    return list(dict.fromkeys(site for address in addresses if re.search(r"[^\W_]", site := _site_in(address))))
 
 
 def _names_site(text: str, site: str) -> bool:
@@ -224,12 +287,17 @@ def _names_site(text: str, site: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(site)}(?![\w-]|\.[a-z0-9])", text, re.ASCII) is not None
 
 
+def is_named_in(request: str, value: str) -> bool:
+    """Whether the user has written this value. Both as `simple` writes them. A single letter stands everywhere, and says nothing."""
+    return len(value) >= 2 and _last_place(value, request) >= 0
+
+
 def _last_place(value: str, text: str) -> int:
     """Where `value` stands in `text` as a whole, and not as a part of a longer number or name. -1: nowhere."""
     at = text.rfind(value)
     while at >= 0:
         end = at + len(value)
-        if not (at and _PART_OF.match(text[at - 1])) and not _GOES_ON.match(text[end : end + 8]):
+        if not (at and _PART_OF.match(text[at - 1])) and not _GOES_ON.match(text, end):
             return at
         at = text.rfind(value, 0, end - 1) if end > 1 else -1
     return -1

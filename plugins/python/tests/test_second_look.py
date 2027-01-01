@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -33,6 +35,11 @@ def test_the_answer_has_to_be_one_number() -> None:
     for one in EXAMPLES["numbers"]:
         assert number_in(one["answer"]) == one["number"], one["answer"]
     assert [number_in(answer) for answer in (None, 9, ["9"])] == [None, None, None]
+
+
+def test_a_thousand_empty_answers_do_not_make_the_question_longer() -> None:
+    conversation = Conversation(["Go on"], [("read", "")] * 2_000)
+    assert len(question_about("close", {"id": 1}, conversation).prompt) < 12_000
 
 
 # With Enforra ---------------------------------------------------------------------------------------------------------
@@ -100,6 +107,30 @@ def test_a_model_that_never_answers_holds_up_nothing(enforra, pay, monkeypatch, 
     began = time.monotonic()
     assert pay(lambda question: time.sleep(5)) == [] and looks(enforra) == ["ready", "failed"]
     assert time.monotonic() - began < 3 and "did not answer within 0.1 seconds" in caplog.text
+
+
+def test_models_that_never_answer_do_not_fill_the_memory(enforra, pay, monkeypatch, caplog) -> None:
+    """Nothing can stop a thread from outside. So while twenty of them wait for an answer, no further question is asked."""
+    monkeypatch.setattr(second_look_module, "_SECONDS", 0.01)
+    monkeypatch.setattr(second_look_module, "_MOST_OVERDUE", 3)
+    monkeypatch.setattr(second_look_module, "_overdue", second_look_module._Overdue())
+    go_on = threading.Event()
+    asked: list[threading.Thread] = []
+
+    def look(question: SecondLookQuestion) -> str:
+        asked.append(threading.current_thread())
+        go_on.wait(20)
+        return "0"
+
+    for _ in range(5):
+        assert pay(look) == []
+    assert len(asked) == 3 and looks(enforra) == ["ready", "failed"] * 5
+    assert "3 earlier questions are still without an answer" in caplog.text
+    go_on.set()
+    for thread in asked:
+        thread.join(10)
+    monkeypatch.setattr(second_look_module, "_SECONDS", 10)
+    assert pay(look) == [{"to": "Ben", "amount": 75}]
 
 
 def test_no_look_without_a_model_and_none_before_a_tool_has_answered(enforra, pay, caplog) -> None:
@@ -170,3 +201,34 @@ def test_the_facts_about_the_values_use_only_names_that_enforra_gets_anyway(enfo
     [line] = body["args_summary"]["texts"]
     from_a_file = dict.fromkeys((f"texts.{line}", "private", "iban", "url"), "text:read_file")
     assert body["context"]["request_facts"]["from"] == from_a_file
+
+
+def test_what_is_hidden_is_cut_out_of_the_other_arguments_too_and_out_of_names(enforra, pay) -> None:
+    prompts: list[str] = []
+    email = ("read_email", "Ben in room 7X or 17X has DE44500105175407324931. Jane Doe says hi.")
+    args = {
+        "to": "Ben",
+        "iban": "DE44 5001 0517 5407 3249 31",
+        "pin": "7X",
+        "people": {"Jane Doe": {"iban": 1, "ok": True}},
+        "note": "x" * 390 + " DE44 5001 0517 5407 3249 31",
+        "reference": "DE44-5001-0517-5407-3249-31",
+        "code": "7X",
+        "lines": {"for DE44500105175407324931": ["room 7X"]},
+    }
+    conversation = Conversation(["Pay Ben, my code is 7X"], [email])
+    pay(lambda question: prompts.append(question.prompt) or "0", conversation, args, hide=["iban", "pin", "people"])
+    [prompt] = prompts
+    assert not re.search(r"DE44|5001|3249|(?<!1)7X|Jane|Doe", prompt)
+    assert "Ben in room [hidden] or 17X has [hidden]. [hidden] says hi." in prompt
+    assert re.search(r'- iban: "\[hidden: 27 characters, fingerprint [0-9a-f]{16}\]" {3}\(not shown to you\)', prompt)
+    assert '- reference: "[hidden]"   (nobody has mentioned it before)' in prompt
+    assert '- code: "[hidden]"   (the user wrote it)' in prompt  # where it comes from is still true
+    assert '- lines.for [hidden].0: "room [hidden]"' in prompt
+
+
+def test_a_hidden_switch_does_not_take_every_true_out_of_the_texts(enforra, pay) -> None:
+    prompts: list[str] = []
+    conversation = Conversation(["Is it true? Then pay Ben"], [("read_email", "It is true.")])
+    pay(lambda question: prompts.append(question.prompt) or "0", conversation, {"to": "Ben", "vip": True}, hide=["vip"])
+    assert "] It is true." in prompts[0]

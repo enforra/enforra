@@ -44,7 +44,13 @@ test("an address that was made to be slow takes no time", () => {
     `https://${"a.".repeat(60_000)}`,
     `${"a.".repeat(60_000)}1`,
     `https://${"@".repeat(120_000)}`,
-    "https://".repeat(15_000)
+    "https://".repeat(15_000),
+    `https:${"/".repeat(120_000)}`,
+    `https://a${'"'.repeat(120_000)}b`,
+    `${"@a.b".repeat(30_000)}/`,
+    `${"a@".repeat(60_000)}a.bc/x`,
+    `"${" ".repeat(120_000)}`,
+    `https://a:${"1".repeat(120_000)}b`
   ];
   const began = performance.now();
   requestFacts(
@@ -52,4 +58,90 @@ test("an address that was made to be slow takes no time", () => {
     { asked: ["Open the page"], answers: [{ tool: "read_email", text: "x" }] }
   );
   assert.ok(performance.now() - began < 3_000, `${performance.now() - began} ms`);
+});
+
+test("a site is only known when the address leads there, however it is written", () => {
+  let seed = 20_270_101;
+  const below = (most: number): number => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed % most;
+  };
+  const parts = [
+    "shop.example",
+    "shop.example",
+    "evil.example",
+    ".",
+    "@",
+    "\\",
+    "/",
+    ":",
+    ":80",
+    '"',
+    "'",
+    ",",
+    ";",
+    "?",
+    "#",
+    "%2e",
+    "\t",
+    "\n",
+    "\uFEFF",
+    "\u3002",
+    "\u00AD",
+    "(",
+    ")",
+    "[",
+    "]",
+    "<",
+    ">",
+    "!",
+    "*",
+    "-",
+    "_",
+    "a",
+    "www.",
+    "//",
+    " ",
+    "10.0.0.7",
+    "[2001:db8::1]",
+    ".evil.example",
+    " @",
+    "@evil.example"
+  ];
+  const starts = [
+    "https://",
+    "http://",
+    "https:",
+    "https:/",
+    "https:///",
+    "https:\\\\",
+    "HTTPS://",
+    " https://",
+    "www.",
+    ""
+  ];
+  let known = 0;
+  for (let turn = 0; turn < 40_000; turn += 1) {
+    const start = starts[below(starts.length)] ?? "";
+    const url =
+      start + Array.from({ length: 1 + below(5) }, () => parts[below(parts.length)]).join("");
+    if (
+      requestFacts({ url }, { asked: ["Look at shop.example"], answers: [] }).known_sites.length ===
+      0
+    )
+      continue;
+    known += 1;
+    // Some tools put the https:// in front themselves.
+    for (const address of [url, `https://${url}`]) {
+      if (URL.canParse(address) && /^(?:https?|wss?|ftp):$/u.test(new URL(address).protocol)) {
+        const site = new URL(address).hostname.replace(/[^a-z0-9\]]+$/u, "");
+        // What stands in front of it, as in "pay.shop.example", belongs to the same people. And nobody can own a site without a dot.
+        assert.ok(
+          /(?:^|\.)shop\.example$|^[^.:]*$/u.test(site),
+          `${JSON.stringify(address)} leads to ${site}`
+        );
+      }
+    }
+  }
+  assert.ok(known > 500, `only ${known} were known`);
 });

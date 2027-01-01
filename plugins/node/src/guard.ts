@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
 import { factsAbout } from "./facts.js";
-import { factsAsSent, requestFacts, withoutValues, type Conversation } from "./request.js";
+import { cutterFor, factsAsSent, requestFacts, type Conversation } from "./request.js";
 import { factsAboutScripts, type Script } from "./scripts.js";
 import { questionAbout, takeSecondLook, type SecondLook } from "./second-look.js";
 import { fingerprint, Keeper, placeholdersIn, sameName } from "./texts.js";
@@ -410,7 +410,7 @@ export class Guard {
       const shown = keeper.sent(args, "", true) as Args;
       return takeSecondLook(
         ask,
-        questionAbout(toolName, shown, withoutValues(conversation, keeper.kept)),
+        questionAbout(toolName, shown, conversation, cutterFor(keeper.kept)),
         signal
       );
     };
