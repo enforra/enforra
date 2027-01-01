@@ -113,8 +113,20 @@ def load_policy_file(path: str | Path) -> PolicyFile:
         raise ValueError(f"{path}: {error}") from None
 
 
+def load_policy(policy: dict[str, Any] | str) -> PolicyFile:
+    """The rules themselves, as a dict or as a text in YAML."""
+    parsed = read_yaml(policy) if isinstance(policy, str) else policy
+    if not isinstance(parsed, dict) and not isinstance(parsed, list):  # a path is read as one plain text
+        raise ValueError("policy must be a dict or a text in YAML: for a file, use policy_path")
+    return parse_policy(parsed)
+
+
 def parse_policy_yaml(source: str) -> PolicyFile:
-    parsed = read_yaml(source)
+    return parse_policy(read_yaml(source))
+
+
+def parse_policy(parsed: Any) -> PolicyFile:
+    """Checks the rules and copies them: a later change to ``parsed`` does not reach the result."""
     if not isinstance(parsed, dict):
         raise ValueError("policy file must be a YAML object")
     _check_fields(parsed, POLICY_FILE_FIELDS, "policy file")

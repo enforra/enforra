@@ -47,11 +47,29 @@ client = EnforraClient(
 )
 ```
 
-All three arguments are keyword arguments.
+All arguments are keyword arguments. The client needs either `policy_path` or `policy`. With both, or with none, it raises a `ValueError`.
 
-- `policy_path`: path to a local YAML policy file. Required. The file is read once, when you create the client. A file that is not valid raises a `ValueError` that names the mistake.
+- `policy_path`: path to a local YAML policy file. The file is read once, when you create the client. A file that is not valid raises a `ValueError` that names the mistake.
+- `policy`: the rules themselves, as a dict or as a text in YAML, for example when they come from a database or a test. They are checked like those of a file, and copied: a change to the dict later does not reach the client. `client.policy_path` is then `None`.
 - `audit_path`: path of the JSONL audit log. Optional. Defaults to `.enforra/audit.jsonl`.
 - `agent`: name of the agent. Optional. It is the agent for every call that names none itself.
+
+```python
+client = EnforraClient(
+    policy={
+        "version": 1,
+        "policies": [
+            {
+                "id": "allow-small-refunds",
+                "match": {"tool": "stripe.refund"},
+                "conditions": [{"field": "args.amount", "operator": "lte", "value": 50}],
+                "decision": "allow",
+            }
+        ],
+    },
+    agent="support-agent",
+)
+```
 
 ## `run_tool`
 
