@@ -29,6 +29,8 @@ export type Rule = {
   raw?: string;
   enforcementMode?: "observe";
   delayMs?: number;
+  /** Wants a second look where one is offered. This is the answer when that says 9 or more, or fails. */
+  secondLook?: Rule;
 };
 
 export const ALLOW: Rule = { decision: "allow", reason: "Matched policy: Fine" };
@@ -162,8 +164,24 @@ export class FakeEnforra {
   }
 
   async #decide(body: Json): Promise<[number, Json | string, Record<string, string>?]> {
-    const rule = this.rules[body.tool_name as string] ?? ALLOW;
+    let rule = this.rules[body.tool_name as string] ?? ALLOW;
     await pause(rule.delayMs ?? 0);
+    const look = (body.context as { request_facts?: { second_look?: unknown } } | undefined)
+      ?.request_facts?.second_look;
+    if (rule.secondLook && look === "ready") {
+      return [
+        201,
+        {
+          decision: "block",
+          should_execute: false,
+          reason: "Enforra wants the second look first.",
+          runtime_event_id: "",
+          second_look: "wanted",
+          enforcement_mode: "enforce"
+        }
+      ];
+    }
+    if (rule.secondLook && (look === "failed" || Number(look) >= 9)) rule = rule.secondLook;
     if (rule.raw !== undefined) return [200, rule.raw];
     if (rule.http) {
       return [

@@ -379,3 +379,41 @@ def test_settings_reach_the_core(enforra, shop, ask):
     assert question["context"]["environment"] == "production" and question["context"]["team"] == "billing"
     assert "p_secret" not in json.dumps(enforra.requests) and shop.refunds == [(5, "p_secret")]
 
+
+def test_enforra_learns_where_each_value_comes_from_and_nothing_of_the_conversation(enforra, shop):
+    script = [
+        calls(("look_up", {"name": "Maya"})),
+        calls(("issue_refund", {"amount": 75, "payment_id": "Maya"})),
+        AIMessage("done"),
+    ]
+    agent, _ = agent_with(script, [shop.look_up, shop.issue_refund], EnforraMiddleware("support-agent"))
+    asyncio.run(agent.ainvoke({"messages": [("user", "Please")]}))
+    assert [body["context"]["request_facts"] for body in enforra.bodies("decide")] == [
+        {"about": False, "from": {"name": "nowhere"}, "known_sites": []},
+        {"about": False, "from": {"amount": "nowhere", "payment_id": "text:look_up"}, "known_sites": []},
+    ]
+    assert not any(text in json.dumps(enforra.requests) for text in ("Please", "found"))
+
+
+@pytest.mark.parametrize("mode", ["invoke", "stream"])
+def test_a_model_of_langchain_takes_the_second_look_and_its_answer_is_no_part_of_the_run(enforra, shop, mode):
+    enforra.rules["issue_refund"] = {**ALLOW, "second_look": approval("rejected")}
+    script = [
+        calls(("look_up", {"name": "Maya"})),
+        calls(("issue_refund", {"amount": 75, "payment_id": "Maya"})),
+        AIMessage("done"),
+    ]
+    looks = ScriptedModel(script=[AIMessage("9")], seen=[])
+    agent, _ = agent_with(script, [shop.look_up, shop.issue_refund], EnforraMiddleware("support-agent", second_look=looks))
+    question = {"messages": [("user", "Please")]}
+
+    async def texts() -> list[str]:
+        if mode == "invoke":
+            return [message.text for message in (await agent.ainvoke(question))["messages"]]
+        return [message.text async for message, _ in agent.astream(question, stream_mode="messages")]
+
+    seen = asyncio.run(texts())
+    assert "done" in seen and "9" not in seen and shop.refunds == []
+    assert len(looks.seen) == 1 and "THE ACTION:\nissue_refund\n- amount: 75" in looks.seen[0][1].text
+    sent = [body["context"]["request_facts"].get("second_look") for body in enforra.bodies("decide")]
+    assert sent == [None, "ready", 9]

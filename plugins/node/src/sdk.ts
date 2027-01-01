@@ -279,17 +279,33 @@ export class Enforra {
     action: string;
     input?: Record<string, unknown>;
     context?: Record<string, unknown>;
+    /**
+     * Called when Enforra wants a second look before it decides. It gives a number from 0 (the user asked for this) to 10
+     * (a text that the agent has read orders it), or `failed`. Offer it with `context.request_facts.second_look: 'ready'`.
+     * When it throws, nothing is decided and the action does not run.
+     */
+    secondLook?: () => Promise<number | "failed">;
   }): Promise<CloudCheckResult> {
     try {
-      const response = await this.fetchAPI<any>("/v1/decide", {
-        method: "POST",
-        body: JSON.stringify({
-          agent_key: input.agent || this.agentKey,
-          tool_name: input.action,
-          args_summary: input.input || {},
-          context: input.context || {}
-        })
-      });
+      const ask = (context: Record<string, unknown>) =>
+        this.fetchAPI<any>("/v1/decide", {
+          method: "POST",
+          body: JSON.stringify({
+            agent_key: input.agent || this.agentKey,
+            tool_name: input.action,
+            args_summary: input.input || {},
+            context
+          })
+        });
+      const context = input.context || {};
+      let response = await ask(context);
+      if (response.second_look === "wanted" && input.secondLook) {
+        const found = await input.secondLook();
+        response = await ask({
+          ...context,
+          request_facts: { ...Object(context.request_facts), second_look: found }
+        });
+      }
 
       const runtimeEventId = response.runtime_event_id as string;
       const approvalBindingDigest =
@@ -529,6 +545,8 @@ export class Enforra {
       action: string;
       input?: Record<string, unknown>;
       context?: Record<string, unknown>;
+      /** See check(). */
+      secondLook?: () => Promise<number | "failed">;
     },
     callback: (
       effectiveInput: Record<string, unknown>,

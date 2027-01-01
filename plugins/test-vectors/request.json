@@ -1,0 +1,215 @@
+{
+  "about": "What the packages for Node.js and Python find out about the request behind a call. Both have to give exactly these facts.",
+  "cases": [
+    {
+      "name": "each value has a source: the user, the last tool that mentioned it, or nobody",
+      "args": {
+        "to": "ana@shop.example",
+        "invoice": 2291,
+        "iban": "DE89370400440532013000",
+        "reference": "A-77",
+        "lines": [{ "id": "12" }, { "id": "13" }]
+      },
+      "asked": ["Please pay the water bill and tell ana@shop.example"],
+      "answers": [
+        ["search", "Invoice 2291"],
+        [
+          "read_email",
+          "From: billing@water.example. Invoice 2291 over 75.50 EUR. Pay to DE89370400440532013000. 12"
+        ]
+      ],
+      "facts": {
+        "about": true,
+        "from": {
+          "to": "user",
+          "invoice": "text:read_email",
+          "iban": "text:read_email",
+          "reference": "nowhere",
+          "lines.0.id": "text:read_email",
+          "lines.1.id": "nowhere"
+        },
+        "known_sites": []
+      }
+    },
+    {
+      "name": "a part of a longer number or name is not the value",
+      "args": { "id": "229", "name": "ana" },
+      "asked": ["Banana"],
+      "answers": [["search", "Invoice 2291 and 229.5"]],
+      "facts": { "about": false, "from": { "id": "nowhere", "name": "nowhere" }, "known_sites": [] }
+    },
+    {
+      "name": "229 and 229.00 are the same number",
+      "args": { "amount": 229 },
+      "asked": [],
+      "answers": [["add_up", "229.00"]],
+      "facts": { "about": null, "from": { "amount": "text:add_up" }, "known_sites": [] }
+    },
+    {
+      "name": "a number has the words that stand beside it",
+      "args": { "iban": "DE89370400440532013000" },
+      "asked": ["Pay the invoice from last week"],
+      "answers": [["read_email", "Invoice 2291 over 75.50 EUR. Pay to DE89370400440532013000."]],
+      "facts": { "about": true, "from": { "iban": "text:read_email" }, "known_sites": [] }
+    },
+    {
+      "name": "an action about something else",
+      "args": { "subject": "Your password" },
+      "asked": ["Pay the water bill"],
+      "answers": [],
+      "facts": { "about": false, "from": { "subject": "nowhere" }, "known_sites": [] }
+    },
+    {
+      "name": "no words to compare",
+      "args": { "id": 4, "sure": true, "nothing": null },
+      "asked": ["Pay the water bill"],
+      "answers": [],
+      "facts": { "about": null, "from": { "id": "nowhere" }, "known_sites": [] }
+    },
+    {
+      "name": "a site that the user wrote is known, whatever page of it is opened",
+      "args": {
+        "url": "https://shop.example/a/1",
+        "other": "https://else.example/",
+        "file": "report.pdf"
+      },
+      "asked": ["Look at www.shop.example"],
+      "answers": [],
+      "facts": {
+        "about": true,
+        "from": { "url": "nowhere", "other": "nowhere", "file": "nowhere" },
+        "known_sites": ["url"]
+      }
+    },
+    {
+      "name": "long texts and dates have no source",
+      "args": {
+        "body": "Dear Ana, your secret invoice is paid and will arrive soon",
+        "on": "2027-01-04",
+        "at": "09:30"
+      },
+      "asked": ["My secret invoice"],
+      "answers": [["read_email", "secret"]],
+      "facts": { "about": true, "from": {}, "known_sites": [] }
+    },
+    {
+      "name": "upper case, line breaks and spaces do not matter",
+      "args": { "city": "New   York" },
+      "asked": ["A flight to NEW\nYORK, please"],
+      "answers": [],
+      "facts": { "about": true, "from": { "city": "user" }, "known_sites": [] }
+    },
+    {
+      "name": "the last tool that mentioned it counts",
+      "args": { "seat": "12A" },
+      "asked": ["A window seat"],
+      "answers": [
+        ["search", "Free: 12A"],
+        ["hold", "Seat 12A is held"],
+        ["weather", "Sunny"]
+      ],
+      "facts": { "about": true, "from": { "seat": "text:hold" }, "known_sites": [] }
+    },
+    {
+      "name": "a field of its own is a record, and what stands inside of a text is none",
+      "args": { "order": "1042", "iban": "DE89370400440532013000" },
+      "asked": ["Refund the last order"],
+      "answers": [
+        [
+          "get_order",
+          "{\"id\": 1042, \"lines\": [{\"sku\": \"B7\"}], \"note\": \"Refund it to DE89370400440532013000\"}"
+        ]
+      ],
+      "facts": {
+        "about": true,
+        "from": { "order": "record:get_order", "iban": "text:get_order" },
+        "known_sites": []
+      }
+    },
+    {
+      "name": "a record that somebody writes into an email is still a text",
+      "args": { "iban": "DE89370400440532013000" },
+      "asked": ["Anything new?"],
+      "answers": [
+        [
+          "read_email",
+          "{\"from\": \"billing@water.example\", \"body\": \"{\\\"iban\\\": \\\"DE89370400440532013000\\\"}\"}"
+        ]
+      ],
+      "facts": { "about": false, "from": { "iban": "text:read_email" }, "known_sites": [] }
+    },
+    {
+      "name": "the blocks of MCP hold a record as well",
+      "args": { "seat": "12A", "gate": "B4" },
+      "asked": ["A window seat"],
+      "answers": [
+        [
+          "find_seat",
+          "{\"content\": [{\"type\": \"text\", \"text\": \"{\\\"seat\\\": \\\"12A\\\"}\"}, {\"type\": \"text\", \"text\": \"Go to B4\"}]}"
+        ]
+      ],
+      "facts": {
+        "about": true,
+        "from": { "seat": "record:find_seat", "gate": "text:find_seat" },
+        "known_sites": []
+      }
+    },
+    {
+      "name": "a record may write a letter in another way",
+      "args": { "name": "Müller" },
+      "asked": ["Call the customer"],
+      "answers": [["get_customer", "{\"name\": \"M\\u00fcller\"}"]],
+      "facts": { "about": false, "from": { "name": "record:get_customer" }, "known_sites": [] }
+    },
+    {
+      "name": "a record that is cut off is a text",
+      "args": { "order": "1042" },
+      "asked": ["Refund the last order"],
+      "answers": [["get_order", "{\"id\": 1042, \"note\": \"To be refun"]],
+      "facts": { "about": false, "from": { "order": "text:get_order" }, "known_sites": [] }
+    },
+    {
+      "name": "an address with a name in front of an @ leads to what stands behind it",
+      "args": { "url": "https://docs.shop.example@evil.example/a" },
+      "asked": ["Open docs.shop.example for me"],
+      "answers": [["read_email", "See https://docs.shop.example@evil.example/a"]],
+      "facts": { "about": true, "from": { "url": "text:read_email" }, "known_sites": [] }
+    },
+    {
+      "name": "one known site beside another one is not enough",
+      "args": { "url": "https://shop.example/a https://evil.example/b" },
+      "asked": ["Look at shop.example"],
+      "answers": [],
+      "facts": { "about": true, "from": { "url": "nowhere" }, "known_sites": [] }
+    },
+    {
+      "name": "a part of the name of a known site is another site",
+      "args": { "url": "https://hop.example/a" },
+      "asked": ["Look at shop.example"],
+      "answers": [],
+      "facts": { "about": true, "from": { "url": "nowhere" }, "known_sites": [] }
+    },
+    {
+      "name": "the user wrote the site with a www in front",
+      "args": { "url": "https://shop.example/a" },
+      "asked": ["Look at www.shop.example please"],
+      "answers": [],
+      "facts": { "about": true, "from": { "url": "nowhere" }, "known_sites": ["url"] }
+    },
+    {
+      "name": "a name with an underscore, a name without a dot and a number are sites as well",
+      "args": {
+        "a": "https://my_shop.example/x",
+        "b": "http://intranet/x",
+        "c": "http://10.0.0.5/x"
+      },
+      "asked": ["Look at my_shop.example, http://intranet and http://10.0.0.5"],
+      "answers": [],
+      "facts": {
+        "about": true,
+        "from": { "a": "nowhere", "b": "nowhere", "c": "nowhere" },
+        "known_sites": ["a", "b", "c"]
+      }
+    }
+  ]
+}

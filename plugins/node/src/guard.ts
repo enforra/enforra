@@ -14,7 +14,9 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
 import { factsAbout } from "./facts.js";
+import { requestFacts, type Conversation } from "./request.js";
 import { factsAboutScripts, type Script } from "./scripts.js";
+import { questionAbout, takeSecondLook, type SecondLook } from "./second-look.js";
 import { fingerprint, Keeper, placeholdersIn, sameName } from "./texts.js";
 
 export type Args = Record<string, unknown>;
@@ -43,11 +45,22 @@ export type GuardOptions = {
   send?: readonly string[];
   /** A file on this computer that gets a line for each request, with everything that was sent. Otherwise ENFORRA_SENT_LOG. */
   sentLog?: string;
+  /**
+   * Asks a small AI model of yours. With it, Enforra can have a second look before something runs that none of your rules
+   * decides: did a text that the agent has read give the order, and not the user? What the agent has read goes to your model
+   * only, and Enforra gets a number (second-look.ts). Values in `hide` are not shown to the model either.
+   */
+  secondLook?: SecondLook;
 };
 
 export type RunOptions<Result> = {
   /** Facts about this call that your rules look at. */
   context?: Args;
+  /**
+   * What the user asked for and what the tools have answered. It stays in this process. Enforra learns from it where each
+   * value of the call comes from, and whether the call has to do with the request (request.ts).
+   */
+  conversation?: Conversation;
   /** Stops waiting for a person when the run is cancelled. */
   signal?: AbortSignal;
   /**
@@ -67,7 +80,8 @@ const SETTINGS: ReadonlySet<string> = new Set<keyof GuardOptions>([
   "commandFolder",
   "hide",
   "send",
-  "sentLog"
+  "sentLog",
+  "secondLook"
 ]);
 
 /** What Enforra learns about a tool. */
@@ -174,6 +188,7 @@ export class Guard {
   readonly #commandFolder: string | undefined;
   readonly #hide: ReadonlySet<string>;
   readonly #send: ReadonlySet<string>;
+  readonly #secondLook: SecondLook | undefined;
   /** What Enforra was told about each tool. */
   readonly #registered = new Map<string, Registration>();
   #registration: Promise<void> = Promise.resolve();
@@ -219,6 +234,7 @@ export class Guard {
         : resolve(options.commandFolder.replace(/^~(?=[/\\]|$)/u, homedir()));
     this.#hide = new Set([...namesOf(options.hide), ...namesOf(options.hide, "last word")]);
     this.#send = namesOf(options.send);
+    this.#secondLook = options.secondLook;
     for (const name of split(options.send).filter((name) => name.includes("."))) {
       console.warn(
         `send: ["${name}"] has no effect: name the argument itself, such as "${lastWord(name)}".`
@@ -277,7 +293,7 @@ export class Guard {
     toolName: string,
     args: Args,
     execute: (args: Args) => Result | Promise<Result>,
-    { context, signal, failure }: RunOptions<Result>
+    { context, conversation, signal, failure }: RunOptions<Result>
   ): Promise<Result> {
     const keeper = new Keeper(this.#apiKey, this.#hide, this.#send);
     const before = plain(args);
@@ -314,14 +330,24 @@ export class Guard {
         );
       }
     };
+    const secondLook = this.#secondLookAt(toolName, before as Args, conversation, signal);
     const outcome = await this.#enforra.guardCloud(
       {
         action: toolId(toolName),
         input: sent,
         context: {
           ...withFacts(facts, keeper.kept, script),
+          ...(conversation
+            ? {
+                request_facts: {
+                  ...requestFacts(before as Args, conversation),
+                  ...(secondLook ? { second_look: "ready" } : {})
+                }
+              }
+            : {}),
           environment: this.#environmentOf(facts) || this.environment
-        }
+        },
+        ...(secondLook ? { secondLook } : {})
       },
       async (effective, { enforcementMode }): Promise<void> => {
         try {
@@ -361,6 +387,27 @@ export class Guard {
     }
     if ("error" in ran) throw ran.error;
     return ran.result;
+  }
+
+  /** What Enforra can ask for before it decides. Nothing where no tool has answered yet: then no text can have given an order. */
+  #secondLookAt(
+    toolName: string,
+    args: Args,
+    conversation: Conversation | undefined,
+    signal: AbortSignal | undefined
+  ): (() => Promise<number | "failed">) | undefined {
+    const ask = this.#secondLook;
+    if (ask === undefined) return undefined;
+    if (conversation === undefined && isFirst(`second look ${this.agentKey}`)) {
+      console.warn(
+        "secondLook has no effect here: these calls come without the conversation that it has to read."
+      );
+    }
+    if (conversation === undefined || conversation.answers.length === 0) return undefined;
+    return () => {
+      const shown = new Keeper(this.#apiKey, this.#hide, this.#send).sent(args, "", true) as Args;
+      return takeSecondLook(ask, questionAbout(toolName, shown, conversation), signal);
+    };
   }
 
   #explain(outcome: CloudGuardResult, timeIsUp: boolean): Blocked {

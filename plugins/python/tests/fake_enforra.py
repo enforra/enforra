@@ -50,7 +50,7 @@ class FakeEnforra:
 
     A rule may also have: "effective_args" (dict, or a function that makes it from the request), "http" (a status to fail
     with), "raw" (a body as it is), "delay" (seconds), "enforcement_mode", "status_digest", "claim_http", "claim_body",
-    "result_http".
+    "result_http", "second_look" (wants one where it is offered; this is the answer when that says 9 or more, or fails).
     """
 
     def __init__(self) -> None:
@@ -120,6 +120,12 @@ class FakeEnforra:
 
     def _decide(self, body: dict) -> tuple[int, dict | bytes]:
         rule = self.rules.get(body["tool_name"], ALLOW)
+        look = body.get("context", {}).get("request_facts", {}).get("second_look")
+        if "second_look" in rule and look == "ready":
+            reason = "Enforra wants the second look first."
+            return 201, {"decision": "block", "should_execute": False, "reason": reason, "runtime_event_id": "", "second_look": "wanted"}
+        if "second_look" in rule and (look == "failed" or (look or 0) >= 9):
+            rule = rule["second_look"]
         time.sleep(rule.get("delay", 0))
         if "raw" in rule:
             return 200, rule["raw"]

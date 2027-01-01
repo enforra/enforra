@@ -1,5 +1,20 @@
 # Changelog
 
+## Plugins 0.4.0 — 2027-01-01
+
+`enforra-guard` for Python and `@enforra/guard` for Node.js. The plugin for Claude Code and Codex stays at 0.3.1.
+
+**New: a second look by your own AI model.** An order can hide in an email, a file or a web page, and an agent that follows it does what looks like an ordinary action. With `second_look` (Python) or `secondLook` (Node.js), a small AI model of your choice reads what the user wrote, what your agent has read, and the action, and says whether a text gave the order. Then a person decides.
+
+- It runs next to your agent, with your model and your key. Enforra gets one number from 0 to 10, and none of the texts.
+- With LangChain and LangGraph, pass a chat model, and that is all. Everywhere else, pass a function that asks any model, and the `conversation` with each call. With CrewAI and the OpenAI Agents SDK, it has no effect yet.
+- It works in projects with Auto-Approval, and it can only add a question. Your rules still win.
+- When your model fails, or gives no number, a person is asked.
+
+**With LangChain, Enforra also learns where each short value of a call comes from:** from the user, from a tool, or from neither. That is worked out on your computer, and no text of the conversation is sent. The READMEs list everything that is sent.
+
+Nothing changes for your rules, and you do not have to change your code.
+
 ## Packages 0.4.0 — 2026-12-31
 
 `@enforra/policy-core`, `@enforra/sdk-node` and `@enforra/mcp` 0.4.0, `@enforra/cli`, `@enforra/policy-simulator` and `@enforra/local-audit` 0.3.0, `@enforra/drift-core` and `@enforra/command-guard` 0.2.0, `enforra` for Python 0.2.0

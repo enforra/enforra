@@ -33,9 +33,11 @@ from urllib.parse import quote
 
 from .commands import facts_about_scripts
 from .facts import facts_about
+from .request import Conversation, request_facts
+from .second_look import SecondLook, question_about, take_second_look
 from .texts import Keeper, fingerprint, placeholders, same_name, to_json
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -104,6 +106,10 @@ class Guard:
                       the last word is the name
     send              names of arguments that are sent as they are, although they are texts
     sent_log          a file on this computer that gets a line for each request, with everything that was sent
+    second_look       a function that asks a small AI model of yours. With it, Enforra can have a second look before something
+                      runs that none of your rules decides: did a text that the agent has read give the order, and not the
+                      user? What the agent has read goes to your model only, and Enforra gets a number (second_look.py).
+                      Values in `hide` are not shown to the model either
     """
 
     poll_seconds = 2.0
@@ -121,6 +127,7 @@ class Guard:
         hide: Iterable[str] = (),
         send: Iterable[str] = (),
         sent_log: str | os.PathLike[str] | None = None,
+        second_look: SecondLook | None = None,
     ) -> None:
         self.agent_key = _setting(agent_key, "ENFORRA_AGENT_KEY")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", self.agent_key):
@@ -147,6 +154,7 @@ class Guard:
             if "." in name:
                 logger.warning('send=["%s"] has no effect: name the argument itself, such as "%s".', name, name.rsplit(".")[-1])
         self.sent_log = os.path.expanduser(_setting(sent_log, "ENFORRA_SENT_LOG"))
+        self.second_look = second_look
 
         self._http = urllib.request.build_opener(
             urllib.request.HTTPSHandler(context=_certificates()), _NoRedirects()
@@ -168,13 +176,17 @@ class Guard:
         *,
         context: Mapping[str, Any] | None = None,
         failure: Callable[[Any], str | None] | None = None,
+        conversation: Conversation | None = None,
     ) -> Any:
         """Runs execute(args) once Enforra allows it and returns its result. Raises Blocked when it does not.
 
         `failure` is for tools that return their errors: it gets the result and returns a short name for what went
         wrong, such as "NotFound", or None. Enforra gets that name. Errors that are raised need nothing.
+
+        `conversation` is what the user asked for and what the tools have answered. It stays in this process. Enforra learns
+        from it where each value of the call comes from, and whether the call has to do with the request (request.py).
         """
-        return self.use(self._ask(tool_name, args, context), execute, failure)
+        return self.use(self._ask(tool_name, args, context, conversation), execute, failure)
 
     async def arun(
         self,
@@ -184,9 +196,10 @@ class Guard:
         *,
         context: Mapping[str, Any] | None = None,
         failure: Callable[[Any], str | None] | None = None,
+        conversation: Conversation | None = None,
     ) -> Any:
         """The same as run() for async code."""
-        return await self.ause(await self._aask(tool_name, args, context), execute, failure)
+        return await self.ause(await self._aask(tool_name, args, context, conversation), execute, failure)
 
     # The same in two steps: ask, then use the permit. For frameworks that call us before and after a tool. ----------
 
@@ -202,12 +215,19 @@ class Guard:
         await self._astop_when_changed(permit)
         return permit
 
-    def _ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
+    def _ask(
+        self,
+        tool_name: str,
+        args: Mapping[str, Any],
+        context: Mapping[str, Any] | None,
+        conversation: Conversation | None = None,
+    ) -> Permit:
         with _logged(tool_name):
             before = _plain(args)
             sent, keeper = self._without_texts(before)
             script = self._look_into_scripts(tool_name, args)
-            decision = self._decide(tool_name, sent, keeper.kept, context, script)
+            request = self._request_behind(tool_name, before, conversation)
+            decision = self._decide(tool_name, sent, keeper.kept, context, script, *request)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
@@ -218,12 +238,19 @@ class Guard:
             _stop_when_args_changed(args, before)
             return self._with_script(permit, tool_name, script, decision)
 
-    async def _aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None) -> Permit:
+    async def _aask(
+        self,
+        tool_name: str,
+        args: Mapping[str, Any],
+        context: Mapping[str, Any] | None,
+        conversation: Conversation | None = None,
+    ) -> Permit:
         with _logged(tool_name):
             before = _plain(args)
             sent, keeper = self._without_texts(before)
             script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
-            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script)
+            request = self._request_behind(tool_name, before, conversation)
+            decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script, *request)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
                 deadline = self._start_waiting(tool_name)
@@ -436,6 +463,26 @@ class Guard:
                 asyncio.get_running_loop().run_in_executor(None, self.report, permit, asyncio.CancelledError.__name__)
             raise
 
+    def _request_behind(
+        self, tool_name: str, args: Mapping[str, Any], conversation: Conversation | None
+    ) -> tuple[dict[str, Any] | None, Callable[[], float | str] | None]:
+        """What Enforra learns about the request, and the second look that it can ask for. None before a tool has answered: then
+        no text can have given an order."""
+        ask = self.second_look
+        if conversation is None:
+            if ask and _is_first(f"second look {self.agent_key}"):
+                logger.warning("second_look has no effect here: these calls come without the conversation that it has to read.")
+            return None, None
+        facts = request_facts(args, conversation.asked, conversation.answers)
+        if ask is None or not conversation.answers:
+            return facts, None
+
+        def look() -> float | str:
+            shown = Keeper(self._api_key, self.hide, self.send).sent(args, wanted=True)
+            return take_second_look(ask, question_about(tool_name, shown, conversation))
+
+        return {**facts, "second_look": "ready"}, look
+
     def _decide(
         self,
         tool_name: str,
@@ -443,6 +490,8 @@ class Guard:
         texts: list[str],
         context: Mapping[str, Any] | None,
         script: dict[str, Any] | None,
+        facts: dict[str, Any] | None = None,
+        second_look: Callable[[], float | str] | None = None,
     ) -> dict[str, Any]:
         self._wait_for_registration()
         body = {
@@ -451,12 +500,16 @@ class Guard:
             "args_summary": sent,
             "context": {
                 **_with_facts({**self.context, **_plain(context or {})}, texts, script),
+                **({"request_facts": facts} if facts else {}),
                 "environment": self._environment_of(context),
                 "enforra_guard": {"version": 1, "placement": "execution_boundary"},
             },
         }
         try:
             decision = self._call("POST", "/v1/decide", body)
+            if second_look and facts and decision.get("second_look") == "wanted":
+                facts["second_look"] = second_look()
+                decision = self._call("POST", "/v1/decide", body)
         except _Problem as problem:
             raise NoDecision(f"no decision, so the call did not run. {problem}") from None
         if _was_not_checked(decision) and _is_first_this_month(self._api_key):
