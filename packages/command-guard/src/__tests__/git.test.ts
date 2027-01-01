@@ -12,6 +12,7 @@ describe("git detector - destructive commands (#168)", () => {
     "git push --force",
     "git push -f",
     "git push --force-with-lease",
+    "git push --force-with-lease=main origin main",
     "git push --delete origin feature",
     "git push -d origin feature",
     "git push --mirror",
