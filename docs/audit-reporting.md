@@ -38,7 +38,10 @@ Markdown output is suitable for pasting into an issue, PR, or security review:
 
 ```bash
 npx @enforra/cli report --audit .enforra/audit.jsonl --format markdown
+npx @enforra/cli report --audit .enforra/audit.jsonl --format csv > report.csv
 ```
+
+CSV output has one line for each event, under the header `timestamp,agent,tool,decision,observedDecision,matchedPolicyId,status,reason`. A missing value is an empty cell. A cell with a comma, a quote or a line break is put in quotes. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so that a spreadsheet does not run it as a formula. The filters below work with CSV too.
 
 ## Calls and Events
 
