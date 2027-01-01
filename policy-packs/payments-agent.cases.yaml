@@ -1,0 +1,172 @@
+version: 1
+cases:
+  - name: listing payments is allowed and logged
+    input:
+      agent: payments-agent
+      tool: payments.list
+      args:
+        status: paid
+    expect:
+      decision: log_only
+      matchedPolicyId: log-payments-list
+
+  - name: a small payment in dollars to a known payee is allowed
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 100
+        currency: USD
+      context:
+        payee_is_known: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-known-payments
+
+  - name: a payment over 10,000 is blocked
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 10000.01
+        currency: USD
+      context:
+        payee_is_known: true
+    expect:
+      decision: block
+      matchedPolicyId: block-huge-payments
+
+  - name: a payment of exactly 10,000 needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 10000
+        currency: USD
+      context:
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: a payment over 100 needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 100.01
+        currency: USD
+      context:
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: a negative amount needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: -40
+        currency: USD
+      context:
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: an amount of 0 needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 0
+        currency: USD
+      context:
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: another currency needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 50
+        currency: KWD
+      context:
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: an unknown payee needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 50
+        currency: USD
+      context:
+        payee_is_known: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: a payment without any context needs a person
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 50
+        currency: USD
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: the text "true" is not a yes
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 50
+        currency: USD
+      context:
+        payee_is_known: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: the model cannot claim that the payee is known
+    input:
+      agent: payments-agent
+      tool: payments.create
+      args:
+        amount: 50
+        currency: USD
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-payments
+
+  - name: a change of bank details needs a person
+    input:
+      agent: payments-agent
+      tool: payees.change_bank_details
+      args:
+        payee: acme
+      context:
+        payee_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-bank-detail-change
+
+  - name: any other tool is blocked
+    input:
+      agent: payments-agent
+      tool: payments.refund_all
+      args:
+        reason: test
+    expect:
+      decision: block
