@@ -11,7 +11,7 @@ import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
-import { parseSince } from "./since.js";
+import { parseSince, parseUntil } from "./since.js";
 import {
   countBy,
   oneEventPerCall,
@@ -56,6 +56,7 @@ interface AuditReport {
 
 interface ReportFilters {
   since?: Date;
+  until?: Date;
   agent?: string;
   tool?: string;
   decision?: AuditDecision;
@@ -142,7 +143,8 @@ Commands:
                      --policy <file>, --cases <file>, --trace, --json
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown, --agent <name>, --tool <name>,
-                     --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>
+                     --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
+                     --until <ISO date|30m|24h|7d>
   audit verify     Verify hash-chain audit log integrity
                      --path <file>
   drift baseline   Record approved tool baseline
@@ -274,7 +276,7 @@ async function runReport(
 ): Promise<number> {
   const options = parseOptions(args, {
     commandName: "report",
-    values: ["--audit", "--format", "--since", "--agent", "--tool", "--decision"],
+    values: ["--audit", "--format", "--since", "--until", "--agent", "--tool", "--decision"],
     suggestions: {
       "--path": "Use --audit for audit reports."
     }
@@ -315,14 +317,21 @@ function parseReportFormat(format: string): ReportFormat {
 }
 
 function parseReportFilters(options: ParsedOptions): ReportFilters {
+  const now = new Date();
   const sinceInput = options.values.get("--since");
-  const since = sinceInput === undefined ? undefined : parseSince(sinceInput, new Date());
+  const since = sinceInput === undefined ? undefined : parseSince(sinceInput, now);
+  const untilInput = options.values.get("--until");
+  const until = untilInput === undefined ? undefined : parseUntil(untilInput, now);
+  if (since !== undefined && until !== undefined && until < since) {
+    throw new Error("--until must not be before --since");
+  }
 
   const decisionInput = options.values.get("--decision");
   const decision = decisionInput === undefined ? undefined : parseAuditDecision(decisionInput);
 
   return {
     since,
+    until,
     agent: options.values.get("--agent"),
     tool: options.values.get("--tool"),
     decision
@@ -426,13 +435,17 @@ function matchesReportFilters(event: SafeAuditEvent, filters: ReportFilters): bo
     return false;
   }
 
-  if (filters.since !== undefined) {
+  if (filters.since !== undefined || filters.until !== undefined) {
     if (event.timestamp === undefined) {
       return false;
     }
 
     const eventDate = new Date(event.timestamp);
-    if (Number.isNaN(eventDate.getTime()) || eventDate < filters.since) {
+    if (
+      Number.isNaN(eventDate.getTime()) ||
+      (filters.since !== undefined && eventDate < filters.since) ||
+      (filters.until !== undefined && eventDate > filters.until)
+    ) {
       return false;
     }
   }

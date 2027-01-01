@@ -578,6 +578,58 @@ policies:
     expect(text).not.toContain("filesystem.missing");
   });
 
+  it("report --until ends the window, for a date, a timestamp and a duration", async () => {
+    const dir = await createTempDir();
+    const auditPath = join(dir, ".enforra/audit.jsonl");
+    const recent = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+    await writeAuditLog(auditPath, [
+      auditEvent({ timestamp: "2026-06-11T23:59:59.000Z", tool: "t.before" }),
+      auditEvent({ timestamp: "2026-06-12T10:30:00.000Z", tool: "t.inside" }),
+      auditEvent({ timestamp: "2026-06-12T23:59:59.000Z", tool: "t.lateday" }),
+      auditEvent({ timestamp: "2026-06-13T00:00:00.000Z", tool: "t.after" }),
+      auditEvent({ timestamp: recent, tool: "t.recent" }),
+      auditEvent({ timestamp: "not-a-date", tool: "t.invalid" }),
+      auditEvent({ timestamp: undefined, tool: "t.missing" })
+    ]);
+    const tools = async (...args: string[]): Promise<string[]> => {
+      const output = createOutput();
+      const exitCode = await runCli(["report", "--format", "json", ...args], {
+        cwd: dir,
+        stdout: output.stdout
+      });
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(output.lines.join("\n")) as { events: Array<{ tool?: string }> };
+      return parsed.events.map((event) => event.tool ?? "").sort();
+    };
+
+    await expect(
+      tools("--since", "2026-06-12T10:00:00Z", "--until", "2026-06-12T11:00:00Z")
+    ).resolves.toEqual(["t.inside"]);
+    await expect(tools("--since", "2026-06-12", "--until", "2026-06-12")).resolves.toEqual([
+      "t.inside",
+      "t.lateday"
+    ]);
+    await expect(tools("--until", "1h")).resolves.not.toContain("t.missing");
+    await expect(tools("--until", "1h")).resolves.toEqual(
+      ["t.after", "t.before", "t.inside", "t.lateday", "t.recent"].sort()
+    );
+    await expect(tools("--since", "7d", "--until", "1h")).resolves.toEqual(["t.recent"]);
+  });
+
+  it("report refuses --until before --since and a bad --until", async () => {
+    const output = createOutput();
+    const run = (...args: string[]) =>
+      runCli(["report", "--audit", fixtureAuditPath, ...args], {
+        stdout: output.stdout,
+        stderr: output.stderr
+      });
+
+    expect(await run("--since", "2026-06-12T11:00:00Z", "--until", "2026-06-12T10:00:00Z")).toBe(1);
+    expect(output.errors.join("\n")).toContain("--until must not be before --since");
+    expect(await run("--until", "12/06/2026")).toBe(1);
+    expect(output.errors.join("\n")).toContain("--until must be a valid ISO date");
+  });
+
   it("report outputs valid JSON with safe event fields", async () => {
     const output = createOutput();
 

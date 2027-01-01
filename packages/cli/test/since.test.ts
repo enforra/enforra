@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseIsoDate, parseSince } from "../src/since.js";
+import { parseIsoDate, parseSince, parseUntil } from "../src/since.js";
 
 describe("parseSince", () => {
   const now = new Date("2026-06-12T12:00:00.000Z");
@@ -44,5 +44,25 @@ describe("parseIsoDate", () => {
 
   it("refuses a relative duration and names the ISO form", () => {
     expect(() => parseIsoDate("24h")).toThrow("--since must be a valid ISO date or timestamp");
+  });
+});
+
+describe("parseUntil", () => {
+  const now = new Date("2026-06-12T12:00:00.000Z");
+
+  it("reads a timestamp as it is", () => {
+    expect(parseUntil("2026-06-12T11:00:00Z", now).toISOString()).toBe("2026-06-12T11:00:00.000Z");
+  });
+
+  it("reads a duration back from now", () => {
+    expect(parseUntil("1d", now).toISOString()).toBe("2026-06-11T12:00:00.000Z");
+  });
+
+  it("reads a date without a time as the end of that day in UTC", () => {
+    expect(parseUntil("2026-06-12", now).toISOString()).toBe("2026-06-12T23:59:59.999Z");
+  });
+
+  it("names --until in its error", () => {
+    expect(() => parseUntil("yesterday", now)).toThrow("--until must be a valid ISO date");
   });
 });
