@@ -1,5 +1,11 @@
 # Changelog
 
+## CLI 0.6.0 — 2027-01-01, night
+
+`@enforra/cli` 0.6.0
+
+- **`test --folder <dir>`** tests every policy in a folder with the cases next to it, and prints one line for each. One failed or broken pair does not stop the others, and a policy without cases, or cases without a policy, fail the run (@nawazish2).
+
 ## Packages — 2027-01-01, evening
 
 `@enforra/cli` 0.5.0, `@enforra/policy-simulator` 0.4.0, `@enforra/command-guard` 0.3.0, `@enforra/sdk-node` and `@enforra/mcp` 0.4.2, `@enforra/policy-core` 0.4.1, `@enforra/local-audit` 0.3.1, `@enforra/drift-core` 0.2.2, `enforra` for Python 0.2.2
