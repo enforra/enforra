@@ -4,32 +4,107 @@ import {
   GIT_NETWORK_READ_SUBCOMMANDS,
   GIT_EXTERNAL_TRANSFER_SUBCOMMANDS
 } from "../defaults.js";
+import { wordsAfterOptions } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
+/** Split combined short flags like `-fdx` into single-letter checks. */
+function hasShortFlag(args: readonly string[], flag: string): boolean {
+  return args.some((arg) => /^-[a-zA-Z]+$/.test(arg) && arg.includes(flag));
+}
+
+function hasFlag(args: readonly string[], longFlag: string, shortFlag?: string): boolean {
+  return args.includes(longFlag) || (shortFlag !== undefined && hasShortFlag(args, shortFlag));
+}
+
+/** Check whether a git subcommand and its own arguments discard or destroy work. */
+function isDestructiveGitCommand(subcommand: string, args: readonly string[]): boolean {
+  switch (subcommand) {
+    case "reset":
+      return args.includes("--hard");
+
+    case "clean": {
+      const hasForce = hasFlag(args, "--force", "f");
+      const hasDryRun = hasFlag(args, "--dry-run", "n");
+      return hasForce && !hasDryRun;
+    }
+
+    case "push":
+      return (
+        hasFlag(args, "--force", "f") ||
+        args.includes("--force-with-lease") ||
+        hasFlag(args, "--delete", "d") ||
+        args.includes("--mirror") ||
+        args.includes("--prune") ||
+        args.some((arg) => (arg.startsWith("+") || arg.startsWith(":")) && arg.length > 1)
+      );
+
+    case "checkout":
+      return hasFlag(args, "--force", "f") || args.includes("--") || args.includes(".");
+
+    case "switch":
+      return hasFlag(args, "--force", "f") || args.includes("--discard-changes");
+
+    case "restore": {
+      const onlyStaged = hasFlag(args, "--staged", "S") && !hasFlag(args, "--worktree", "W");
+      return !onlyStaged;
+    }
+
+    case "branch":
+      return (
+        hasShortFlag(args, "D") || (hasFlag(args, "--delete", "d") && hasFlag(args, "--force", "f"))
+      );
+
+    case "tag":
+      return hasFlag(args, "--delete", "d");
+
+    case "stash": {
+      const firstPositional = args.find((arg) => !arg.startsWith("-"));
+      return firstPositional === "drop" || firstPositional === "clear";
+    }
+
+    default:
+      return false;
+  }
+}
+
 export const gitDetector: CommandDetector = (input) => {
-  const { executable, subcommand } = input;
+  const { executable, subcommand, argv } = input;
 
   if (executable !== "git") {
     return null;
   }
 
   const signals: CommandSignal[] = [];
-  const suggestedRisk: "low" | "medium" | "high" = "medium";
+  let suggestedRisk: "low" | "medium" | "high" = "medium";
   const tool = "git.exec";
   const category = "source_control";
 
-  if (GIT_READ_SUBCOMMANDS.includes(subcommand)) {
+  const words = wordsAfterOptions(argv);
+  const cmd = words[0] ?? subcommand;
+  const cmdArgs = words.slice(1);
+  // Stop scanning flags/refspecs after `--` for commands other than checkout
+  const isDestructive = isDestructiveGitCommand(cmd, cmdArgs);
+
+  if (GIT_READ_SUBCOMMANDS.includes(cmd)) {
     signals.push("source_control_read");
-    if (GIT_NETWORK_READ_SUBCOMMANDS.includes(subcommand)) {
+    if (GIT_NETWORK_READ_SUBCOMMANDS.includes(cmd)) {
       signals.push("network_download");
     }
-  } else if (GIT_WRITE_SUBCOMMANDS.includes(subcommand)) {
+  } else if (GIT_WRITE_SUBCOMMANDS.includes(cmd)) {
     signals.push("source_control_write");
-    if (GIT_EXTERNAL_TRANSFER_SUBCOMMANDS.includes(subcommand)) {
+    if (GIT_EXTERNAL_TRANSFER_SUBCOMMANDS.includes(cmd)) {
       signals.push("external_transfer");
     }
-  } else if (!["", "help", "--help", "version", "--version"].includes(subcommand)) {
+  } else if (!["", "help", "--help", "version", "--version"].includes(cmd)) {
     signals.push("unknown_command");
+  }
+
+  if (isDestructive) {
+    if (cmd === "checkout" && !signals.includes("source_control_write")) {
+      signals.push("source_control_write");
+    }
+    signals.push("delete_operation");
+    suggestedRisk = "high";
   }
 
   return {
