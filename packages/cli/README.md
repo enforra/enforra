@@ -53,9 +53,10 @@ To test every policy directly in a folder, run:
 
 ```bash
 npx @enforra/cli test --folder policies
+npx @enforra/cli test --folder policies --junit report.xml
 ```
 
-The CLI pairs `email.yaml` with `email.cases.yaml` and `policy.yaml` with `policy-cases.yaml`. It also accepts `.yml` and skips subfolders. Missing or ambiguous pairs fail the run. Use `--folder` on its own, without `--policy`, `--cases`, `--junit`, `--trace` or `--json`.
+The CLI pairs `email.yaml` with `email.cases.yaml` and `policy.yaml` with `policy-cases.yaml`. It also accepts `.yml` and skips subfolders. Missing or ambiguous pairs fail the run. The only option you can combine with `--folder` is `--junit`. It writes one report with a separate suite for each policy.
 
 `audit verify` says whether a log was changed afterwards. It needs a log with a [hash chain](https://github.com/enforra/enforra/blob/main/docs/audit-integrity.md) (`auditIntegrity: "hash_chain"`), which is off by default. It checks `.enforra/audit.jsonl`, or another file with `--path`, and `--json` prints one JSON object to stdout.
 

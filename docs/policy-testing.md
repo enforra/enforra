@@ -33,7 +33,7 @@ The CLI checks only the named folder. It skips subfolders and files other than `
 
 A failed case or a file that cannot load does not stop the other pairs from running. The command exits with 1 if any pair fails, a file has no partner, a match is ambiguous, or the folder contains no policies. It exits with 0 only when every pair passes.
 
-Use `--folder` alone. For cases stored elsewhere, traces or JSON output, test one policy at a time with `--policy` and `--cases`.
+You can combine `--folder` with `--junit` only. For cases stored elsewhere, traces or JSON output, test one policy at a time with `--policy` and `--cases`.
 
 ## Case File Format
 
@@ -149,15 +149,23 @@ The simulator command exits with a non-zero code if any test fails, making it CI
 
 ### Publish JUnit results
 
-To show individual cases in your CI test view, run the CLI on one policy and configure your build to collect `report.xml` as a JUnit report even when the command fails.
+To show individual cases in your CI test view, run the CLI on one policy or a folder and configure your build to collect `report.xml` as a JUnit report even when the command fails.
 
 ```bash
 npx @enforra/cli test --policy policy-packs/email-agent.yaml --cases policy-packs/email-agent.cases.yaml --junit report.xml
 ```
 
+To collect all policy packs in one report, run:
+
+```bash
+npx @enforra/cli test --folder policy-packs --junit report.xml
+```
+
+Each policy gets a suite named after its file. A missing, ambiguous or unreadable pair appears as a failed test so you can see the problem alongside the results of other policies. An orphan case file or an empty folder also produces a failed test.
+
 The CLI writes the file relative to the working directory and replaces an existing report. Each case uses the tool name as its class and the case name as its test name. Failed cases include the differences between expected and actual results.
 
-The command still prints its usual output and exits with 0 when every case passes or 1 when a case fails. You can combine `--junit` with `--json` or `--trace`. A report requires a completed test run, so check the console if the policy or cases cannot load.
+The command still prints its usual output and exits with 0 when every case passes or 1 when a case fails. When testing a single policy, you can also combine `--junit` with `--json` or `--trace`. In that mode, if either input fails to load, the CLI reports the error on the console and does not write a report.
 
 ## Direct Runner Usage
 

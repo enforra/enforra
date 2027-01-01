@@ -72,18 +72,15 @@ describe("options", () => {
     expect(result.errors).toContain("Unsupported option for");
   });
 
-  it.each([
-    ["--policy", "a.yaml"],
-    ["--cases", "a.cases.yaml"],
-    ["--json"],
-    ["--trace"],
-    ["--junit", "report.xml"]
-  ])("rejects --folder with %s", async (...args) => {
-    const result = await run(["test", "--folder", ".", ...args]);
-    expect(result.exitCode).toBe(1);
-    expect(result.errors).toContain("--folder cannot be combined");
-    expect(result.errors).toContain(args[0]);
-  });
+  it.each([["--policy", "a.yaml"], ["--cases", "a.cases.yaml"], ["--json"], ["--trace"]])(
+    "rejects --folder with %s",
+    async (...args) => {
+      const result = await run(["test", "--folder", ".", ...args]);
+      expect(result.exitCode).toBe(1);
+      expect(result.errors).toContain("--folder cannot be combined");
+      expect(result.errors).toContain(args[0]);
+    }
+  );
 
   it("audit verify says nothing about another log than the one that was named", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "enforra-options-"));
