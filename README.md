@@ -476,6 +476,7 @@ packages/*/test            Package tests
 - [Scope](docs/scope.md)
 - [Threat model](docs/threat-model.md)
 - [SDK reference](docs/sdk-reference.md)
+- [Python SDK reference](docs/sdk-reference-python.md)
 - [Framework integration patterns](docs/integrations.md)
 - [Audit behavior](docs/audit-behavior.md)
 - [Audit reporting](docs/audit-reporting.md)
