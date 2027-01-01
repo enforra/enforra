@@ -10,13 +10,17 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         # The oldest version that the packages support, and the current one.
         node-version: [20, 24]
+        include:
+          - os: windows-latest
+            node-version: 24
 
     steps:
       - name: Checkout
@@ -42,12 +46,16 @@ jobs:
         run: pnpm policy:test:all
 
   python-sdk:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.10", "3.14"]
+        include:
+          - os: windows-latest
+            python-version: "3.14"
 
     steps:
       - name: Checkout
@@ -61,18 +69,18 @@ jobs:
       - name: Install Python SDK
         run: |
           cd packages/sdk-python
-          python3 -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev]"
 
       - name: Run Python SDK tests
         run: |
           cd packages/sdk-python
-          python3 -m pytest
+          python -m pytest
 
       - name: Run Python example (enforce)
-        run: python3 examples/quickstart/support-refund-python/example.py
+        run: python examples/quickstart/support-refund-python/example.py
 
       - name: Run Python example (observe)
-        run: python3 examples/quickstart/support-refund-python/example.py --observe
+        run: python examples/quickstart/support-refund-python/example.py --observe
 
   plugins:
     runs-on: ubuntu-latest
