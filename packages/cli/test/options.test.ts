@@ -14,8 +14,9 @@ describe("options", () => {
     ],
     [
       ["test", "--unknown"],
-      "Unsupported option for test: --unknown. It takes --policy, --cases, --folder, --trace, --json."
+      "Unsupported option for test: --unknown. It takes --policy, --cases, --folder, --junit, --trace, --json."
     ],
+    [["test", "--junit"], "--junit requires a value"],
     [["test", "--folder"], "--folder requires a value"],
     [["test", "--folder", ""], "--folder requires a directory"],
     [["doctor", "--fix"], "Unsupported option for doctor: --fix. It takes none."],
@@ -71,15 +72,18 @@ describe("options", () => {
     expect(result.errors).toContain("Unsupported option for");
   });
 
-  it.each([["--policy", "a.yaml"], ["--cases", "a.cases.yaml"], ["--json"], ["--trace"]])(
-    "rejects --folder with %s",
-    async (...args) => {
-      const result = await run(["test", "--folder", ".", ...args]);
-      expect(result.exitCode).toBe(1);
-      expect(result.errors).toContain("--folder cannot be combined");
-      expect(result.errors).toContain(args[0]);
-    }
-  );
+  it.each([
+    ["--policy", "a.yaml"],
+    ["--cases", "a.cases.yaml"],
+    ["--json"],
+    ["--trace"],
+    ["--junit", "report.xml"]
+  ])("rejects --folder with %s", async (...args) => {
+    const result = await run(["test", "--folder", ".", ...args]);
+    expect(result.exitCode).toBe(1);
+    expect(result.errors).toContain("--folder cannot be combined");
+    expect(result.errors).toContain(args[0]);
+  });
 
   it("audit verify says nothing about another log than the one that was named", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "enforra-options-"));
@@ -98,6 +102,7 @@ describe("options", () => {
     for (const option of [
       "--force",
       "--folder",
+      "--junit",
       "--trace",
       "--since",
       "--path",
