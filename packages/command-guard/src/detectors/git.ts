@@ -82,7 +82,6 @@ export const gitDetector: CommandDetector = (input) => {
   const words = wordsAfterOptions(argv);
   const cmd = words[0] ?? subcommand;
   const cmdArgs = words.slice(1);
-  // Stop scanning flags/refspecs after `--` for commands other than checkout
   const isDestructive = isDestructiveGitCommand(cmd, cmdArgs);
 
   if (GIT_READ_SUBCOMMANDS.includes(cmd)) {
