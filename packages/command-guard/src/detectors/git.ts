@@ -31,7 +31,7 @@ function isDestructiveGitCommand(subcommand: string, args: readonly string[]): b
     case "push":
       return (
         hasFlag(args, "--force", "f") ||
-        args.includes("--force-with-lease") ||
+        args.some((arg) => arg.startsWith("--force-with-lease")) ||
         hasFlag(args, "--delete", "d") ||
         args.includes("--mirror") ||
         args.includes("--prune") ||
