@@ -1,0 +1,64 @@
+# Copy-ready GitHub agent policy pack.
+# Uses only Enforra v1 policy syntax.
+#
+# Tool names are examples. Change them to the names your application registers.
+
+version: 1
+
+defaults:
+  # Any other GitHub tool, such as github.delete_repository, is blocked.
+  decision: block
+
+policies:
+  - id: log-github-read-issues
+    description: Listing issues is allowed, and it is logged
+    match:
+      agent: github-agent
+      tool: github.list_issues
+    decision: log_only
+
+  - id: log-github-read-file
+    description: Reading a file is allowed, and it is logged
+    match:
+      agent: github-agent
+      tool: github.get_file
+    decision: log_only
+
+  # A pull request is a proposal, and somebody looks at it before it changes anything.
+  - id: allow-create-pull-request
+    description: The agent may propose a change
+    match:
+      agent: github-agent
+      tool: github.create_pull_request
+    decision: allow
+
+  # The model writes args, and your application writes context. So your application
+  # says whether a repository is private, and the model cannot claim it.
+  # Only the boolean true counts. The text "true", or no value at all, does not.
+  - id: allow-comment-private-repo
+    description: A comment in a private repository can be posted
+    match:
+      agent: github-agent
+      tool: github.comment
+    conditions:
+      - field: context.repo_is_private
+        operator: eq
+        value: true
+    decision: allow
+
+  # The first rule that fits decides, so this one only sees the comments that the rule above let pass.
+  # A comment in a public repository is seen by everybody.
+  - id: approve-other-comments
+    description: A comment anywhere else needs a person
+    match:
+      agent: github-agent
+      tool: github.comment
+    decision: require_approval
+
+  # A merge changes the code for everybody, so a person decides every time.
+  - id: approve-merge
+    description: Merging needs a person
+    match:
+      agent: github-agent
+      tool: github.merge_pr
+    decision: require_approval

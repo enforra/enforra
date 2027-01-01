@@ -1,0 +1,115 @@
+version: 1
+cases:
+  - name: listing issues is allowed and logged
+    input:
+      agent: github-agent
+      tool: github.list_issues
+      args:
+        repo: acme/app
+    expect:
+      decision: log_only
+      matchedPolicyId: log-github-read-issues
+
+  - name: reading a file is allowed and logged
+    input:
+      agent: github-agent
+      tool: github.get_file
+      args:
+        repo: acme/app
+        path: README.md
+    expect:
+      decision: log_only
+      matchedPolicyId: log-github-read-file
+
+  - name: a pull request is allowed
+    input:
+      agent: github-agent
+      tool: github.create_pull_request
+      args:
+        repo: acme/app
+        title: Fix typo
+    expect:
+      decision: allow
+      matchedPolicyId: allow-create-pull-request
+
+  - name: a comment in a private repository is allowed
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        repo: acme/app
+        body: Thanks
+      context:
+        repo_is_private: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-comment-private-repo
+
+  - name: a comment in a public repository needs a person
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        repo: acme/app
+        body: Thanks
+      context:
+        repo_is_private: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-comments
+
+  - name: a comment without any context needs a person
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        repo: acme/app
+        body: Thanks
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-comments
+
+  - name: the text "true" is not a yes
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        repo: acme/app
+        body: Thanks
+      context:
+        repo_is_private: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-comments
+
+  - name: the model cannot claim that a repository is private
+    input:
+      agent: github-agent
+      tool: github.comment
+      args:
+        repo: acme/app
+        body: Thanks
+        repo_is_private: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-comments
+
+  - name: a merge needs a person
+    input:
+      agent: github-agent
+      tool: github.merge_pr
+      args:
+        repo: acme/app
+        number: 12
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-merge
+
+  - name: deleting a repository is blocked
+    input:
+      agent: github-agent
+      tool: github.delete_repository
+      args:
+        repo: acme/app
+    expect:
+      decision: block
