@@ -15,6 +15,25 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # These need Node.js 22, and everything here still runs with Node.js 20.
+      - dependency-name: "vitest"
+        versions: [">=5"]
+      - dependency-name: "eslint"
+        versions: [">=10"]
+      - dependency-name: "@eslint/js"
+        versions: [">=10"]
+      - dependency-name: "tsup"
+        versions: [">=9"]
+      - dependency-name: "ai"
+        versions: [">=7"]
+      - dependency-name: "@types/node"
+        versions: [">=21"]
+      # typescript-eslint does not know TypeScript 6.1 and newer yet.
+      - dependency-name: "typescript"
+        versions: [">=6.1"]
+      # A new formatter changes many files at once, and with them the pull requests of everybody else.
+      - dependency-name: "prettier"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -60,7 +79,6 @@ updates:
       - "/templates/*"
       - "/examples/integrations/mcp-node"
       - "/examples/integrations/vercel-ai-sdk-node"
-      - "/plugins/node"
     schedule:
       interval: "weekly"
     labels:
@@ -71,6 +89,12 @@ updates:
       npm-templates-all:
         patterns:
           - "*"
+    ignore:
+      # These need Node.js 22, and our examples also run with Node.js 20.
+      - dependency-name: "ai"
+        versions: [">=7"]
+      - dependency-name: "@types/node"
+        versions: [">=21"]
 
   - package-ecosystem: "pip"
     directories:
