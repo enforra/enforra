@@ -31,7 +31,7 @@ npm install
 npm start
 ```
 
-The tools are real ones, made with `tool` from `ai`. There is no model: the example calls the tools itself. No money moves.
+The tools are real ones, made with `tool` from `ai`, and run through `generateText` with a scripted model (`MockLanguageModelV3` from `ai/test`) instead of calling a live API. No money moves.
 
 ## How it works
 
