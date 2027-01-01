@@ -33,7 +33,7 @@ You need Node.js 20 or newer. It works with the AI Agent of n8n and its OpenAI C
 
 ```bash
 export N8N_API_KEY=...
-npx @enforra/model-switch save --n8n https://your-name.app.n8n.cloud --workflow YOUR_WORKFLOW_ID
+npx @enforra/model-switch@latest save --n8n https://your-name.app.n8n.cloud --workflow YOUR_WORKFLOW_ID
 ```
 
 This only reads, and writes `runs.json`. **Do it soon:** n8n deletes old runs after 14 days, unless you have set something else. With `runs.json`, you can also check after January 14, because the old model is not needed any more.
@@ -42,7 +42,7 @@ This only reads, and writes `runs.json`. **Do it soon:** n8n deletes old runs af
 
 ```bash
 export OPENAI_API_KEY=...
-npx @enforra/model-switch check runs.json --to gpt-6-luna
+npx @enforra/model-switch@latest check runs.json --to gpt-6-luna
 ```
 
 You see the result at once, and `report.html` shows both sides of each run. It is one file without scripts, so you can send it to your client.
