@@ -1,5 +1,11 @@
 # Changelog
 
+## model-switch 0.1.0 — 2027-01-01, night
+
+`@enforra/model-switch` 0.1.0, a new package
+
+- **What does your n8n agent do differently with another model?** It saves the last runs of an agent from n8n, plays them again with the new model, and shows which tools are called otherwise. No real tool is called. OpenAI switches off `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on January 14, 2027.
+
 ## Python 0.4.0 — 2027-01-01, night
 
 `enforra` 0.4.0 for Python

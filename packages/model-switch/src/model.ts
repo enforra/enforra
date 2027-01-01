@@ -1,0 +1,284 @@
+import type { ModelSettings, Talk } from "./n8n.js";
+import type { Tool } from "./tools.js";
+import { isObject, listOf, objectOf, textOf, type Json } from "./values.js";
+
+export interface Call {
+  id: string;
+  tool: string;
+  args: Json;
+}
+
+export interface Turn {
+  calls: Call[];
+  text: string;
+  /** Why the model has stopped in the middle. Its calls may be cut off as well, so nobody should use them. */
+  brokenOff?: string;
+}
+
+/** A setting of the agent that the new model does not take. In n8n, the agent would end with this error. */
+export interface Refusal {
+  setting: string;
+  message: string;
+}
+
+export interface Connection {
+  key: string;
+  /** Where OpenAI answers, or something that speaks the same language. */
+  baseUrl: string;
+  fetch?: typeof fetch;
+  wait?: (milliseconds: number) => Promise<void>;
+}
+
+export class ModelError extends Error {}
+
+const TRIES = 4;
+const TIMEOUT_MS = 180_000;
+const sleep = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+/** One conversation with a model. It remembers what was said, so each step only adds the answers of the tools. */
+export interface Conversation {
+  next(answers: ReadonlyArray<{ id: string; answer: string }>): Promise<Turn>;
+  refusals: readonly Refusal[];
+}
+
+export interface Opening {
+  model: string;
+  system: string;
+  talk: readonly Talk[];
+  tools: readonly Tool[];
+  settings: ModelSettings;
+  usesResponses: boolean;
+}
+
+export function startConversation(connection: Connection, opening: Opening): Conversation {
+  const { model, system, talk, tools, usesResponses } = opening;
+  const refusals: Refusal[] = [];
+  let settings = usesResponses ? forResponses(opening.settings) : forChat(opening.settings, model);
+  const said: unknown[] = usesResponses
+    ? [...talk]
+    : [...(system ? [{ role: "system", content: system }] : []), ...talk];
+
+  const body = (): Json =>
+    usesResponses
+      ? {
+          model,
+          input: said,
+          ...(system && { instructions: system }),
+          // Nothing stays with OpenAI, so its own notes travel along.
+          store: false,
+          include: ["reasoning.encrypted_content"],
+          ...(tools.length > 0 && {
+            tools: tools.map(({ name, description, parameters }) => ({
+              type: "function",
+              name,
+              description,
+              parameters,
+              strict: false
+            }))
+          }),
+          ...settings
+        }
+      : {
+          model,
+          messages: said,
+          ...(tools.length > 0 && {
+            tools: tools.map(({ name, description, parameters }) => ({
+              type: "function",
+              function: { name, description, parameters }
+            }))
+          }),
+          ...settings
+        };
+
+  async function ask(): Promise<Json> {
+    for (;;) {
+      const { status, answer } = await send(
+        connection,
+        usesResponses ? "responses" : "chat/completions",
+        body()
+      );
+      if (status === 200) return answer;
+      const error = objectOf(answer.error);
+      const message = textOf(error.message) || `The model answered with status ${status}`;
+      const setting = status === 400 ? settingIn(textOf(error.param), message, settings) : null;
+      if (!setting) throw new ModelError(message);
+      refusals.push({ setting, message });
+      settings = without(settings, setting);
+    }
+  }
+
+  return {
+    refusals,
+    async next(answers) {
+      for (const { id, answer } of answers) {
+        said.push(
+          usesResponses
+            ? { type: "function_call_output", call_id: id, output: answer }
+            : { role: "tool", tool_call_id: id, content: answer }
+        );
+      }
+      const answer = await ask();
+      return usesResponses ? turnOfResponses(answer, said) : turnOfChat(answer, said);
+    }
+  };
+}
+
+/**
+ * The limit of tokens has a new name for models that think first. The part of n8n that talks to OpenAI (LangChain 1.4)
+ * uses it for these models only. For all others, a newer one too, it sends the old name, and the model may refuse it.
+ */
+const thinksFirst = (model: string): boolean => /^(?:o\d|gpt-5(?!-chat))/u.test(model);
+
+function forChat({ json, max_tokens, ...settings }: ModelSettings, model: string): Json {
+  return {
+    ...settings,
+    ...(max_tokens !== undefined && {
+      [thinksFirst(model) ? "max_completion_tokens" : "max_tokens"]: max_tokens
+    }),
+    ...(json && { response_format: { type: "json_object" } })
+  };
+}
+
+function forResponses({
+  temperature,
+  top_p,
+  max_tokens,
+  reasoning_effort,
+  json
+}: ModelSettings): Json {
+  return {
+    ...(temperature !== undefined && { temperature }),
+    ...(top_p !== undefined && { top_p }),
+    ...(max_tokens !== undefined && { max_output_tokens: max_tokens }),
+    ...(reasoning_effort !== undefined && { reasoning: { effort: reasoning_effort } }),
+    ...(json && { text: { format: { type: "json_object" } } })
+  };
+}
+
+/** Which of our settings an error is about. `reasoning_effort` can be refused although nobody has set it. */
+function settingIn(param: string, message: string, settings: Json): string | null {
+  const named = param.split(".")[0] ?? "";
+  if (named in settings) return named;
+  const inMessage = Object.keys(settings).find((name) => message.includes(name));
+  if (inMessage) return inMessage;
+  const isAboutReasoning = param === "reasoning_effort" || /\breasoning_effort\b/u.test(message);
+  return isAboutReasoning && settings.reasoning_effort !== "none" ? "reasoning_effort" : null;
+}
+
+function without(settings: Json, setting: string): Json {
+  const { [setting]: value, ...others } = settings;
+  if (setting === "max_tokens") return { ...others, max_completion_tokens: value };
+  // Some models take tools in this interface only when they do not think first.
+  if (setting === "reasoning_effort" && value !== "none")
+    return { ...others, reasoning_effort: "none" };
+  return others;
+}
+
+async function send(
+  connection: Connection,
+  path: string,
+  body: Json
+): Promise<{ status: number; answer: Json }> {
+  const { key, baseUrl, fetch: load = fetch, wait = sleep } = connection;
+  const address = new URL(path, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+  const headers = { "content-type": "application/json", authorization: `Bearer ${key}` };
+  const hide = (text: string): string => (key ? text.replaceAll(key, "[your key]") : text);
+  for (let attempt = 1; ; attempt += 1) {
+    let response: Response;
+    try {
+      response = await load(address, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+      });
+    } catch (error) {
+      if (attempt < TRIES) {
+        await wait(1000 * 2 ** attempt);
+        continue;
+      }
+      throw new ModelError(
+        hide(
+          `No answer from ${new URL(baseUrl).host}: ${error instanceof Error ? error.message : "unknown error"}`
+        )
+      );
+    }
+    const text = await response.text();
+    if ((response.status === 429 || response.status >= 500) && attempt < TRIES) {
+      const asked = Number(response.headers.get("retry-after"));
+      await wait(
+        Number.isFinite(asked) && asked > 0 ? Math.min(asked, 60) * 1000 : 1000 * 2 ** attempt
+      );
+      continue;
+    }
+    try {
+      const answer: unknown = JSON.parse(hide(text));
+      return { status: response.status, answer: objectOf(answer) };
+    } catch {
+      throw new ModelError(
+        hide(`The model answered with status ${response.status}, and with no JSON`)
+      );
+    }
+  }
+}
+
+/** What the two interfaces of OpenAI write when an answer is not complete. */
+const BREAKS: Readonly<Record<string, string>> = {
+  length: "the limit of tokens is reached",
+  max_output_tokens: "the limit of tokens is reached",
+  content_filter: "the content filter stops it"
+};
+
+function turnOfChat(answer: Json, said: unknown[]): Turn {
+  const choice = objectOf(listOf(answer.choices)[0]);
+  if (!isObject(choice.message)) throw new ModelError("The model has sent no answer");
+  const { message } = choice;
+  const brokenOff = BREAKS[textOf(choice.finish_reason)];
+  const toolCalls = listOf(message.tool_calls).map(objectOf);
+  said.push({
+    role: "assistant",
+    content: message.content ?? null,
+    ...(toolCalls.length > 0 && { tool_calls: toolCalls })
+  });
+  return {
+    ...(brokenOff !== undefined && { brokenOff }),
+    text: textOf(message.content),
+    calls: toolCalls.map((call) => {
+      const { name, arguments: args } = objectOf(call.function);
+      return { id: textOf(call.id), tool: textOf(name), args: readArguments(args) };
+    })
+  };
+}
+
+function turnOfResponses(answer: Json, said: unknown[]): Turn {
+  const { status } = answer;
+  if (status === "failed" || status === "cancelled" || !Array.isArray(answer.output))
+    throw new ModelError(textOf(objectOf(answer.error).message) || "The model has sent no answer");
+  const output = answer.output.map(objectOf);
+  said.push(...output);
+  const reason = textOf(objectOf(answer.incomplete_details).reason);
+  return {
+    ...(status === "incomplete" && { brokenOff: BREAKS[reason] ?? "the model stops early" }),
+    text: output
+      .filter((item) => item.type === "message")
+      .flatMap((item) => listOf(item.content).map((part) => textOf(objectOf(part).text)))
+      .join("\n"),
+    calls: output
+      .filter((item) => item.type === "function_call")
+      .map((item) => ({
+        id: textOf(item.call_id),
+        tool: textOf(item.name),
+        args: readArguments(item.arguments)
+      }))
+  };
+}
+
+function readArguments(args: unknown): Json {
+  try {
+    const read: unknown = JSON.parse(textOf(args) || "{}");
+    return isObject(read) ? read : { input: read };
+  } catch {
+    return { "(not readable)": textOf(args) };
+  }
+}
