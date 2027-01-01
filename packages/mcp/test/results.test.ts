@@ -111,6 +111,26 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     ]);
   });
 
+  it("can always be sent as JSON, and keeps the original for your own code", async () => {
+    const loop: Record<string, unknown> = { name: "loop" };
+    loop["self"] = loop;
+
+    for (const answer of [{ id: 42n }, loop]) {
+      for (const works of [9, 1]) {
+        // With 1, the audit log breaks after the tool has run.
+        const result = await wrap(works, () => answer)({});
+        const sent = JSON.parse(JSON.stringify(result));
+
+        expect(sent.content[0].text).not.toBe("");
+        expect(sent).not.toHaveProperty("data");
+        expect(result).toHaveProperty("data", answer);
+      }
+    }
+
+    const ordinary = await wrap(9, () => ({ id: 7 }))({});
+    expect(JSON.parse(JSON.stringify(ordinary))).toHaveProperty("data", { id: 7 });
+  });
+
   it("gives an empty text for a function or a symbol", async () => {
     const fn = () => "value";
     const symbol = Symbol("value");

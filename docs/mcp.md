@@ -31,7 +31,7 @@ graph TD
    - `require_approval`: Does not execute the handler. In Enforra OSS, this only marks the decision in the audit log and in the returned result. It does not trigger a hosted approval workflow.
 4. **Structured Output**: Returns a result object containing standardized MCP `content` and `isError` properties, allowing you to return the result directly as a tool response or convert it easily. Pictures, sounds, resources, `structuredContent` and `_meta` of your handler are passed on unchanged.
 5. **Audit Failure**: If the handler ran but its audit event could not be written, the result has `auditFailed: true` and says in its text that the tool ran and must not be run again. The answer of the handler is still in `data` and `content`.
-6. **Answers That Are Not MCP Results**: A `BigInt` in the answer is written as text with the same digits. A function or a symbol becomes an empty text. If the answer cannot be written as text at all, such as an object that contains itself, the result stays `ok: true` and its text says that the tool ran, what the problem is, and that it must not be run again. The original answer is still in `data`.
+6. **Answers That Are Not MCP Results**: A `BigInt` in the answer is written as text with the same digits. A function or a symbol becomes an empty text. If the answer cannot be written as text at all, such as an object that contains itself, the result stays `ok: true` and its text says that the tool ran, what the problem is, and that it must not be run again. The original answer is still in `data`. When it cannot be written as JSON, as with a `BigInt`, only your own code sees `data`, and it is not sent to the agent.
 
 ## Usage Example
 
