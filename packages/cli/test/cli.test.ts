@@ -9,6 +9,35 @@ import { runCli } from "../src/index.js";
 const fixtureAuditPath = fileURLToPath(new URL("./fixtures/audit.jsonl", import.meta.url));
 
 describe("cli", () => {
+  it.each([
+    [["reprot", "--audit", "private.jsonl"], "Unknown command: reprot. Did you mean report?"],
+    [["lint"], "Unknown command: lint."],
+    [["unrelated"], "Unknown command: unrelated."],
+    [["drift", "chek"], "Unknown command: drift chek. Did you mean drift check?"],
+    [["audit", "verfy"], "Unknown command: audit verfy. Did you mean audit verify?"],
+    [["drift"], "Unknown command: drift. Available commands: drift baseline, drift check."],
+    [
+      ["drift", "--tools"],
+      "Unknown command: drift. Available commands: drift baseline, drift check."
+    ],
+    [["audit"], "Unknown command: audit. Available commands: audit verify."],
+    [["drift", "unknown"], "Unknown command: drift unknown."]
+  ])("gives concise guidance for %j on stderr", async (args, message) => {
+    const output = createOutput();
+    expect(await runCli(args, output)).toBe(1);
+    expect(output.lines).toEqual([]);
+    expect(output.errors).toEqual([message, 'Run "npx @enforra/cli --help" to see all commands.']);
+  });
+
+  it("treats help as --help", async () => {
+    const output = createOutput();
+    const expected = createOutput();
+    await runCli(["--help"], expected);
+    expect(await runCli(["help"], output)).toBe(0);
+    expect(output.lines).toEqual(expected.lines);
+    expect(output.errors).toEqual([]);
+  });
+
   it.each(["--version", "-v"])(
     "%s prints the version of package.json and nothing else",
     async (flag) => {
