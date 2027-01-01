@@ -1,5 +1,19 @@
 # Changelog
 
+## Packages — 2027-01-01
+
+`@enforra/cli` 0.4.0, `@enforra/sdk-node` and `@enforra/mcp` 0.4.1, `@enforra/drift-core` 0.2.1, `enforra` for Python 0.2.1
+
+**MCP: update when one of your tools has no `inputSchema`.** The MCP SDK gives such a tool only the context of the call, and Enforra took that for its arguments. So rules looked at the wrong thing, and the email address or the client ID of the person who was signed in could stand in the audit log. Now the context never stands in the arguments. The tool and `context` get it as their second argument, so a rule can ask who is calling.
+
+- **cli, `report`:** `--since` takes `30m`, `24h` and `7d` (@Beehtrix). `--until` and `--format csv` are new (@atharvmantri).
+- **cli:** `--version` (@atharvmantri). After a typing mistake, it names the command or the option that was probably meant, and `help` does the same as `--help` (@ujjwali2s).
+- **sdk-node and Python:** when an allowed tool did not run because the audit log could not be written, `reason` says so (@Bhargav9t).
+- **drift-core:** an argument called `author` is no secret any more (@sahilansari0002).
+- **Policy packs** for email, Slack, GitHub and payments, each with its test cases (@atharvmantri). Every rule of our example policies is tested now (@rajatkolhapure).
+- **Windows:** every change is checked there too, and the guides have the commands for PowerShell (@b-Sakthi).
+- The example for the Vercel AI SDK compiles with `ai` 6 and 7 (@rogal01).
+
 ## Plugins 0.4.0 — 2027-01-01
 
 `enforra-guard` for Python and `@enforra/guard` for Node.js. The plugin for Claude Code and Codex stays at 0.3.1.

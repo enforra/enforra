@@ -215,7 +215,7 @@ importers:
   packages/cli:
     dependencies:
       "@enforra/drift-core":
-        specifier: ^0.2.0
+        specifier: ^0.2.1
         version: link:../drift-core
       "@enforra/local-audit":
         specifier: ^0.3.0
@@ -268,7 +268,7 @@ importers:
   packages/mcp:
     dependencies:
       "@enforra/sdk-node":
-        specifier: ^0.4.0
+        specifier: ^0.4.1
         version: link:../sdk-node
     devDependencies:
       "@enforra/local-audit":
