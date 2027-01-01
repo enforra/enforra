@@ -31,3 +31,25 @@ cases:
     expect:
       decision: allow
       matchedPolicyId: require-approval-email
+
+  - name: observe mode lets a data export run
+    input:
+      agent: internal-agent
+      tool: customer.export_data
+      args:
+        format: csv
+    expect:
+      decision: allow
+      matchedPolicyId: require-approval-export
+
+  - name: deleting database rows in development is allowed
+    input:
+      agent: internal-agent
+      tool: database.delete_rows
+      args:
+        table: scratch
+      context:
+        environment: development
+    expect:
+      decision: allow
+      matchedPolicyId: allow-db-delete-development

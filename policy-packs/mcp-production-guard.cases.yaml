@@ -42,3 +42,13 @@ cases:
     expect:
       decision: block
       matchedPolicyId: block-mcp-filesystem-delete
+
+  - name: deleting a file without the mcp prefix is blocked
+    input:
+      agent: mcp-agent
+      tool: filesystem.delete
+      args:
+        path: /tmp/a.txt
+    expect:
+      decision: block
+      matchedPolicyId: block-filesystem-delete

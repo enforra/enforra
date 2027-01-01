@@ -146,3 +146,55 @@ cases:
         environment: development
     expect:
       decision: block
+
+  - name: filesystem delete is blocked
+    input:
+      agent: mcp-agent
+      tool: filesystem.delete
+      args:
+        path: /safe/tmp.txt
+      context:
+        environment: development
+        approved: true
+    expect:
+      decision: block
+      matchedPolicyId: block-filesystem-delete
+
+  - name: safe filesystem read is allowed for an approved server
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+      args:
+        path: /safe/config.json
+      context:
+        environment: development
+        approved: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-safe-filesystem-read
+
+  - name: filesystem write requires approval for an approved server
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.write
+      args:
+        path: /safe/app.log
+      context:
+        environment: development
+        approved: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-filesystem-write
+
+  - name: shell run in production is blocked even for an approved server
+    input:
+      agent: mcp-agent
+      tool: mcp.shell.run
+      args:
+        command: ls
+      context:
+        environment: production
+        approved: true
+    expect:
+      decision: block
+      matchedPolicyId: block-shell-run-prod
