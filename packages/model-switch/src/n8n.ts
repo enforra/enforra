@@ -1,3 +1,4 @@
+import type { Call } from "./model.js";
 import { toolOf, type Node, type Tool } from "./tools.js";
 import { isObject, listOf, objectOf, textOf, type Json } from "./values.js";
 
@@ -8,9 +9,13 @@ export interface Step {
   answer: string;
 }
 
+/** Since version 3 of its box, the memory of an agent also holds its earlier tool calls and their answers. */
 export interface Talk {
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "tool";
   content: string;
+  calls?: Call[];
+  /** The call that this answer of a tool belongs to. */
+  id?: string;
 }
 
 /** One run of an agent that n8n has saved: what was asked, what the agent did, and what came back. */
@@ -69,7 +74,7 @@ export function readRuns(source: unknown): { runs: SavedRun[]; skipped: Skipped[
       continue;
     }
     for (const agent of nodes.filter(isAgent)) {
-      listOf(runData[agent.name]).forEach((agentRun) => {
+      listOf(runData[agent.name]).forEach((agentRun, index) => {
         const read = readAgentRun({
           id,
           execution,
@@ -77,7 +82,8 @@ export function readRuns(source: unknown): { runs: SavedRun[]; skipped: Skipped[
           nodes,
           runData,
           agent,
-          agentRun: objectOf(agentRun)
+          agentRun: objectOf(agentRun),
+          index
         });
         if (typeof read === "string") skipped.push({ id, why: read });
         else runs.push(read);
@@ -108,6 +114,8 @@ interface AgentRun {
   runData: Json;
   agent: Node;
   agentRun: Json;
+  /** The agent runs for the first time, the second time, ... */
+  index: number;
 }
 
 /** A text says why this run cannot be used. */
@@ -118,7 +126,8 @@ function readAgentRun({
   nodes,
   runData,
   agent,
-  agentRun
+  agentRun,
+  index
 }: AgentRun): SavedRun | string {
   const connected = (kind: string): Node[] => {
     const links = objectOf(workflow.connections);
@@ -129,7 +138,9 @@ function readAgentRun({
     );
   };
   const order = (run: Json): number => Number(run.executionIndex ?? run.startTime ?? 0);
-  // In a loop an agent runs several times. n8n does not say which of its runs a call belongs to, but it counts them all in order.
+  // In a loop an agent runs several times. Since version 3 of its box, a call says which of these runs it belongs to, and the
+  // run itself is counted anew after each tool. Before that, a call does not say it, but n8n counts everything in order.
+  const isNamed = agent.typeVersion >= 3;
   const begins = order(agentRun);
   const ends = Math.min(
     ...listOf(runData[agent.name])
@@ -140,12 +151,13 @@ function readAgentRun({
   const ofThisAgent = (node: Node): Json[] =>
     listOf(runData[node.name])
       .map(objectOf)
-      .filter(
-        (run) =>
-          objectOf(listOf(run.source)[0]).previousNode === agent.name &&
-          order(run) > begins &&
-          order(run) < ends
-      );
+      .filter((run) => {
+        const { previousNode, previousNodeRun } = objectOf(listOf(run.source)[0]);
+        if (previousNode !== agent.name) return false;
+        return isNamed
+          ? (previousNodeRun ?? 0) === index
+          : order(run) > begins && order(run) < ends;
+      });
   const given = (run: Json, kind: string, part: "data" | "inputOverride"): Json =>
     objectOf(objectOf(listOf(listOf(objectOf(run[part])[kind])[0])[0]).json);
 
@@ -278,33 +290,63 @@ export function readTalk(
   return {
     system: text.slice("System: ".length, Math.max(only.start - 1, 0)),
     talk: [
-      ...messages.flatMap(({ role, content }) => (role ? [{ role, content }] : [])),
+      ...complete(messages.flatMap(({ talk }) => talk ?? [])),
       { role: "user", content: only.question }
     ]
   };
 }
 
+/** A memory has a limit, so it can begin in the middle: with an answer whose call is gone. No model takes that. */
+function complete(talk: readonly Talk[]): Talk[] {
+  const answered = new Set(talk.flatMap(({ role, id }) => (role === "tool" && id ? [id] : [])));
+  const asked = new Set<string>();
+  return talk.flatMap((one) => {
+    if (one.role === "tool") return one.id !== undefined && asked.has(one.id) ? [one] : [];
+    const { calls: all = [], ...words } = one;
+    const calls = all.filter(({ id }) => answered.has(id));
+    for (const { id } of calls) asked.add(id);
+    if (calls.length > 0) return [{ ...words, calls }];
+    return words.content === "" ? [] : [words];
+  });
+}
+
 interface Message {
   label: string;
   content: string;
-  role?: Talk["role"];
+  talk?: Talk;
 }
 
-const KINDS: Readonly<Record<string, Pick<Message, "label" | "role">>> = {
+const KINDS: Readonly<Record<string, { label: string; role?: Talk["role"] }>> = {
   HumanMessage: { label: "Human", role: "user" },
   AIMessage: { label: "AI", role: "assistant" },
   SystemMessage: { label: "System" },
-  ToolMessage: { label: "Tool" }
+  ToolMessage: { label: "Tool", role: "tool" }
 };
 
 /** A message in the memory, as LangChain writes it: what it is stands at the end of `id`, and what it says in `kwargs`. */
 function messageOf(saved: Json): Message {
-  const { name, content } = objectOf(saved.kwargs);
+  const { name, content: words, tool_calls, tool_call_id } = objectOf(saved.kwargs);
+  const content =
+    typeof words === "string"
+      ? words
+      : listOf(words)
+          .map((part) => textOf(objectOf(part).text))
+          .join("");
+  const calls = listOf(tool_calls)
+    .map(objectOf)
+    .map((call) => ({ id: textOf(call.id), tool: textOf(call.name), args: objectOf(call.args) }));
   const kind = KINDS[textOf(listOf(saved.id).at(-1)).replace(/Chunk$/u, "")];
   return {
     label: `${kind?.label ?? "?"}: ${typeof name === "string" && name ? `${name}, ` : ""}`,
-    content: textOf(content),
-    ...(kind?.role && { role: kind.role })
+    content,
+    ...(kind?.role && {
+      talk: {
+        role: kind.role,
+        content,
+        ...(calls.length > 0 && { calls }),
+        ...(typeof tool_call_id === "string" && { id: tool_call_id })
+      }
+    })
   };
 }
 

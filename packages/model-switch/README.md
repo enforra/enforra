@@ -81,7 +81,7 @@ The runs hold what your customers wrote. They go to the model that you name in `
 - It plays your last runs. What no customer has asked yet, it cannot know.
 - An output parser, a memory that changes during the run, and a fallback model are not played.
 
-We tried it with n8n 2.50.23, from `gpt-4o` to `gpt-5.4-mini`, in both interfaces of OpenAI. We have **not tried `gpt-6-luna`** ourselves yet, the model that OpenAI recommends. If you do, please tell us what came out. Something looks wrong? [Please tell us](https://github.com/enforra/enforra/issues/new/choose).
+We tried it with n8n 3.7 and 2.50, with the older and the newest version of the agent box, and from `gpt-4o` to `gpt-5.4-mini` in both interfaces of OpenAI. We have **not tried `gpt-6-luna`** ourselves yet, the model that OpenAI recommends. If you do, please tell us what came out. Something looks wrong? [Please tell us](https://github.com/enforra/enforra/issues/new/choose).
 
 ## And after the switch?
 

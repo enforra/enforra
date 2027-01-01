@@ -169,6 +169,34 @@ describe("readRuns", () => {
     });
   });
 
+  it("version 3 of the agent box: four customers in a loop, each with all of its calls", () => {
+    // From a real n8n 2.50.23 with gpt-4o. n8n 3 saves it in the same way.
+    const { runs, skipped } = readRuns(
+      JSON.parse(
+        readFileSync(new URL("./fixtures/newest-agent-in-a-loop.json", import.meta.url), "utf8")
+      )
+    );
+    expect(skipped).toEqual([]);
+    expect(
+      runs.map(({ steps }) => steps.map(({ tool, args }) => `${tool} ${String(args.order)}`))
+    ).toEqual([
+      ["find_order A-1001", "find_order A-1003", "refund_order A-1001", "refund_order A-1003"],
+      [],
+      ["find_order A-1009", "ask_a_person A-1009"],
+      ["find_order A-1010", "cancel_order A-1010"]
+    ]);
+    const last = runs[3]?.talk ?? [];
+    expect(last.map(({ role }) => role)).toEqual([
+      "user",
+      ...Array.from({ length: 4 }, () => ["assistant", "tool"]).flat(),
+      "assistant",
+      "user"
+    ]);
+    expect(last[1]?.calls).toMatchObject([{ tool: "find_order", args: { order: "A-1001" } }]);
+    expect(last[2]?.id).toBe(last[1]?.calls?.[0]?.id);
+    expect(last.at(-1)?.content).toBe("Thanks! Please cancel A-1010, too.");
+  });
+
   it("does not use a box that is switched off", () => {
     const [execution] = saved().data;
     if (!execution) throw new Error("no run");
@@ -227,6 +255,23 @@ describe("readTalk", () => {
       system,
       talk: [{ role: "user", content: "Hi" }]
     });
+  });
+
+  it("leaves out what a memory with a limit has cut in two", () => {
+    const call = (id: string) => ({ id, name: "find", args: { order: id } });
+    const text =
+      'Tool: find, 1\nAI: [{"id":"b"},{"id":"c"}]\nTool: 2\nAI: [{"id":"d"}]\nHuman: Thanks';
+    const history = [
+      message("ToolMessage", "1", { name: "find", tool_call_id: "a" }),
+      message("AIMessage", "", { tool_calls: [call("b"), call("c")] }),
+      message("ToolMessage", "2", { tool_call_id: "b" }),
+      message("AIMessage", "", { tool_calls: [call("d")] })
+    ];
+    expect(readTalk(text, { history, asked: [] })?.talk).toEqual([
+      { role: "assistant", content: "", calls: [{ id: "b", tool: "find", args: { order: "b" } }] },
+      { role: "tool", content: "2", id: "b" },
+      { role: "user", content: "Thanks" }
+    ]);
   });
 
   it("does not guess who has said something", () => {

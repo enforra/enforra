@@ -56,8 +56,8 @@ export function startConversation(connection: Connection, opening: Opening): Con
   const refusals: Refusal[] = [];
   let settings = usesResponses ? forResponses(opening.settings) : forChat(opening.settings, model);
   const said: unknown[] = usesResponses
-    ? [...talk]
-    : [...(system ? [{ role: "system", content: system }] : []), ...talk];
+    ? talk.flatMap(inResponses)
+    : [...(system ? [{ role: "system", content: system }] : []), ...talk.map(inChat)];
 
   const body = (): Json =>
     usesResponses
@@ -122,6 +122,33 @@ export function startConversation(connection: Connection, opening: Opening): Con
       return usesResponses ? turnOfResponses(answer, said) : turnOfChat(answer, said);
     }
   };
+}
+
+function inChat({ role, content, calls = [], id }: Talk): Json {
+  if (role === "tool") return { role, tool_call_id: id, content };
+  if (calls.length === 0) return { role, content };
+  return {
+    role,
+    content: content || null,
+    tool_calls: calls.map(({ id: call, tool, args }) => ({
+      id: call,
+      type: "function",
+      function: { name: tool, arguments: JSON.stringify(args) }
+    }))
+  };
+}
+
+function inResponses({ role, content, calls = [], id }: Talk): Json[] {
+  if (role === "tool") return [{ type: "function_call_output", call_id: id, output: content }];
+  return [
+    ...(content || calls.length === 0 ? [{ role, content }] : []),
+    ...calls.map(({ id: call, tool, args }) => ({
+      type: "function_call",
+      call_id: call,
+      name: tool,
+      arguments: JSON.stringify(args)
+    }))
+  ];
 }
 
 /**
