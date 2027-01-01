@@ -172,7 +172,7 @@ Behavior:
 If the callback succeeds but the final audit write fails:
 
 ```ts
-if (!result.ok && result.executed && result.auditFailed) {
+if (!result.ok && result.executed && "data" in result) {
   console.log(result.data);
   console.error(result.error);
 }

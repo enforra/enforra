@@ -16,7 +16,7 @@ graph TD
     subgraph Server [Your MCP Server]
         Handler[Guarded Tool Handler] -->|1. Evaluate Policy| Enforra[Enforra SDK]
         Enforra -->|2. Allow / Block Decision| Handler
-        Handler -->|3. Run logic (if allowed)| ActualTool[Actual Tool Implementation]
+        Handler -->|"3. Run logic (if allowed)"| ActualTool[Actual Tool Implementation]
     end
 ```
 
@@ -28,9 +28,7 @@ graph TD
    - `allow`: Executes the handler.
    - `log_only`: Executes the handler and logs the call.
    - `block`: Prevents execution and returns a structured block response.
-   - `require_approval`:
-     > [!NOTE]
-     > In Enforra OSS, `require_approval` only marks the decision in the audit log and returned result; it does not trigger a hosted approval workflow.
+   - `require_approval`: Does not execute the handler. In Enforra OSS, this only marks the decision in the audit log and in the returned result. It does not trigger a hosted approval workflow.
 4. **Structured Output**: Returns a result object containing standardized MCP `content` and `isError` properties, allowing you to return the result directly as a tool response or convert it easily. Pictures, sounds, resources, `structuredContent` and `_meta` of your handler are passed on unchanged.
 5. **Audit Failure**: If the handler ran but its audit event could not be written, the result has `auditFailed: true` and says in its text that the tool ran and must not be run again. The answer of the handler is still in `data` and `content`.
 
