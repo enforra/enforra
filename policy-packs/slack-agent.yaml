@@ -1,0 +1,54 @@
+# Copy-ready Slack agent policy pack.
+# Uses only Enforra v1 policy syntax.
+#
+# Tool names are examples. Change them to the names your application registers.
+
+version: 1
+
+defaults:
+  # Any other Slack tool, such as slack.delete_message, is blocked.
+  decision: block
+
+policies:
+  - id: log-slack-read
+    description: Reading messages is allowed, and it is logged
+    match:
+      agent: slack-agent
+      tool: slack.read_messages
+    decision: log_only
+
+  # Put in the IDs of your own channels, such as C0123SUPPORT, and not their names.
+  # Somebody can rename a channel. The ID stays.
+  #
+  # This rule may look at args, which the model writes, because the tool sends the
+  # message to exactly this channel. So the rule sees what really happens.
+  - id: allow-post-in-own-channels
+    description: The agent may post in its own channels
+    match:
+      agent: slack-agent
+      tool: slack.post_message
+    conditions:
+      any:
+        - field: args.channel
+          operator: eq
+          value: C0123SUPPORT
+        - field: args.channel
+          operator: eq
+          value: C0456ALERTS
+    decision: allow
+
+  # The first rule that fits decides, so this one only sees the posts that the rule above let pass:
+  # every other channel, and a direct message.
+  - id: approve-other-posts
+    description: A post in any other channel, or in a direct message, needs a person
+    match:
+      agent: slack-agent
+      tool: slack.post_message
+    decision: require_approval
+
+  - id: approve-file-upload
+    description: A file leaves the company, so a person looks at it first
+    match:
+      agent: slack-agent
+      tool: slack.upload_file
+    decision: require_approval
