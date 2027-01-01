@@ -1,6 +1,6 @@
 # Changelog
 
-## model-switch 0.1.1 — 2027-01-02
+## model-switch 0.1.1 — 2027-01-01, night
 
 `@enforra/model-switch` 0.1.1
 
