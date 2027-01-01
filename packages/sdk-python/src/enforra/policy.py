@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from numbers import Real
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from .policy_yaml import read_yaml
 
@@ -498,10 +498,9 @@ def _optional_non_empty_string(value: Any, field_name: str) -> str | None:
 
 
 def _parse_decision(value: Any) -> Decision:
-    if value not in VALID_DECISIONS:
+    if not isinstance(value, str) or value not in VALID_DECISIONS:
         raise ValueError(f"decision must be one of {sorted(VALID_DECISIONS)}")
-    decision: Decision = value
-    return decision
+    return cast("Decision", value)
 
 
 def _utc_timestamp() -> str:

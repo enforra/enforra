@@ -19,13 +19,14 @@ _READ_IN_TWO_WAYS = re.compile(
 
 class _PolicyLoader(yaml.SafeLoader):
     yaml_implicit_resolvers: dict[str | None, list[tuple[str, re.Pattern[str]]]] = {}
+    what = "policy file"  # what the error messages call it
 
     def compose_scalar_node(self, anchor: Any) -> yaml.ScalarNode:
         """A rule with `value: yes` was about True in earlier versions, and never matches it in YAML 1.2. So nobody guesses."""
         node = super().compose_scalar_node(anchor)
         if node.style is None and _READ_IN_TWO_WAYS.fullmatch(node.value):
             line = node.start_mark.line + 1
-            raise ValueError(f"policy file, line {line}: {_how_to_write(node.value)}")
+            raise ValueError(f"{self.what}, line {line}: {_how_to_write(node.value)}")
         return node
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
@@ -35,7 +36,7 @@ class _PolicyLoader(yaml.SafeLoader):
                 continue
             if key_node.value in seen:
                 line = key_node.start_mark.line + 1
-                raise ValueError(f'policy file, line {line}: the field "{key_node.value}" stands there twice')
+                raise ValueError(f'{self.what}, line {line}: the field "{key_node.value}" stands there twice')
             seen.add(key_node.value)
         return super().construct_mapping(node, deep)
 
@@ -78,10 +79,12 @@ _PolicyLoader.add_constructor(_TAG + "int", _construct_int)
 _PolicyLoader.add_constructor(_TAG + "float", _construct_float)
 
 
-def read_yaml(source: str) -> Any:
+def read_yaml(source: str, what: str = "policy file") -> Any:
+    """`what` is the name of the file in the error messages."""
+    loader_class = type("_Loader", (_PolicyLoader,), {"what": what})
     try:
-        return yaml.load(source, Loader=_PolicyLoader)  # a SafeLoader: it makes no objects of other classes
+        return yaml.load(source, Loader=loader_class)  # a SafeLoader: it makes no objects of other classes
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         place = "" if mark is None else f", line {mark.line + 1}"
-        raise ValueError(f"policy file{place}: {getattr(error, 'problem', None) or error}") from None
+        raise ValueError(f"{what}{place}: {getattr(error, 'problem', None) or error}") from None

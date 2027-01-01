@@ -88,6 +88,30 @@ result = await client.arun_tool(
 )
 ```
 
+## Test a Policy
+
+Write down which decision you expect for which call, and try the policy with these cases. No tool runs, and Node.js is not needed:
+
+```bash
+python -m enforra test --policy policy.yaml --cases policy-cases.yaml
+```
+
+```yaml
+# policy-cases.yaml
+version: 1
+cases:
+  - name: small refund is allowed
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 20
+    expect:
+      decision: allow
+```
+
+The command ends with 0 when all cases pass, and with 1 when a case fails or a file has a mistake. So it can stop a build in CI. [Policy testing](https://github.com/enforra/enforra/blob/main/docs/policy-testing.md) explains the file with the cases and the output.
+
 ## Supported Policy Fields
 
 - `version`
