@@ -119,6 +119,32 @@ describe("extractRequiredArgs", () => {
     expect(extractRequiredArgs(schema)).toEqual(["encoding", "mode", "path"]);
   });
 
+  it("does not count names that only contain the word author", () => {
+    const names = ["author", "authors", "author_name", "authorId", "coAuthoredBy", "authority"];
+    const schema = { type: "object", properties: Object.fromEntries(names.map((n) => [n, {}])) };
+
+    expect(extractSensitiveArgs(schema)).toEqual([]);
+  });
+
+  it("still counts auth, authorize and names that hold another secret word", () => {
+    const names = [
+      "auth",
+      "authToken",
+      "auth_header",
+      "oauth",
+      "authentication",
+      "authorize",
+      "authorization",
+      "authorisation",
+      "author_token",
+      "accesstoken",
+      "mypassword"
+    ];
+    const schema = { type: "object", properties: Object.fromEntries(names.map((n) => [n, {}])) };
+
+    expect(extractSensitiveArgs(schema)).toEqual([...names].sort());
+  });
+
   it("gives an empty list without a schema", () => {
     expect(extractRequiredArgs(undefined)).toEqual([]);
     expect(extractRequiredArgs({})).toEqual([]);
