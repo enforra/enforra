@@ -507,6 +507,8 @@ See [docs/roadmap.md](docs/roadmap.md).
 
 ## Contributing
 
+If Enforra is useful to you, a star helps other people find it.
+
 Would you like to help? Every [good first issue](https://github.com/enforra/enforra/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) is small and says what to do. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set everything up.
 
 ### Contributors
@@ -516,6 +518,15 @@ Thank you to everybody who has helped to build Enforra:
 <a href="https://github.com/rohitguptap"><img src="https://github.com/rohitguptap.png?size=96" width="48" height="48" alt="rohitguptap" title="rohitguptap"></a>
 <a href="https://github.com/Raihana-Hashimi"><img src="https://github.com/Raihana-Hashimi.png?size=96" width="48" height="48" alt="Raihana-Hashimi" title="Raihana-Hashimi"></a>
 <a href="https://github.com/Darsh-Nandu"><img src="https://github.com/Darsh-Nandu.png?size=96" width="48" height="48" alt="Darsh-Nandu" title="Darsh-Nandu"></a>
+<a href="https://github.com/atharvmantri"><img src="https://github.com/atharvmantri.png?size=96" width="48" height="48" alt="atharvmantri" title="atharvmantri"></a>
+<a href="https://github.com/sahilansari0002"><img src="https://github.com/sahilansari0002.png?size=96" width="48" height="48" alt="sahilansari0002" title="sahilansari0002"></a>
+<a href="https://github.com/b-Sakthi"><img src="https://github.com/b-Sakthi.png?size=96" width="48" height="48" alt="b-Sakthi" title="b-Sakthi"></a>
+<a href="https://github.com/ujjwali2s"><img src="https://github.com/ujjwali2s.png?size=96" width="48" height="48" alt="ujjwali2s" title="ujjwali2s"></a>
+<a href="https://github.com/Beehtrix"><img src="https://github.com/Beehtrix.png?size=96" width="48" height="48" alt="Beehtrix" title="Beehtrix"></a>
+<a href="https://github.com/sapeya-dev"><img src="https://github.com/sapeya-dev.png?size=96" width="48" height="48" alt="sapeya-dev" title="sapeya-dev"></a>
+<a href="https://github.com/Bhargav9t"><img src="https://github.com/Bhargav9t.png?size=96" width="48" height="48" alt="Bhargav9t" title="Bhargav9t"></a>
+<a href="https://github.com/rajatkolhapure"><img src="https://github.com/rajatkolhapure.png?size=96" width="48" height="48" alt="rajatkolhapure" title="rajatkolhapure"></a>
+<a href="https://github.com/rogal01"><img src="https://github.com/rogal01.png?size=96" width="48" height="48" alt="rogal01" title="rogal01"></a>
 
 ## License
 
