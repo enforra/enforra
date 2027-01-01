@@ -76,8 +76,8 @@ function siteOf(host: string): string {
  */
 function siteIn(address: string): string {
   const [host = ""] = /^[^:"'<>()[\]{},;|\\@]*/u.exec(address) ?? [];
-  const isPlain = host !== "" && /^(?::\d+)?[^\p{L}\p{N}@]*$/u.test(address.slice(host.length));
-  return siteOf(isPlain ? host : address);
+  const behind = address.slice(host.length).replace(/^:\d+/u, ""); // a port
+  return siteOf(host === "" || /[\p{L}\p{N}@]/u.test(behind) ? address : host);
 }
 
 function sitesIn(value: string | number): string[] {
