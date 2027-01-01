@@ -2,7 +2,7 @@
 
 ## Local setup
 
-Use Node.js 20 or newer and pnpm.
+Use Node.js 20 or newer and pnpm. Windows is also supported for local development and testing.
 
 ```bash
 pnpm install

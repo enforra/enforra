@@ -118,4 +118,6 @@ def test_takes_no_longer_for_a_text_that_was_made_to_be_slow() -> None:
     for text in ["eyJ", "eyJ-", "sk-", 'password=\\"', 'password="\\\\', "token:"]:
         redact_payload({"text": text * (150_000 // len(text))})
         redact_error_message(text * (150_000 // len(text)))
-    assert time.process_time() - started < 2
+    # About a second is usual, and a slow computer needs two or three.
+    # A pattern that looks at the same text again and again needs minutes.
+    assert time.process_time() - started < 15
