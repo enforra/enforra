@@ -300,12 +300,10 @@ function createFailedResult<TResult>(call: FailedCall<TResult>): GuardMcpToolRes
   // The side effect has happened. An agent that only hears "Error" would try again, and refund twice.
   const { data } = call;
   const text = `The tool ran, but this could not be written to the audit log (${problem}). Do not run it again.`;
-  return {
-    ...failed,
-    auditFailed: true,
-    data,
-    content: [{ type: "text", text }, ...contentOf(data)]
-  };
+  return withData(
+    { ...failed, auditFailed: true, content: [{ type: "text", text }, ...contentOf(data)] },
+    data
+  );
 }
 
 function createSuccessfulResult<TResult>(
@@ -327,15 +325,28 @@ function createSuccessfulResult<TResult>(
     };
   }
 
-  return {
-    ok: true,
-    decision,
-    executed: true,
-    reason,
-    data,
-    isError: false,
-    content: contentOf(data)
-  };
+  return withData(
+    { ok: true, decision, executed: true, reason, isError: false, content: contentOf(data) },
+    data
+  );
+}
+
+/**
+ * The MCP SDK sends every field of the result as JSON. When `data` cannot be written as JSON, the agent would get no answer
+ * at all. So it stays there for your own code, and is left out of the JSON.
+ */
+function withData<TFields extends object, TData>(
+  fields: TFields,
+  data: TData
+): TFields & { data: TData } {
+  let canBeSent = true;
+  try {
+    JSON.stringify(data);
+  } catch {
+    canBeSent = false;
+  }
+
+  return Object.defineProperty({ ...fields, data }, "data", { enumerable: canBeSent });
 }
 
 function contentOf(data: unknown): McpContent[] {
@@ -347,11 +358,24 @@ function stringifyToolData(data: unknown): string {
     return data;
   }
 
-  if (data === undefined || data === null) {
+  if (
+    data === undefined ||
+    data === null ||
+    typeof data === "function" ||
+    typeof data === "symbol"
+  ) {
     return "";
   }
 
-  return JSON.stringify(data);
+  try {
+    const text = JSON.stringify(data, (_key, value: unknown) =>
+      typeof value === "bigint" ? value.toString() : value
+    );
+    return text ?? "";
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : "unknown error";
+    return `The tool ran, but its answer could not be turned into text (${problem}). Do not run it again.`;
+  }
 }
 
 function isMcpLikeResult(value: unknown): value is McpLikeResult {

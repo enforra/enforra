@@ -84,6 +84,81 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     ]);
   });
 
+  it("turns a BigInt deep inside the answer into digits", async () => {
+    const answer = { order: { id: 42n, total: { cents: 9007199254740993n }, status: "created" } };
+    const result = await wrap(9, () => answer)({});
+
+    expect(result).toMatchObject({ ok: true, isError: false, data: answer });
+    expect(result.content).toEqual([
+      {
+        type: "text",
+        text: '{"order":{"id":"42","total":{"cents":"9007199254740993"},"status":"created"}}'
+      }
+    ]);
+  });
+
+  it("says the tool ran when its answer cannot be written as text", async () => {
+    const answer: Record<string, unknown> = { name: "loop" };
+    answer["self"] = answer;
+    const result = await wrap(9, () => answer)({});
+
+    expect(result).toMatchObject({ ok: true, isError: false, data: answer });
+    expect(result.content).toEqual([
+      {
+        type: "text",
+        text: expect.stringMatching(/^The tool ran, .*Do not run it again\.$/s)
+      }
+    ]);
+  });
+
+  it("can always be sent as JSON, and keeps the original for your own code", async () => {
+    const loop: Record<string, unknown> = { name: "loop" };
+    loop["self"] = loop;
+
+    for (const answer of [{ id: 42n }, loop]) {
+      for (const works of [9, 1]) {
+        // With 1, the audit log breaks after the tool has run.
+        const result = await wrap(works, () => answer)({});
+        const sent = JSON.parse(JSON.stringify(result));
+
+        expect(sent.content[0].text).not.toBe("");
+        expect(sent).not.toHaveProperty("data");
+        expect(result).toHaveProperty("data", answer);
+      }
+    }
+
+    const ordinary = await wrap(9, () => ({ id: 7 }))({});
+    expect(JSON.parse(JSON.stringify(ordinary))).toHaveProperty("data", { id: 7 });
+  });
+
+  it("gives a text for an answer that writes itself as nothing, or throws something odd", async () => {
+    const nothing = { toJSON: () => undefined };
+    const odd = {
+      toJSON: () => {
+        throw Object.create(null);
+      }
+    };
+
+    expect((await wrap(9, () => nothing)({})).content).toEqual([{ type: "text", text: "" }]);
+    expect((await wrap(9, () => odd)({})).content).toEqual([
+      {
+        type: "text",
+        text: "The tool ran, but its answer could not be turned into text (unknown error). Do not run it again."
+      }
+    ]);
+  });
+
+  it("gives an empty text for a function or a symbol", async () => {
+    const fn = () => "value";
+    const symbol = Symbol("value");
+
+    for (const answer of [fn, symbol]) {
+      const result = await wrap(9, () => answer)({});
+      expect(result).toMatchObject({ ok: true, isError: false, data: answer });
+      expect(result.content).toEqual([{ type: "text", text: "" }]);
+    }
+  });
+
   it("says that the tool ran when only the audit log failed", async () => {
     const result = await wrap(1, () => "refund ref_1 created")({});
 
