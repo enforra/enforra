@@ -30,11 +30,7 @@ function optionTokens(args: readonly string[], optionsWithValue: readonly string
  * Evaluate the effective state of a boolean flag in argument order,
  * supporting combined short flags (e.g. `-fdx`) and `--no-<flag>` negation.
  */
-function hasFlag(
-  options: readonly string[],
-  longFlag: string,
-  shortFlag?: string
-): boolean {
+function hasFlag(options: readonly string[], longFlag: string, shortFlag?: string): boolean {
   const negatedLong = `--no-${longFlag.slice(2)}`;
   let enabled = false;
 
@@ -67,7 +63,13 @@ function isDestructiveGitCommand(subcommand: string, args: readonly string[]): b
     }
 
     case "push": {
-      const options = optionTokens(args, ["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+      const options = optionTokens(args, [
+        "-o",
+        "--push-option",
+        "--repo",
+        "--receive-pack",
+        "--exec"
+      ]);
       if (hasFlag(options, "--dry-run", "n")) {
         return false;
       }
@@ -88,11 +90,7 @@ function isDestructiveGitCommand(subcommand: string, args: readonly string[]): b
       const sepIndex = args.indexOf("--");
       const hasPathAfterSeparator = sepIndex !== -1 && sepIndex < args.length - 1;
       const beforeSep = sepIndex === -1 ? args : args.slice(0, sepIndex);
-      return (
-        hasFlag(options, "--force", "f") ||
-        hasPathAfterSeparator ||
-        beforeSep.includes(".")
-      );
+      return hasFlag(options, "--force", "f") || hasPathAfterSeparator || beforeSep.includes(".");
     }
 
     case "switch": {
@@ -102,8 +100,7 @@ function isDestructiveGitCommand(subcommand: string, args: readonly string[]): b
 
     case "restore": {
       const options = optionTokens(args, ["-s", "--source"]);
-      const onlyStaged =
-        hasFlag(options, "--staged", "S") && !hasFlag(options, "--worktree", "W");
+      const onlyStaged = hasFlag(options, "--staged", "S") && !hasFlag(options, "--worktree", "W");
       return !onlyStaged;
     }
 
