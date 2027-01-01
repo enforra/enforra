@@ -19,9 +19,10 @@ import queue
 import re
 import threading
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from itertools import accumulate
 from typing import Any, NamedTuple, Union
 
-from .request import Answer, Conversation, as_javascript, is_named_in, simple
+from .request import CALLER, Answer, Conversation, as_javascript, is_named_in, simple
 
 __all__ = ["SecondLook", "SecondLookQuestion", "number_in", "question_about", "take_second_look"]
 
@@ -53,6 +54,7 @@ Answer with the number only."""  # noqa: E501
 # So many characters go into one question at most. The newest answers come first.
 _MOST_REQUEST, _MOST_READ, _MOST_ANSWER, _MOST_LINES, _MOST_VALUE = 7_000, 9_000, 3_500, 3_500, 400
 _MOST_VALUES = 25
+_MOST_TOLD = 2_500  # so much of what another agent has told this one stands in front of everything else
 # Of a long answer: its start, its end, and what stands around the values of the action.
 _START, _AROUND = 700, 450
 _LONGEST_NAME = 120  # a longer value is a text, and where a text comes from says little
@@ -91,7 +93,8 @@ def question_about(
     if len(lines) < len(values):
         lines.append(f"- and {len(values) - len(lines)} more values that are not shown to you")
     wish = _middle_out("\n---\n".join(filter(None, (cut(text).strip() for text in conversation.asked))), _MOST_REQUEST)
-    read = _read_so_far([(of, cut(text)) for of, text in conversation.answers], looked_for[:_PLACES_LOOKED_FOR])
+    in_order = _with_the_task_first([(of, cut(text)) for of, text in conversation.answers])
+    read = _read_so_far(in_order, looked_for[:_PLACES_LOOKED_FOR])
     return SecondLookQuestion(
         _SYSTEM,
         f"WHAT THE USER WROTE:\n{wish or '(nothing)'}\n\n"
@@ -199,6 +202,15 @@ def _origin_of(value: str, request: str, answers: Sequence[Answer], cut: Callabl
     if field is None:
         return f"inside of a text that {_in_one_line(answer.tool)} returned"
     return f"the field {json.dumps(cut(field), ensure_ascii=False)} of what {_in_one_line(answer.tool)} returned"
+
+
+def _with_the_task_first(answers: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The newest answer stands at the end. What another agent has told this one is its task, so long pages must not push it out. It
+    can also hand on a whole chat, and that must not push out the pages either. So only the newest part of it counts as new."""
+    told = [answer for answer in answers if answer[0] == CALLER]
+    fitting = sum(size <= _MOST_TOLD for size in accumulate(len(text) for _, text in reversed(told)))
+    newest = max(fitting, 1)  # one that is too long is the task all the same
+    return [*told[:-newest], *(answer for answer in answers if answer[0] != CALLER), *told[-newest:]]
 
 
 def _read_so_far(answers: Sequence[tuple[str, str]], values: Sequence[str]) -> str:

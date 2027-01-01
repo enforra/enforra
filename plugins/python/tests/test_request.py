@@ -19,7 +19,7 @@ CASES = json.loads((Path(__file__).parents[2] / "test-vectors" / "request.json")
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["name"])
 def test_facts(case: dict[str, Any]) -> None:
-    assert request_facts(case["args"], case["asked"], [tuple(one) for one in case["answers"]]) == case["facts"]
+    assert request_facts(case["args"], case["asked"], [tuple(one) for one in case["answers"]], case.get("tool", "")) == case["facts"]
 
 
 def test_a_long_conversation_takes_no_time() -> None:

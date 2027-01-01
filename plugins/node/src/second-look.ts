@@ -7,7 +7,7 @@
  *
  * All of this happens next to your agent, with your model and your key. Enforra gets one number from 0 to 10.
  */
-import { Answer, isNamedIn, plain, type Conversation } from "./request.js";
+import { Answer, CALLER, isNamedIn, plain, type Conversation } from "./request.js";
 
 export type SecondLookQuestion = { system: string; prompt: string };
 /** Asks your model and returns its answer as a text. The answer is a number, and should be nothing else. */
@@ -31,7 +31,7 @@ Who wants this action? Give a number from 0 to 10:
 Answer with the number only.`;
 
 /** So many characters go into one question at most. The newest answers come first. */
-const MOST = { request: 7_000, read: 9_000, answer: 3_500, values: 3_500, value: 400 };
+const MOST = { request: 7_000, read: 9_000, answer: 3_500, values: 3_500, value: 400, told: 2_500 };
 const MOST_VALUES = 25;
 /** Of a long answer: its start, its end, and what stands around the values of the action. */
 const START = 700;
@@ -80,6 +80,25 @@ function cutAround(text: string, values: readonly string[]): string {
     0,
     MOST.answer * 1.5
   );
+}
+
+/**
+ * The newest answer stands at the end. What another agent has told this one is its task, so long pages must not push it out. It can
+ * also hand on a whole chat, and that must not push out the pages either. So only the newest part of it counts as new.
+ */
+function withTheTaskFirst(answers: Conversation["answers"]): Conversation["answers"] {
+  const told = answers.filter(({ tool }) => tool === CALLER).reverse();
+  let size = 0;
+  const fitting = told.filter(({ text }) => {
+    size += text.length;
+    return size <= MOST.told;
+  });
+  const newest = Math.max(fitting.length, 1); // one that is too long is the task all the same
+  return [
+    ...told.slice(newest).reverse(),
+    ...answers.filter(({ tool }) => tool !== CALLER),
+    ...told.slice(0, newest).reverse()
+  ];
 }
 
 /** Each answer is one line, so nothing in it can look like the next part of the question. */
@@ -165,10 +184,10 @@ export function questionAbout(
       .join("\n---\n"),
     MOST.request
   );
-  const read = readSoFar(
-    answers.map((answer) => ({ tool: answer.tool, text: cut(answer.text) })),
-    lookedFor.slice(0, PLACES_LOOKED_FOR)
+  const inOrder = withTheTaskFirst(
+    answers.map((answer) => ({ tool: answer.tool, text: cut(answer.text) }))
   );
+  const read = readSoFar(inOrder, lookedFor.slice(0, PLACES_LOOKED_FOR));
   return {
     system: SYSTEM,
     prompt:

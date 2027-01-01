@@ -25,7 +25,7 @@ import {
   type GuardOptions,
   type ToolDescription
 } from "./guard.js";
-import type { Conversation } from "./request.js";
+import { MAYBE_USED, NOT_SHOWN, type Conversation } from "./request.js";
 import type { SecondLook } from "./second-look.js";
 
 /** What this needs of a chat model of LangChain. */
@@ -60,8 +60,13 @@ export function enforraMiddleware(options: EnforraMiddlewareOptions = {}): Agent
         }
   );
 
+  /** The tools of this agent that nobody can check. What they have found, such as on the web, is in none of the messages. */
+  const ofTheProvider = new Set<string>();
+
   function learn(tools: readonly unknown[]): void {
-    refuseUnchecked(tools.filter((tool) => !isLocalTool(tool)).map(providerToolName), unchecked);
+    const names = tools.filter((tool) => !isLocalTool(tool)).map(providerToolName);
+    refuseUnchecked(names, unchecked);
+    for (const name of names) ofTheProvider.add(name);
     guard.register(
       tools
         .filter(isLocalTool)
@@ -101,7 +106,7 @@ export function enforraMiddleware(options: EnforraMiddlewareOptions = {}): Agent
             }
           },
           {
-            conversation: conversationOf(request.state?.messages),
+            conversation: conversationOf(request.state?.messages, ofTheProvider),
             signal: runtime.signal,
             failure: ({ result }) =>
               ToolMessage.isInstance(result) && result.status === "error" ? "ToolError" : undefined
@@ -136,14 +141,41 @@ const asking =
       )
     ).text;
 
+/**
+ * LangChain marks what stands there in the name of the user and was not typed by the user: its summary of a long conversation, which
+ * a model has made out of everything it had read, or what a task in the background has found.
+ */
+function addedBy({ additional_kwargs: { lc_source: source } }: BaseMessage): string | undefined {
+  if (source === "summarization") return "the summary of the conversation";
+  return typeof source === "string" && source !== "" ? `a message of ${source}` : undefined;
+}
+
 /** What the user wrote and what the tools have answered, out of the messages of the agent. */
-function conversationOf(messages: readonly BaseMessage[] = []): Conversation {
-  return {
-    asked: messages.filter((message) => HumanMessage.isInstance(message)).map(({ text }) => text),
-    answers: messages
-      .filter((message) => ToolMessage.isInstance(message))
-      .map(({ name, text }) => ({ tool: name ?? "", text }))
-  };
+function conversationOf(
+  messages: readonly BaseMessage[] = [],
+  ofTheProvider: Iterable<string> = []
+): Conversation {
+  const asked: string[] = [];
+  const answers: { tool: string; text: string }[] = [];
+  // In a graph of several agents, each of them often hands on its result in the name of a human, with a name of its own. When
+  // everybody has one, it is a chat of several people.
+  const hasOtherAgents = messages.some(
+    (message) => HumanMessage.isInstance(message) && !message.name && !addedBy(message)
+  );
+  for (const message of messages) {
+    if (ToolMessage.isInstance(message)) {
+      answers.push({
+        tool: message.name ?? "",
+        text: message.text || (message.content.length > 0 ? NOT_SHOWN : "")
+      });
+    } else if (HumanMessage.isInstance(message)) {
+      const other = addedBy(message) ?? (hasOtherAgents ? message.name : undefined);
+      if (other) answers.push({ tool: other, text: message.text });
+      else asked.push(message.text);
+    }
+  }
+  for (const tool of ofTheProvider) answers.push({ tool, text: MAYBE_USED });
+  return { asked, answers };
 }
 
 /** Thrown when a tool pauses the whole graph, to ask the user something for example. That is not an error. */

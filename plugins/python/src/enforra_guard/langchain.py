@@ -20,7 +20,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.errors import GraphBubbleUp
 
 from .guard import Blocked, Guard, refuse_unchecked
-from .request import Conversation
+from .request import MAYBE_USED, NOT_SHOWN, Conversation
 from .second_look import SecondLook
 
 __all__ = ["EnforraMiddleware"]
@@ -39,6 +39,7 @@ class EnforraMiddleware(AgentMiddleware):
         ask = _asking(second_look) if hasattr(second_look, "invoke") else second_look
         self.guard = Guard(agent_key, second_look=ask, **settings)
         self.unchecked = frozenset(unchecked)
+        self._of_the_provider: dict[str, None] = {}  # the tools of this agent that nobody can check
 
     # Before the model is asked: learn which tools the agent has.
 
@@ -64,7 +65,7 @@ class EnforraMiddleware(AgentMiddleware):
 
         try:
             result = self.guard.run(
-                call["name"], call["args"], execute, conversation=_conversation(request), failure=_failure
+                call["name"], call["args"], execute, conversation=self._conversation(request), failure=_failure
             )
         except Blocked as blocked:
             return _refusal(call, blocked)
@@ -84,7 +85,7 @@ class EnforraMiddleware(AgentMiddleware):
 
         try:
             result = await self.guard.arun(
-                call["name"], call["args"], execute, conversation=_conversation(request), failure=_failure
+                call["name"], call["args"], execute, conversation=self._conversation(request), failure=_failure
             )
         except Blocked as blocked:
             return _refusal(call, blocked)
@@ -93,22 +94,46 @@ class EnforraMiddleware(AgentMiddleware):
         return result
 
     def _learn(self, tools: Iterable[Any]) -> None:
-        refuse_unchecked((_provider_tool(tool) for tool in tools if isinstance(tool, dict)), self.unchecked)
+        of_the_provider = [_provider_tool(tool) for tool in tools if isinstance(tool, dict)]
+        refuse_unchecked(of_the_provider, self.unchecked)
+        self._of_the_provider.update(dict.fromkeys(of_the_provider))
         self.guard.register(
             _describe(tool)
             for tool in tools
             if isinstance(tool, BaseTool) and not self.guard.is_registered(tool.name)
         )
 
+    def _conversation(self, request: Any) -> Conversation:
+        """What the user wrote and what the tools have answered, out of the messages of the agent."""
+        state = request.state
+        messages = (state.get("messages") if isinstance(state, dict) else getattr(state, "messages", None)) or []
+        # In a graph of several agents, each of them often hands on its result in the name of a human, with a name of its own.
+        # When everybody has one, it is a chat of several people.
+        has_other_agents = any(
+            isinstance(message, HumanMessage) and not message.name and not _added_by(message) for message in messages
+        )
+        asked: list[str] = []
+        answers: list[tuple[str, str]] = []
+        for message in messages:
+            if isinstance(message, ToolMessage):
+                answers.append((message.name or "", message.text or (NOT_SHOWN if message.content else "")))
+            elif isinstance(message, HumanMessage):
+                other = _added_by(message) or (message.name if has_other_agents else None)
+                if other:
+                    answers.append((other, message.text))
+                else:
+                    asked.append(message.text)
+        # What a tool of the model provider has found, such as its web search, is in none of the messages.
+        return Conversation(asked, [*answers, *((name, MAYBE_USED) for name in self._of_the_provider)])
 
-def _conversation(request: Any) -> Conversation:
-    """What the user wrote and what the tools have answered, out of the messages of the agent."""
-    state = request.state if isinstance(request.state, dict) else {}
-    messages = state.get("messages") or []
-    return Conversation(
-        [message.text for message in messages if isinstance(message, HumanMessage)],
-        [(message.name or "", message.text) for message in messages if isinstance(message, ToolMessage)],
-    )
+
+def _added_by(message: HumanMessage) -> str | None:
+    """LangChain marks what stands there in the name of the user and was not typed by the user: its summary of a long conversation,
+    which a model has made out of everything it had read, or what a task in the background has found."""
+    source = message.additional_kwargs.get("lc_source")
+    if source == "summarization":
+        return "the summary of the conversation"
+    return f"a message of {source}" if source and isinstance(source, str) else None
 
 
 def _asking(model: Any) -> SecondLook:
