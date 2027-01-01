@@ -54,6 +54,14 @@ _SECRET_SHAPES = tuple(
         (r"\bya29\.[A-Za-z0-9_-]{20,}", 0),
         (r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", 0),
         (r"\bAIza[A-Za-z0-9_-]{30,}", 0),
+        # Not `\b`: in "archive_npm_...", the key begins right after a "_".
+        (r"(?<![A-Za-z0-9])(?:npm_|hf_|ntn_|lin_api_|pplx-)[A-Za-z0-9]{16,}", 0),  # "npm_config_user_agent" has a "_" too early
+        (r"(?<![A-Za-z0-9])(?:shp(?:at|ca|pa|ss)_|do[opr]_v1_|dapi)[A-Fa-f0-9]{16,}", 0),
+        (r"(?<![A-Za-z0-9])(?:pypi-AgE|glsa_|hv[bsr]\.)[A-Za-z0-9_-]{16,}", 0),
+        (r"(?<![A-Za-z0-9])glc_[A-Za-z0-9+/]{16,}=*", 0),
+        (r"(?<![A-Za-z0-9])SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}", 0),
+        # Whoever knows the address can write into the channel.
+        (r"\bhttps://hooks\.slack(?:-gov)?\.com/[A-Za-z0-9_/-]+", re.IGNORECASE),
         # Only at the start of a word. With a new try at each "eyJ-", a long text would take minutes.
         (r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*", 0),
     )
