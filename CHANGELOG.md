@@ -1,5 +1,11 @@
 # Changelog
 
+## CLI 0.8.0 — 2027-01-01, night
+
+`@enforra/cli` 0.8.0
+
+- **`test --folder <dir>` and `--junit <file>` work together:** one report with a suite for each policy. A policy without cases, a pair that cannot be read and an empty folder show up as failed tests (@nawazish2).
+
 ## CLI 0.7.0 — 2027-01-01, night
 
 `@enforra/cli` 0.7.0
