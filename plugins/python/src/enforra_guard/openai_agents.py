@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, TypeGuard
 
@@ -20,7 +22,7 @@ from agents import Agent, AgentHooks, FunctionTool, ToolGuardrailFunctionOutput,
 from agents.agent import AgentBase
 
 from .guard import Blocked, Guard, ScriptChanged, refuse_unchecked
-from .request import Conversation
+from .request import NOT_SHOWN, UNHEARD, Conversation, passed_on, with_its_caller
 
 __all__ = ["protect"]
 
@@ -35,7 +37,10 @@ def protect(agent: Agent[Any], agent_key: str | None = None, *, unchecked: Itera
     team = list(_team(agent))
     refuse_unchecked((name for member in team for name in _not_checkable(member)), unchecked)
     for member in team:
-        member.tools = [_guarded(tool, guard) if _is_checkable(tool) else tool for tool in member.tools]
+        member.tools = [
+            _guarded(tool, guard) if _is_checkable(tool) else _passing_on(tool) if _is_agent(tool) else tool
+            for tool in member.tools
+        ]
         for server in member.mcp_servers:
             _guard_server(server, guard)
         if guard.second_look and isinstance(member, Agent):
@@ -89,90 +94,123 @@ def _not_checkable(member: AgentBase[Any]) -> Iterator[str]:
 # The conversation ----------------------------------------------------------------------------------------------------
 
 
-class _Run:
-    """What the models of one run have got last. An agent and the agents that are its tools share the usage of the run."""
+class _Heard:
+    """What an agent, and those that take over from it, have got so far. The SDK does not show everything each time: with
+    `conversation_id` only what is new, and after a handoff, earlier texts can be missing."""
 
     def __init__(self) -> None:
-        self.above: list[Any] = []  # the agent that speaks with the user
-        self.below: dict[int, list[Any]] = {}  # each agent that works as a tool right now, by its id
-        self.open_agent_tools = 0
+        self.asked: dict[str, None] = {}  # each text once, at the place where it came last
+        self.answers: dict[tuple[str, str], None] = {}
+        self.is_over = False
+        self._tools: dict[Any, str] = {}  # by the id of the call
+
+    def hear(self, items: Iterable[Any]) -> None:
+        for item in map(_fields, items):
+            kind, call = str(item.get("type") or ""), item.get("call_id")
+            result = item.get("output") or item.get("outputs") or item.get("results") or item.get("error")
+            if item.get("role") == "user":
+                _put_last(self.asked, _text(item.get("content")))
+            elif kind == "function_call":
+                self._tools[call] = str(item.get("name"))
+            elif result or kind in _SEEN_BY_THE_MODEL_ONLY:
+                tool = self._tools.get(call) or item.get("name") or kind.removesuffix("_output").removesuffix("_call")
+                if text := _text_of_result(result):
+                    _put_last(self.answers, (str(tool), text))
 
 
-def _run_of(context: Any) -> _Run:
-    return vars(context.usage).setdefault("enforra_run", _Run())
+def _put_last(seen: dict[Any, None], one: Any) -> None:
+    seen.pop(one, None)
+    seen[one] = None
 
 
+# What these have found stands in none of the items, or only when you ask OpenAI for it.
+_SEEN_BY_THE_MODEL_ONLY = frozenset(("web_search_call", "file_search_call", "code_interpreter_call", "compaction"))
+
+# The call of a tool that is running here. An agent that it starts has a conversation of its own, also when both count into the
+# same `usage`.
+_running_call: ContextVar[str] = ContextVar("enforra_running_call", default="")
 # The call of an MCP tool that comes next. A server does not learn for which agent it works.
 _mcp_call: ContextVar[Any] = ContextVar("enforra_mcp_call", default=None)
 
 
+def _conversations(context: Any) -> dict[str, _Heard]:
+    """Those of this run and of the agents that are tools in it. They share the usage of the run."""
+    return vars(context.usage).setdefault("enforra_heard", {})
+
+
 def _listen(member: Agent[Any]) -> None:
-    """Right before each question to the model, the SDK shows its hooks what the model gets. Your own hooks stay as they are, and
-    several agents can share them."""
+    """The SDK shows its hooks what a model gets and what it answers. Your own hooks stay as they are, and several agents can
+    share them."""
     hooks = member.hooks = member.hooks or AgentHooks()
-    if hasattr(hooks.on_llm_start, "enforra"):
+    if hasattr(hooks.on_start, "enforra"):
         return
-    asked, started, ended = hooks.on_llm_start, hooks.on_tool_start, hooks.on_tool_end
+    started, ended, asked, answered = hooks.on_start, hooks.on_end, hooks.on_llm_start, hooks.on_llm_end
+
+    def heard_in(context: Any) -> _Heard:
+        return _conversations(context).setdefault(_running_call.get(), _Heard())
+
+    async def on_start(context: Any, agent: Any) -> None:
+        if heard_in(context).is_over:  # a new run, and not a handoff
+            del _conversations(context)[_running_call.get()]
+        await started(context, agent)
+
+    async def on_end(context: Any, agent: Any, output: Any) -> None:
+        heard_in(context).is_over = True
+        await ended(context, agent, output)
 
     async def on_llm_start(context: Any, agent: Any, system_prompt: Any, input_items: Any) -> None:
-        run = _run_of(context)
-        if run.open_agent_tools == 0:
-            run.above, run.below = list(input_items), {}
-        else:
-            run.below[id(agent)] = [*run.below.get(id(agent), ()), *input_items]  # it can be called twice at once
+        heard_in(context).hear(input_items)
         await asked(context, agent, system_prompt, input_items)
 
-    async def on_tool_start(context: Any, agent: Any, tool: Any) -> None:
-        _run_of(context).open_agent_tools += _is_agent(tool)
-        await started(context, agent, tool)
+    async def on_llm_end(context: Any, agent: Any, response: Any) -> None:
+        heard_in(context).hear(response.output)  # with what tools have returned that OpenAI runs itself
+        await answered(context, agent, response)
 
-    async def on_tool_end(context: Any, agent: Any, tool: Any, result: Any) -> None:
-        run = _run_of(context)
-        run.open_agent_tools = max(0, run.open_agent_tools - _is_agent(tool))
-        await ended(context, agent, tool, result)
-
-    on_llm_start.enforra = True  # type: ignore[attr-defined]
-    hooks.on_llm_start, hooks.on_tool_start, hooks.on_tool_end = on_llm_start, on_tool_start, on_tool_end  # type: ignore[method-assign]
+    on_start.enforra = True  # type: ignore[attr-defined]
+    hooks.on_start, hooks.on_end = on_start, on_end  # type: ignore[method-assign]
+    hooks.on_llm_start, hooks.on_llm_end = on_llm_start, on_llm_end  # type: ignore[method-assign]
 
 
-def _conversation(context: Any, agent: Any) -> Conversation | None:
-    """What the user wrote, and what the tools have answered.
-
-    An agent that is a tool of another one hears only that one, and its words can come out of an email. So they count as
-    something that was read, after everything that the other agent has read itself.
-    """
-    run = vars(context.usage).get("enforra_run") if getattr(context, "usage", None) else None
-    if run is None:
-        return None
-    above = _read(run.above)
-    if id(agent) not in run.below:
-        return above
-    own = _read(run.below[id(agent)])
-    told = [("the agent that called this one", text) for text in own.asked]
-    return Conversation(above.asked, [*above.answers, *told, *own.answers])
+def _conversation(context: Any) -> Conversation:
+    """What the user wrote, and what the agent has read."""
+    usage = getattr(context, "usage", None)
+    heard = _conversations(context).get(_running_call.get()) if usage else None
+    return Conversation(list(heard.asked), list(heard.answers)) if heard else UNHEARD
 
 
-def _read(items: Iterable[Any]) -> Conversation:
-    entries = [item if isinstance(item, Mapping) else getattr(item, "__dict__", {}) for item in items]
-    names = {entry.get("call_id"): entry.get("name") for entry in entries if entry.get("type") == "function_call"}
-    return Conversation(
-        [_text(entry.get("content")) for entry in entries if entry.get("role") == "user"],
-        [
-            (str(names.get(entry.get("call_id")) or entry.get("name") or ""), _text(entry["output"]))
-            for entry in entries
-            if entry.get("output")
-        ],
-    )
+@contextmanager
+def _running(context: Any) -> Iterator[None]:
+    call = getattr(context, "tool_call_id", None) or _running_call.get()
+    before = _running_call.set(call)
+    try:
+        yield
+    finally:
+        _running_call.reset(before)
+        conversations = vars(context.usage).get("enforra_heard", {}) if getattr(context, "usage", None) else {}
+        if call and call in conversations and conversations[call].is_over:  # and not waiting for a yes, to go on later
+            del conversations[call]
 
 
-def _text(content: Any) -> str:
-    """A text, or a list of parts. Pictures and files are left out."""
+def _fields(item: Any) -> Mapping[str, Any]:
+    return item if isinstance(item, Mapping) else getattr(item, "__dict__", {})
+
+
+def _text_of_result(result: Any) -> str:
+    """Several records in one answer stay records, as MCP writes them."""
+    texts = [_fields(part).get("text") for part in result] if isinstance(result, (list, tuple)) else []
+    if len(texts) > 1 and all(isinstance(text, str) for text in texts) and any(re.match(r"\s*[{\[]", text) for text in texts):
+        return json.dumps([{"type": "text", "text": text} for text in texts], ensure_ascii=False)
+    return _text(result, NOT_SHOWN)
+
+
+def _text(content: Any, instead: str = "") -> str:
+    """A text, or a list of parts. `instead` stands for a part without one, such as a picture."""
     if isinstance(content, str):
         return content
-    if not isinstance(content, Iterable):
-        return ""
-    parts = (part.get("text") if isinstance(part, Mapping) else getattr(part, "text", None) for part in content)
-    return "\n".join(part for part in parts if isinstance(part, str))
+    if isinstance(content, (list, tuple)):
+        return "\n".join(filter(None, (_text(part, instead) for part in content)))
+    texts = [text for name in ("text", "logs", "stdout", "stderr") if isinstance(text := _fields(content).get(name), str)]
+    return "\n".join(filter(None, texts)) if texts else instead
 
 
 # Function tools ------------------------------------------------------------------------------------------------------
@@ -195,7 +233,9 @@ def _guarded(tool: FunctionTool, guard: Guard) -> FunctionTool:
     async def enforra(data: ToolInputGuardrailData) -> ToolGuardrailFunctionOutput:
         arguments = data.context.tool_arguments
         try:
-            permit = await guard._aask(original.name, _parse(arguments), {"sub_agent": data.agent.name}, _conversation(data.context, data.agent))
+            permit = await guard._aask(
+                original.name, _parse(arguments), {"sub_agent": data.agent.name}, _conversation(data.context)
+            )
         except Blocked as blocked:
             return ToolGuardrailFunctionOutput.reject_content(str(blocked))
         data.context.enforra_permit = (arguments, permit)  # type: ignore[attr-defined]
@@ -210,8 +250,9 @@ def _guarded(tool: FunctionTool, guard: Guard) -> FunctionTool:
                 return str(blocked)
         unchanged = permit.args == _parse(arguments)
 
-        def execute(args: dict[str, Any]) -> Any:
-            return original.on_invoke_tool(context, arguments if unchanged else json.dumps(args))
+        async def execute(args: dict[str, Any]) -> Any:
+            with _running(context):
+                return await original.on_invoke_tool(context, arguments if unchanged else json.dumps(args))
 
         try:
             return await guard.ause(permit, execute, _failure)
@@ -225,6 +266,22 @@ def _guarded(tool: FunctionTool, guard: Guard) -> FunctionTool:
         guarded.needs_approval = _asks_as_before(original)
     guarded.tool_input_guardrails = [*(original.tool_input_guardrails or []), ToolInputGuardrail(enforra)]
     return guarded
+
+
+def _passing_on(tool: FunctionTool) -> FunctionTool:
+    """A copy of an agent that is a tool. It is not checked itself, its own tools are. What the agent that calls it has heard
+    goes along."""
+    original: FunctionTool = getattr(tool.on_invoke_tool, "enforra_original", tool)
+
+    async def invoke(context: Any, arguments: str) -> Any:
+        heard = with_its_caller(_conversation(context))
+        with _running(context), passed_on(heard):
+            return await original.on_invoke_tool(context, arguments)
+
+    invoke.enforra_original = original  # type: ignore[attr-defined]
+    passing_on = copy.copy(original)
+    passing_on.on_invoke_tool = invoke
+    return passing_on
 
 
 def _asks_as_before(original: FunctionTool) -> Any:
@@ -276,7 +333,7 @@ def _guard_server(server: Any, guard: Guard) -> None:
         context = {"mcp_server_key": name, "mcp_server_name": name, "mcp_tool": tool_name[:256]}
         call = _mcp_call.get()
         _mcp_call.set(None)
-        conversation = _conversation(call, getattr(call, "agent", None)) if call else None
+        conversation = _conversation(call) if call else UNHEARD
         try:
             return await guard.arun(
                 tool_name, arguments or {}, execute, context=context, failure=_mcp_failure, conversation=conversation

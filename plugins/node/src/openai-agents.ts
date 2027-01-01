@@ -20,8 +20,15 @@ import {
   type RunContext,
   type Tool
 } from "@openai/agents";
-import { Blocked, Guard, refuseUnchecked, type Args, type GuardOptions } from "./guard.js";
-import type { Conversation } from "./request.js";
+import {
+  Blocked,
+  Guard,
+  refuseUnchecked,
+  warnAboutTheCallerOf,
+  type Args,
+  type GuardOptions
+} from "./guard.js";
+import { MAYBE_USED, NOT_SHOWN, UNHEARD, withItsCaller, type Conversation } from "./request.js";
 
 export type ProtectOptions = GuardOptions & {
   /** Names of tools you want to use although nobody can check them, such as the web search OpenAI runs itself. */
@@ -38,14 +45,16 @@ export function protect<Protected extends AnyAgent>(
 ): Protected {
   const { unchecked, ...settings } = options;
   const guard = new Guard(settings);
+  const hears = settings.secondLook !== undefined;
   const team = teamOf(agent);
   refuseUnchecked(team.flatMap(notCheckable), unchecked);
   for (const member of team) {
-    if (settings.secondLook) listen(member);
+    if (hears) listen(member, guard.agentKey);
+    else if (member.tools.some(isAgentTool)) noteCalls(member); // that agent can have a second look, and has to know that it was called
     member.tools = member.tools.map((tool) =>
-      isCheckable(tool) ? guardedTool(tool, member, guard) : tool
+      isCheckable(tool) ? guardedTool(tool, member, guard, hears) : tool
     );
-    for (const server of member.mcpServers) guardServer(server, guard);
+    for (const server of member.mcpServers) guardServer(server, guard, hears);
   }
   return agent;
 }
@@ -78,99 +87,186 @@ function notCheckable(member: AnyAgent): string[] {
 
 // The conversation, for the second look ------------------------------------------------------------------------------
 
-type Heard = { asked: string[]; answers: { tool: string; text: string }[] };
-/** One run, with everything that happens inside of it. `first` is the agent that speaks with the user, and the others are tools of it. */
-type Run = { first: Heard; byAgent: Map<AnyAgent, Heard>; openAgentTools: number };
+/** One call of a tool, with what the agent had heard that made it. */
+type Call = { conversation: Conversation; isOfAnAgent: boolean; isOpen: boolean };
 
-/** An agent and the agents that are its tools share the `usage` of the run. */
-const runs = new WeakMap<object, Run>();
-/** An MCP server does not learn for which agent it works. */
-const agentOfThisCall = new AsyncLocalStorage<{ context: RunContext<unknown>; member: AnyAgent }>();
+/** What an agent, and those that take over from it, have heard so far. */
+type Heard = {
+  asked: string[];
+  answers: { tool: string; text: string }[];
+  /** The call that has started it, when it is a tool of another agent. */
+  call: Call | undefined;
+  /** Who takes over next, after a handoff. */
+  next?: AnyAgent | undefined;
+};
+
+/** What each agent of a run has heard. An agent and the agents that are its tools share the `usage` of the run. */
+const runs = new WeakMap<object, Map<AnyAgent, Heard>>();
+/** The call that is running here. An MCP server and an agent that is a tool do not learn that from the SDK. */
+const calls = new AsyncLocalStorage<Call>();
+const noting = new WeakSet<AnyAgent>();
 const listening = new WeakSet<AnyAgent>();
 
-function listen(member: AnyAgent): void {
+function noteCalls(member: AnyAgent): void {
+  if (noting.has(member)) return;
+  noting.add(member);
+  member.on("agent_tool_start", (context, tool) => {
+    calls.enterWith({
+      conversation: conversationOf(context, member),
+      isOfAnAgent: isAgentTool(tool),
+      isOpen: true
+    });
+  });
+  member.on("agent_tool_end", () => {
+    const call = calls.getStore();
+    if (call) call.isOpen = false; // what the SDK does after it may still find it here
+  });
+}
+
+function listen(member: AnyAgent, agentKey: string): void {
+  noteCalls(member);
   if (listening.has(member)) return;
   listening.add(member);
-  // Comes when an agent begins, and after each handoff, with everything that was said until then.
   member.on("agent_start", (context, _agent, items) => {
-    const heard = read(items ?? []);
-    const run = runs.get(context.usage);
-    if (run === undefined || run.openAgentTools === 0) {
-      runs.set(context.usage, {
-        first: heard,
-        byAgent: new Map([[member, heard]]),
-        openAgentTools: 0
-      });
-      return;
+    const agents = runs.get(context.usage) ?? new Map<AnyAgent, Heard>();
+    runs.set(context.usage, agents);
+    let heard = agents.get(member);
+    // It goes on after a handoff, and when two calls use the same agent at once. Everything else is a new conversation.
+    if (heard === undefined || (heard.next !== member && heard.call?.isOpen !== true)) {
+      const call = calls.getStore();
+      heard = { asked: [], answers: [], call: call?.isOpen && call.isOfAnAgent ? call : undefined };
+      agents.set(member, heard);
+      if (heard.call?.conversation === UNHEARD) warnAboutTheCallerOf(agentKey);
     }
-    const before = run.byAgent.get(member); // the same tool, a second time or twice at once
-    run.byAgent.set(
-      member,
-      before
-        ? {
-            asked: [...before.asked, ...heard.asked],
-            answers: [...before.answers, ...heard.answers]
-          }
-        : heard
-    );
+    heard.next = undefined;
+    hear(heard, items ?? []);
+    // Their results come back inside of the model's answer, and the SDK has no event for that.
+    for (const tool of member.tools) if (isHosted(tool)) note(heard, tool.name, MAYBE_USED);
   });
-  member.on("agent_tool_start", (context, tool) => {
-    const run = runs.get(context.usage);
-    if (run && isAgentTool(tool)) run.openAgentTools += 1;
-    agentOfThisCall.enterWith({ context, member });
+  member.on("agent_handoff", (context, next) => {
+    const agents = runs.get(context.usage);
+    const heard = agents?.get(member);
+    if (heard === undefined) return;
+    heard.next = next;
+    agents?.set(next, heard);
   });
   member.on("agent_tool_end", (context, tool, result) => {
-    const run = runs.get(context.usage);
-    if (run && isAgentTool(tool)) run.openAgentTools = Math.max(0, run.openAgentTools - 1);
-    run?.byAgent.get(member)?.answers.push({ tool: tool.name, text: String(result) });
+    const heard = runs.get(context.usage)?.get(member);
+    if (heard) note(heard, tool.name, textOfResult(partsIn(tool, result)));
   });
 }
 
-function read(items: readonly AgentInputItem[]): Heard {
-  const heard: Heard = { asked: [], answers: [] };
-  for (const item of items) {
-    if ("role" in item && item.role === "user") heard.asked.push(textOf(item.content));
-    else if (item.type === "function_call_result")
-      heard.answers.push({ tool: item.name, text: textOf(item.output) });
-    else if ("output" in item && item.output !== undefined)
-      heard.answers.push({
-        tool: "name" in item ? String(item.name) : String(item.type),
-        text: textOf(item.output)
-      });
-  }
-  return heard;
-}
+/** What the model provider runs on its own servers. */
+const isHosted = (tool: Tool): boolean =>
+  tool.type === "hosted_tool" || (tool.type === "shell" && tool.shell === undefined);
 
-/** A text, a part with a text, or a list of parts. Pictures and files are left out. */
-function textOf(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content))
-    return content
-      .map(textOf)
-      .filter((text) => text !== "")
-      .join("\n");
-  return isRecord(content) && typeof content.text === "string" ? content.text : "";
+/** What the user wrote, and what the agent has read, with everything that was heard above it. */
+function conversationOf(context: RunContext<unknown> | undefined, member: AnyAgent): Conversation {
+  const heard = context && runs.get(context.usage)?.get(member);
+  return heard
+    ? withItsCaller(
+        { asked: [...heard.asked], answers: [...heard.answers] },
+        heard.call?.conversation
+      )
+    : UNHEARD;
 }
 
 /**
- * What the user wrote, and what the tools have answered. An agent that is a tool of another one hears only that one, and its words
- * can come out of an email. So they count as something that was read, after everything that the other agent has read itself.
+ * Each text once, at the place where it came last: after a handoff, the SDK shows everything again, or only what is new when OpenAI
+ * keeps the conversation.
  */
-function conversationOf(
-  context: RunContext<unknown> | undefined,
-  member: AnyAgent | undefined
-): { conversation?: Conversation } {
-  const run = context && runs.get(context.usage);
-  const own = member && run?.byAgent.get(member);
-  if (own === undefined) return {};
-  if (own === run?.first) return { conversation: own };
-  const told = own.asked.map((text) => ({ tool: "the agent that called this one", text }));
-  return {
-    conversation: {
-      asked: run?.first.asked ?? [],
-      answers: [...(run?.first.answers ?? []), ...told, ...own.answers]
+function note({ answers }: Heard, tool: string, text: string): void {
+  const before = answers.findIndex((answer) => answer.tool === tool && answer.text === text);
+  if (before >= 0) answers.splice(before, 1);
+  if (text !== "") answers.push({ tool, text });
+}
+
+/** The same for what the user wrote. After "Refund it", "Stop" and "Refund it", the user wants the refund. */
+function noteWish({ asked }: Heard, text: string): void {
+  const before = asked.indexOf(text);
+  if (before >= 0) asked.splice(before, 1);
+  asked.push(text);
+}
+
+/** What these have found stands in none of the items, or only when you ask OpenAI for it. */
+const SEEN_BY_THE_MODEL_ONLY =
+  /^(?:web_search_call|file_search_call|code_interpreter_call|compaction)$/u;
+
+function hear(heard: Heard, items: readonly AgentInputItem[]): void {
+  for (const item of items) {
+    const { output, providerData: more } = item as {
+      output?: unknown;
+      providerData?: Record<string, unknown>;
+    };
+    const name = "name" in item ? String(item.name) : String(item.type);
+    if ("role" in item) {
+      if (item.role === "user") noteWish(heard, textOf(item.content));
+    } else if (item.type === "function_call_result") {
+      note(heard, name, textOfResult(output));
+    } else if (name !== "image_generation_call") {
+      // its output is the picture
+      const result = [output, more?.outputs, more?.results, more?.error].find(
+        (one) => one !== undefined && one !== null && one !== ""
+      );
+      const tool =
+        typeof more?.name === "string"
+          ? more.name
+          : name.replace(/_(?:output|result)$/u, "").replace(/_call$/u, "");
+      if (result !== undefined || SEEN_BY_THE_MODEL_ONLY.test(name))
+        note(heard, tool, textOfResult(result));
     }
-  };
+  }
+}
+
+/** A text, or a list of parts. `instead` stands for a part without one, such as a picture. */
+function textOf(content: unknown, instead = ""): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content))
+    return content
+      .map((part) => textOf(part, instead))
+      .filter((text) => text !== "")
+      .join("\n");
+  const texts = isRecord(content)
+    ? [content.text, content.logs, content.stdout, content.stderr].filter(
+        (text) => typeof text === "string"
+      )
+    : [];
+  return texts.length === 0 ? instead : texts.filter((text) => text !== "").join("\n");
+}
+
+/** Several records in one answer stay records, as MCP writes them. */
+function textOfResult(result: unknown): string {
+  const texts = Array.isArray(result)
+    ? result.map((part) => (isRecord(part) ? part.text : undefined))
+    : [];
+  const areTexts = texts.length > 1 && texts.every((text) => typeof text === "string");
+  return areTexts && texts.some((text) => /^\s*[[{]/u.test(text))
+    ? JSON.stringify(texts.map((text) => ({ type: "text", text })))
+    : textOf(result, NOT_SHOWN);
+}
+
+/** The event at the end of a tool has a text where the conversation has parts: a screenshot as it is, and everything else as JSON. */
+function partsIn(tool: Tool, result: string): unknown {
+  if (tool.type === "computer") return result === "" ? "" : undefined;
+  if (!/^\s*[[{]/u.test(result)) return result;
+  try {
+    const value: unknown = JSON.parse(result);
+    const parts: unknown[] = Array.isArray(value) ? value : [value];
+    return tool.type === "shell" || (parts.length > 0 && parts.every(isPart)) ? parts : result;
+  } catch {
+    return result;
+  }
+}
+
+/** As the SDK tells them from a record of your tool, which can have a `type` as well. */
+function isPart(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const has = (...names: string[]): boolean => names.some((name) => value[name] !== undefined);
+  return (
+    (value.type === "text" && typeof value.text === "string") ||
+    (value.type === "image" && has("image", "imageUrl", "data", "fileId")) ||
+    (value.type === "file" && has("file", "fileUrl", "fileData", "fileId"))
+  );
 }
 
 // Function tools -----------------------------------------------------------------------------------------------------
@@ -178,7 +274,12 @@ function conversationOf(
 const originals = new WeakMap<object, AnyFunctionTool>();
 
 /** A copy of the tool that asks Enforra first. */
-function guardedTool(tool: AnyFunctionTool, member: AnyAgent, guard: Guard): AnyFunctionTool {
+function guardedTool(
+  tool: AnyFunctionTool,
+  member: AnyAgent,
+  guard: Guard,
+  hears: boolean
+): AnyFunctionTool {
   const original = originals.get(tool) ?? tool;
   guard.register([
     {
@@ -204,9 +305,9 @@ function guardedTool(tool: AnyFunctionTool, member: AnyAgent, guard: Guard): Any
           }),
         {
           context: { sub_agent: member.name },
+          conversation: hears ? conversationOf(runContext, member) : UNHEARD,
           signal: details?.signal,
-          failure: failureOf(original.name),
-          ...conversationOf(runContext, member)
+          failure: failureOf(original.name)
         }
       );
     } catch (error) {
@@ -304,7 +405,7 @@ const checked = new AsyncLocalStorage<{
 }>();
 
 /** Every call of an MCP tool goes through callTool() or callToolResult() of its server. */
-function guardServer(server: MCPServer, guard: Guard): void {
+function guardServer(server: MCPServer, guard: Guard, hears: boolean): void {
   const earlier = guardedServers.get(server);
   if (earlier && earlier.guard.agentKey !== guard.agentKey) {
     throw new Error(
@@ -328,6 +429,7 @@ function guardServer(server: MCPServer, guard: Guard): void {
     signal: AbortSignal | undefined,
     blocked: (text: string) => Result
   ): Promise<Result> {
+    const running = calls.getStore();
     try {
       return await guard.run(toolName, args ?? {}, (effective) => call(args && effective), {
         context: { mcp_server_key: name, mcp_server_name: name, mcp_tool: toolName.slice(0, 256) },
@@ -336,7 +438,7 @@ function guardServer(server: MCPServer, guard: Guard): void {
           typeof result === "object" && result !== null && "isError" in result && result.isError
             ? "ToolError"
             : undefined,
-        ...conversationOf(agentOfThisCall.getStore()?.context, agentOfThisCall.getStore()?.member)
+        conversation: hears && running?.isOpen ? running.conversation : UNHEARD
       });
     } catch (error) {
       if (error instanceof Blocked) return blocked(error.message);

@@ -6,6 +6,7 @@
  *
  * Texts, such as the body of an email, are not sent. What counts as one is in texts.ts.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
@@ -14,7 +15,14 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
 import { factsAbout } from "./facts.js";
-import { cutterFor, factsAsSent, requestFacts, type Conversation } from "./request.js";
+import {
+  cutterFor,
+  factsAsSent,
+  requestFacts,
+  UNHEARD,
+  withItsCaller,
+  type Conversation
+} from "./request.js";
 import { factsAboutScripts, type Script } from "./scripts.js";
 import { questionAbout, takeSecondLook, type SecondLook } from "./second-look.js";
 import { fingerprint, Keeper, placeholdersIn, sameName } from "./texts.js";
@@ -127,6 +135,14 @@ const MAX_ARGUMENT_BYTES = 120 * 1024;
 const MAX_REGISTRATION_BYTES = 100_000;
 /** What the SDK says when it got no answer. It prints the details itself. */
 const SDK_GOT_NO_ANSWER = "Enforra Cloud API unreachable or returned an error";
+
+/**
+ * The tool that is running here, with what the agent had heard that called it. That tool can start another agent.
+ *
+ * Work can also begin in the context of a tool that has ended: many queues start the next work in the context of the one before, which
+ * can belong to another customer. Then nobody knows whom it is for, and it must not be taken for the wish of that customer.
+ */
+const callers = new AsyncLocalStorage<{ conversation: Conversation; isOver: boolean }>();
 
 type Registration = Parameters<Enforra["registerCapabilities"]>[0]["tools"];
 
@@ -330,21 +346,23 @@ export class Guard {
         );
       }
     };
-    const secondLook = this.#secondLookAt(toolName, before as Args, conversation, signal);
+    const running = callers.getStore();
+    const caller = running?.isOver ? UNHEARD : running?.conversation;
+    const heard = conversation && withItsCaller(conversation, caller);
+    const call = heard && { conversation: heard, isOver: false };
+    const known = conversation === UNHEARD ? undefined : heard;
+    if (this.#secondLook && known && caller === UNHEARD) warnAboutTheCallerOf(this.agentKey);
+    const secondLook = this.#secondLookAt(toolName, before as Args, known, signal);
     const outcome = await this.#enforra.guardCloud(
       {
         action: toolId(toolName),
         input: sent,
         context: {
           ...withFacts(facts, keeper.kept, script),
-          ...(conversation
+          ...(known
             ? {
                 request_facts: {
-                  ...factsAsSent(
-                    requestFacts(before as Args, conversation, toolName),
-                    sent,
-                    keeper.names
-                  ),
+                  ...factsAsSent(requestFacts(before as Args, known, toolName), sent, keeper.names),
                   ...(secondLook ? { second_look: "ready" } : {})
                 }
               }
@@ -368,11 +386,14 @@ export class Guard {
           if (enforcementMode !== "observe" && !isDeepStrictEqual(await scriptsOf(given), script))
             throw new ScriptChanged();
           signal?.throwIfAborted(); // the scripts took a moment to read
-          ran = { result: await execute(given) };
+          // Without a word about it from your own code, what the agent above has heard stays as it is.
+          ran = { result: await (call ? callers.run(call, () => execute(given)) : execute(given)) };
         } catch (error) {
           ran = { error };
           // This is what Enforra is told. The kind of error is enough, its text may hold private data.
           throw new Error(shortName(error instanceof Error ? error.name : "Error"));
+        } finally {
+          if (call) call.isOver = true;
         }
         const problem = problemIn(ran.result, failure);
         if (problem) throw new Error(shortName(problem));
@@ -528,6 +549,16 @@ function isFirst(what: string): boolean {
 
 const isFirstThisMonth = (apiKey: string): boolean =>
   isFirst(`${new Date().toISOString().slice(0, 7)} ${apiKey}`);
+
+/** For an agent with a second look, of which nobody knows what the one above it has heard. */
+export function warnAboutTheCallerOf(agentKey: string): void {
+  if (isFirst(`caller ${agentKey}`)) {
+    console.warn(
+      `Nobody knows what the user wrote to ${agentKey}, so a person is asked more often. It was started by an agent without a ` +
+        "secondLook, or by a queue after the tool had ended. Give the other agent a secondLook as well."
+    );
+  }
+}
 
 /** For people who want to see for themselves: exactly what is sent, without the API key. Never throws. */
 function writeDown(file: string, path: string, { method = "GET", body }: RequestInit): void {

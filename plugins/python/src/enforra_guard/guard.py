@@ -33,7 +33,16 @@ from urllib.parse import quote
 
 from .commands import facts_about_scripts
 from .facts import facts_about
-from .request import Conversation, cutter_for, facts_as_sent, request_facts
+from .request import (
+    UNHEARD,
+    Conversation,
+    cutter_for,
+    facts_as_sent,
+    passed_on,
+    request_facts,
+    the_caller,
+    with_its_caller,
+)
 from .second_look import SecondLook, question_about, take_second_look
 from .texts import Keeper, fingerprint, placeholders, same_name, to_json
 
@@ -87,6 +96,8 @@ class Permit:
     # The tool, when the scripts that it starts must still be the same as soon as it runs, and what was found in them.
     tool: str | None = None
     script: dict[str, Any] | None = None
+    # What was heard before this call, for the agents that the tool starts. None when nobody has said it.
+    conversation: Conversation | None = None
 
 
 class Guard:
@@ -238,7 +249,8 @@ class Guard:
             before = _plain(args)
             sent, keeper = self._without_texts(before)
             script = self._look_into_scripts(tool_name, args)
-            request = self._request_behind(tool_name, before, sent, keeper.names, conversation)
+            heard = self._heard(conversation)
+            request = self._request_behind(tool_name, before, sent, keeper.names, None if conversation is UNHEARD else heard)
             decision = self._decide(tool_name, sent, keeper.kept, context, script, *request)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
@@ -248,7 +260,7 @@ class Guard:
                 _stop_when_args_changed(args, before)
                 self._claim(permit)
             _stop_when_args_changed(args, before)
-            return self._with_script(permit, tool_name, script, decision)
+            return replace(self._with_script(permit, tool_name, script, decision), conversation=heard)
 
     async def _aask(
         self,
@@ -261,7 +273,8 @@ class Guard:
             before = _plain(args)
             sent, keeper = self._without_texts(before)
             script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
-            request = self._request_behind(tool_name, before, sent, keeper.names, conversation)
+            heard = self._heard(conversation)
+            request = self._request_behind(tool_name, before, sent, keeper.names, None if conversation is UNHEARD else heard)
             decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script, *request)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
@@ -271,7 +284,7 @@ class Guard:
                 _stop_when_args_changed(args, before)
                 await asyncio.to_thread(self._claim, permit)
             _stop_when_args_changed(args, before)
-            return self._with_script(permit, tool_name, script, decision)
+            return replace(self._with_script(permit, tool_name, script, decision), conversation=heard)
 
     def use(
         self,
@@ -282,7 +295,8 @@ class Guard:
         """Runs an allowed call and reports how it went. Use a permit once."""
         self._stop_when_changed(permit)
         try:
-            result = execute(permit.args)
+            with passed_on(permit.conversation):
+                result = execute(permit.args)
         except BaseException as error:
             self.report(permit, type(error).__name__)
             raise
@@ -298,9 +312,10 @@ class Guard:
         """The same as use() for async code."""
         await self._astop_when_changed(permit)
         try:
-            result = execute(permit.args)
-            if inspect.isawaitable(result):
-                result = await result
+            with passed_on(permit.conversation):
+                result = execute(permit.args)
+                if inspect.isawaitable(result):
+                    result = await result
         except BaseException as error:
             reported = asyncio.get_running_loop().run_in_executor(None, self.report, permit, type(error).__name__)
             if isinstance(error, Exception):  # a cancelled call has no time to wait
@@ -474,6 +489,19 @@ class Guard:
             if not is_given_up:
                 asyncio.get_running_loop().run_in_executor(None, self.report, permit, asyncio.CancelledError.__name__)
             raise
+
+    def _heard(self, conversation: Conversation | None) -> Conversation | None:
+        """What was heard before this call, also by the agent that has started this one."""
+        if conversation is None:
+            return None
+        if self.second_look and conversation is not UNHEARD and the_caller() is UNHEARD:
+            if _is_first(f"caller {self.agent_key}"):
+                logger.warning(
+                    "Nobody knows what the user wrote to %s, so a person is asked more often. It was started by an agent without a "
+                    "second_look, or by a queue after the tool had ended. Give the other agent a second_look as well.",
+                    self.agent_key,
+                )
+        return with_its_caller(conversation)
 
     def _request_behind(
         self,

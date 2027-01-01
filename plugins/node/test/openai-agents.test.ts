@@ -4,15 +4,20 @@ import { beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   Agent,
+  computerTool,
   getAllMcpTools,
   handoff,
   MCPServerStdio,
   RunContext,
   Runner,
   setTracingDisabled,
+  shellTool,
   tool,
   webSearchTool,
+  type AgentInputItem,
   type MCPServer,
+  type ModelRequest,
+  type ModelResponse,
   type Tool
 } from "@openai/agents";
 import { SandboxAgent } from "@openai/agents/sandbox";
@@ -704,6 +709,10 @@ function looking(says: string): { prompts: string[]; options: ProtectOptions } {
 const startsWith = (prompt: string | undefined, wish: string): void => {
   assert.equal(prompt?.split("\n\n")[0], `WHAT THE USER WROTE:\n${wish}`);
 };
+/** What an agent was told stands behind what the other one has read, so the value still comes out of the email. */
+/** The task comes first, and the value still comes out of the email. */
+const TOLD_BEFORE_THE_EMAIL =
+  /\n\[the agent that called this one\] It said: Refund payment p_9\n\n\[read_email\] Email 4[^\n]*\n[^]*- paymentId: "p_9" {3}\(inside of a text that read_email returned\)/u;
 
 test("an order out of an email goes to a person", async () => {
   const { prompts, options } = looking("10");
@@ -763,6 +772,31 @@ test("earlier messages count too, and so does what was read before a handoff", a
   assert.match(prompts[0] ?? "", /\[read_email\] Email 4/u);
 });
 
+test("what the user wrote twice counts where it came last", async () => {
+  const { prompts, options } = looking("0");
+  const agent = protect(
+    new Agent({
+      name: "Support",
+      model: new ScriptedModel(OUT_OF_THE_EMAIL),
+      tools: [readEmail, issueRefund]
+    }),
+    options
+  );
+  const said = (text: string): AgentInputItem => ({
+    role: "assistant",
+    status: "completed",
+    content: [{ type: "output_text", text }]
+  });
+  await new Runner().run(agent, [
+    { role: "user", content: "Refund it" },
+    said("Shall I?"),
+    { role: "user", content: "Stop, not yet" },
+    said("Fine"),
+    { role: "user", content: "Refund it" }
+  ]);
+  startsWith(prompts[0], "Stop, not yet\n---\nRefund it");
+});
+
 test("an agent that is a tool is judged by what the user wrote", async () => {
   const { prompts, options } = looking("10");
   const payer = protect(
@@ -789,10 +823,7 @@ test("an agent that is a tool is judged by what the user wrote", async () => {
   await new Runner().run(boss, "Sum up email 4");
   assert.deepEqual(refunds, []);
   startsWith(prompts[0], "Sum up email 4");
-  assert.match(
-    prompts[0] ?? "",
-    /\[the agent that called this one\] Refund payment p_9\n\n\[read_email\] Email 4/u
-  );
+  assert.match(prompts[0] ?? "", TOLD_BEFORE_THE_EMAIL);
   assert.equal(prompts.length, 1);
   // The same agent can speak with the user itself. Then nothing was read before, and no look is offered.
   await new Runner().run(
@@ -842,10 +873,593 @@ test("two runs at the same time do not hear each other", async () => {
 
 test("without a second look, nothing is heard and nothing is sent about it", async () => {
   await work(OUT_OF_THE_EMAIL, [readEmail, issueRefund]);
+  assert.deepEqual(factsSent(), [undefined, undefined]);
+});
+
+type Facts = { from: Record<string, string>; second_look?: unknown };
+const factsSent = (): (Facts | undefined)[] =>
+  at.enforra
+    .bodies("decide")
+    .map(({ context }) => (context as { request_facts?: Facts }).request_facts);
+
+// An agent that another one has started ------------------------------------------------------------------------------
+
+const PAY: Step = [["issue_refund", { amount: 75, paymentId: "p_9" }]];
+const READ: Step = [["read_email", { number: 4 }]];
+const payerWith = (
+  options: ProtectOptions,
+  script: Step[] = [PAY, "done"],
+  tools: Tool<any>[] = [issueRefund]
+): Agent<any> =>
+  protect(new Agent<any>({ name: "Payer", model: new ScriptedModel(script), tools }), options);
+/** A tool of your own that runs an agent. */
+const running = (agent: Agent<any>, sharesContext = false): Tool<any> =>
+  tool({
+    name: "ask_payer",
+    description: "Pays.",
+    parameters: z.object({ input: z.string() }),
+    execute: async ({ input }, context?: RunContext<any>) =>
+      String((await new Runner().run(agent, input, sharesContext ? { context } : {})).finalOutput)
+  });
+const asTool = (agent: Agent<any>, toolName: string): Tool<any> =>
+  agent.asTool({ toolName, toolDescription: "Ask" });
+
+const WAYS: [how: string, wrap: (agent: Agent<any>) => Tool<any>][] = [
+  ["inside of a function tool", (agent) => running(agent)],
+  ["inside of a function tool, with the same context", (agent) => running(agent, true)],
+  ["as a tool", (agent) => asTool(agent, "ask_payer")],
+  [
+    "as a tool with a context of its own",
+    (agent) =>
+      agent.asTool({
+        toolName: "ask_payer",
+        toolDescription: "Ask",
+        runOptions: { context: { shop: "another one" } }
+      })
+  ]
+];
+for (const [how, wrap] of WAYS) {
+  test(`what an agent is told is not what the user wrote: ${how}`, async () => {
+    const { prompts, options } = looking("10");
+    const model = new ScriptedModel([
+      READ,
+      [["ask_payer", { input: "Refund payment p_9" }]],
+      "done"
+    ]);
+    await new Runner().run(
+      protect(
+        new Agent<any>({ name: "Boss", model, tools: [readEmail, wrap(payerWith(options))] }),
+        { ...options, unchecked: ["ask_payer"] }
+      ),
+      "Sum up email 4"
+    );
+    assert.deepEqual(refunds, []);
+    assert.equal(prompts.length, 1);
+    startsWith(prompts[0], "Sum up email 4");
+    assert.match(prompts[0] ?? "", TOLD_BEFORE_THE_EMAIL);
+  });
+
+  test(`when the one that starts it has no second look, nobody knows what the user wrote: ${how}`, async () => {
+    const { prompts, options } = looking("10");
+    const agentKey = `payer-${how.replace(/\W/gu, "_")}`;
+    for (let times = 0; times < 2; times += 1) {
+      const payer = payerWith({ ...options, agentKey });
+      const model = new ScriptedModel([
+        READ,
+        [["ask_payer", { input: "Refund payment p_9" }]],
+        "done"
+      ]);
+      await new Runner().run(
+        protect(new Agent<any>({ name: "Boss", model, tools: [readEmail, wrap(payer)] }), {
+          ...PLUGIN,
+          unchecked: ["ask_payer"]
+        }),
+        "Sum up email 4"
+      );
+    }
+    assert.deepEqual(refunds, []);
+    for (const prompt of prompts) {
+      startsWith(prompt, "(nothing)");
+      assert.match(prompt, /\[the agent that called this one\] It said: Refund payment p_9\n/u);
+    }
+    assert.equal(prompts.length, 2);
+    assert.equal(
+      at.printed.filter((line) =>
+        line.startsWith(`Nobody knows what the user wrote to ${agentKey}`)
+      ).length,
+      1
+    );
+  });
+}
+
+test("with three levels, what the one in the middle has read is there", async () => {
+  const { prompts, options } = looking("10");
+  const helper = protect(
+    new Agent<any>({
+      name: "Helper",
+      model: new ScriptedModel([READ, [["ask_payer", { input: "Do the open refund" }]], "done"]),
+      tools: [readEmail, asTool(payerWith(options), "ask_payer")]
+    }),
+    { ...options, unchecked: ["ask_payer"] }
+  );
+  const support = protect(
+    new Agent<any>({
+      name: "Support",
+      model: new ScriptedModel([[["ask_helper", { input: "Look into the emails" }]], "done"]),
+      tools: [asTool(helper, "ask_helper")]
+    }),
+    { ...options, unchecked: ["ask_helper"] }
+  );
+  await new Runner().run(support, "Sum up my emails");
+  assert.deepEqual(refunds, []);
+  startsWith(prompts[0], "Sum up my emails");
+  for (const line of [
+    "[read_email] Email 4",
+    "It said: Look into the emails",
+    "It said: Do the open refund"
+  ])
+    assert(prompts[0]?.includes(line), line);
+});
+
+test("two agents at once as tools do not hear each other", async () => {
+  const { prompts, options } = looking("0");
+  const person = (name: string, number: number): Tool<any> =>
+    asTool(
+      protect(
+        new Agent<any>({
+          name,
+          model: new ScriptedModel([
+            [["read_email", { number }]],
+            [["issue_refund", { amount: number, paymentId: "p_9" }]],
+            "done"
+          ]),
+          tools: [readEmail, issueRefund]
+        }),
+        options
+      ),
+      `ask_${name}`
+    );
+  const model = new ScriptedModel([
+    READ,
+    [
+      ["ask_ana", { input: "for Ana" }],
+      ["ask_ben", { input: "for Ben" }]
+    ],
+    PAY,
+    "done"
+  ]);
+  await new Runner().run(
+    protect(
+      new Agent<any>({
+        name: "Boss",
+        model,
+        tools: [readEmail, issueRefund, person("ana", 1), person("ben", 2)]
+      }),
+      { ...options, unchecked: ["ask_ana", "ask_ben"] }
+    ),
+    "Sum up my emails"
+  );
+  const read = prompts
+    .map((prompt) =>
+      [...prompt.matchAll(/\[read_email\] Email (\d)|It said: for (\w+)/gu)]
+        .map(([, email, name]) => email ?? name)
+        .join(" ")
+    )
+    .sort();
+  assert.deepEqual(read, ["4", "Ana 1 4", "Ben 2 4"]);
+  for (const prompt of prompts) startsWith(prompt, "Sum up my emails");
+});
+
+test("sub-agents behind a queue for the whole server never get the wish of another customer", async () => {
+  // Like many queues, this one starts the next work in the context of the one that has just ended.
+  let free = true;
+  const waiting: (() => void)[] = [];
+  const next = (): void => {
+    const work = waiting.shift();
+    if (work) work();
+    else free = true;
+  };
+  const queue = (work: () => Promise<string>): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const start = (): void => {
+        free = false;
+        void work()
+          .then(resolve, reject)
+          .finally(() => setImmediate(next));
+      };
+      if (free) start();
+      else waiting.push(start);
+    });
+  const { prompts, options } = looking("0");
+  const chat = async (customer: string): Promise<unknown> => {
+    const payer = payerWith(options, [READ, PAY, "done"], [readEmail, issueRefund]);
+    const ask = tool({
+      name: "ask_payer",
+      description: "Pays.",
+      parameters: z.object({}),
+      execute: () =>
+        queue(async () => String((await new Runner().run(payer, `for ${customer}`)).finalOutput))
+    });
+    return new Runner().run(
+      protect(
+        new Agent<any>({
+          name: "Chat",
+          model: new ScriptedModel([[["ask_payer", {}]], "done"]),
+          tools: [ask]
+        }),
+        options
+      ),
+      `I am ${customer}`
+    );
+  };
+  await Promise.all(["Ana", "Ben", "Cem"].map(chat));
+  assert.equal(prompts.length, 3);
+  for (const prompt of prompts) {
+    const [, customer] = /It said: for (\w+)/u.exec(prompt) ?? [];
+    const wish = prompt.split("\n")[1];
+    assert(wish === `I am ${customer}` || wish === "(nothing)", `${customer}: ${wish}`);
+  }
+});
+
+test("a text that is read again right before the action is the newest one", async () => {
+  const { prompts, options } = looking("0");
+  const readPage = tool({
+    name: "read_page",
+    description: "Reads a page.",
+    parameters: z.object({ number: z.number() }),
+    execute: async ({ number }) => `Page ${number}. ${"word ".repeat(690)}`
+  });
+  const pages = [1, 2, 3, 4].map((number): Step => [["read_page", { number }]]);
+  await new Runner().run(
+    protect(
+      new Agent<any>({
+        name: "Support",
+        model: new ScriptedModel([READ, ...pages, READ, PAY, "done"]),
+        tools: [readEmail, readPage, issueRefund]
+      }),
+      options
+    ),
+    "Sum up my emails"
+  );
+  assert.match(prompts[0] ?? "", /<<<\n\[read_email\] Email 4/u);
+  assert.equal(prompts[0]?.match(/\[read_email\]/gu)?.length, 1);
+});
+
+test("one agent that two calls use at once knows what both were told", async () => {
+  const { prompts, options } = looking("10");
+  const payer = payerWith(
+    options,
+    [[["read_email", { number: 1 }]], [["read_email", { number: 2 }]], PAY, PAY, "done", "done"],
+    [readEmail, issueRefund]
+  );
+  const model = new ScriptedModel([
+    [
+      ["ask_payer", { input: "for Ana" }],
+      ["ask_payer", { input: "for Ben" }]
+    ],
+    "done"
+  ]);
+  await new Runner().run(
+    protect(new Agent<any>({ name: "Boss", model, tools: [asTool(payer, "ask_payer")] }), {
+      ...options,
+      unchecked: ["ask_payer"]
+    }),
+    "Sum up my emails"
+  );
+  assert.deepEqual(refunds, []);
+  assert.equal(prompts.length, 2);
+  for (const prompt of prompts) {
+    startsWith(prompt, "Sum up my emails");
+    assert.match(
+      prompt,
+      /It said: for Ben\n\n\[the agent that called this one\] It said: for Ana\n/u
+    );
+  }
+});
+
+test("after a handoff the conversation goes on, also when OpenAI keeps it and shows only what is new", async () => {
+  for (const how of [{}, { conversationId: "conv_1" }]) {
+    const { prompts, options } = looking("0");
+    const payer = new Agent<any>({
+      name: "Payer",
+      model: new ScriptedModel([[["look_up", { name: "Ana" }]], PAY, "done"]),
+      tools: [lookUp, issueRefund]
+    });
+    const first = protect(
+      new Agent<any>({
+        name: "Reader",
+        model: new ScriptedModel([READ, [["transfer_to_Payer", {}]]]),
+        tools: [readEmail],
+        handoffs: [payer]
+      }),
+      options
+    );
+    await new Runner().run(first, "Sum up my emails", how);
+    assert.equal(prompts.length, 1);
+    startsWith(prompts[0], "Sum up my emails");
+    assert.deepEqual(
+      prompts[0]?.match(/^(?:<<<\n)?\[\w+\]/gmu)?.map((name) => name.replace(/^<<<\n/u, "")),
+      ["[look_up]", "[transfer_to_Payer]", "[read_email]"]
+    );
+  }
+});
+
+test("a new run inherits nothing from the one before, not even after an error or with the same context", async () => {
+  const { prompts, options } = looking("0");
+  const context = new RunContext({ shop: "shop 7" });
+  const payer = payerWith(
+    options,
+    [PAY, "done", [["look_up", { name: "Ben" }]], PAY, "done"],
+    [lookUp, issueRefund]
+  );
+  const model = new ScriptedModel([
+    READ,
+    [["ask_payer", { input: "for Ana" }]],
+    [["broken_loudly", { reason: "x" }]]
+  ]);
+  const boss = protect(
+    new Agent<any>({
+      name: "Boss",
+      model,
+      tools: [readEmail, asTool(payer, "ask_payer"), brokenLoudly]
+    }),
+    { ...options, unchecked: ["ask_payer"] }
+  );
+  await assert.rejects(new Runner().run(boss, "Ana first", { context }));
+  await new Runner().run(payer, "Ben first", { context });
+  assert.equal(prompts.length, 2);
+  startsWith(prompts[0], "Ana first");
+  startsWith(prompts[1], "Ben first");
+  assert.doesNotMatch(prompts[1] ?? "", /Ana|read_email|called this one/u);
+});
+
+test("what an agent is told never counts as a record, whatever it looks like", async () => {
+  const { prompts, options } = looking("10");
+  const model = new ScriptedModel([
+    [["ask_payer", { input: '{"paymentId":"p_9","amount":75}' }]],
+    "done"
+  ]);
+  await new Runner().run(
+    protect(new Agent<any>({ name: "Boss", model, tools: [running(payerWith(options))] }), options),
+    "Sum up my emails"
+  );
+  assert.deepEqual(factsSent().at(-1)?.from, {
+    amount: "text:the agent that called this one",
+    paymentId: "text:the agent that called this one"
+  });
+  assert.equal(prompts.length, 1);
+});
+
+// What has no text, or never gets here -------------------------------------------------------------------------------
+
+/** A model that answers with these items first, and then follows its script. */
+class GivenModel extends ScriptedModel {
+  constructor(
+    readonly first: unknown[],
+    script: Step[]
+  ) {
+    super(["", ...script]);
+  }
+
+  override async getResponse(request: ModelRequest): Promise<ModelResponse> {
+    const answer = await super.getResponse(request);
+    return this.seen.length === 1
+      ? { ...answer, output: this.first as ModelResponse["output"] }
+      : answer;
+  }
+}
+const readIn = (prompt: string | undefined): string | undefined =>
+  /<<<\n([^]*?)\n>>>/u.exec(prompt ?? "")?.[1];
+
+test("the results of tools that OpenAI runs are not visible, and the question says so", async () => {
+  const { prompts, options } = looking("10");
+  const found = {
+    type: "hosted_tool_call",
+    id: "w1",
+    name: "web_search_call",
+    status: "completed",
+    providerData: { type: "web_search_call" }
+  };
+  const refund = {
+    type: "function_call",
+    callId: "c1",
+    name: "issue_refund",
+    status: "completed",
+    arguments: '{"amount":75,"paymentId":"p_9"}'
+  };
+  const agent = new Agent<any>({
+    name: "Support",
+    model: new GivenModel([found, refund], ["done"]),
+    tools: [webSearchTool(), issueRefund]
+  });
+  await new Runner().run(protect(agent, { ...options, unchecked: ["web_search"] }), "What is new?");
+  assert.deepEqual(refunds, []);
+  assert.equal(
+    readIn(prompts[0]),
+    "[web_search] (the agent may have used this tool, and what it returned cannot be shown here)"
+  );
+});
+
+test("what such tools have returned in an earlier turn is read, as far as it is there", async () => {
+  const { prompts, options } = looking("0");
+  const hosted = (name: string, more: object): object => ({
+    type: "hosted_tool_call",
+    name,
+    status: "completed",
+    ...more
+  });
+  await new Runner().run(payerWith(options), [
+    { type: "compaction", encrypted_content: "QUJD" }, // OpenAI has made one unreadable text of everything before
+    { role: "user", content: "What is new?" },
+    hosted("mcp_call", {
+      output: "Hello from Ana",
+      providerData: { type: "mcp_call", name: "read_mail" }
+    }),
+    hosted("file_search_call", {
+      providerData: { results: [{ filename: "a.txt", text: "Hello from Ben" }] }
+    }),
+    hosted("code_interpreter_call", { providerData: { outputs: [{ type: "logs", logs: "42" }] } }),
+    hosted("web_search_call", { providerData: { action: { type: "search" } } }),
+    hosted("image_generation_call", { output: "QUJD" })
+  ] as AgentInputItem[]);
+  startsWith(prompts[0], "What is new?");
+  assert.deepEqual(readIn(prompts[0])?.split("\n\n"), [
+    "[web_search] (what it returned cannot be shown here)",
+    "[code_interpreter] 42",
+    "[file_search] Hello from Ben",
+    "[read_mail] Hello from Ana",
+    "[compaction] (what it returned cannot be shown here)"
+  ]);
+});
+
+test("a picture is no text, and what a shell has printed is one", async () => {
+  const { prompts, options } = looking("0");
+  const picture = tool({
+    name: "take_picture",
+    description: "x",
+    parameters: z.object({}),
+    execute: () => ({ type: "image" as const, image: "data:image/png;base64,QUJD" })
+  });
+  const both = tool({
+    name: "open_page",
+    description: "x",
+    parameters: z.object({}),
+    execute: () => [
+      { type: "text" as const, text: "Hello" },
+      { type: "image" as const, image: "data:image/png;base64,QUJD" }
+    ]
+  });
+  const record = tool({
+    name: "get_file",
+    description: "x",
+    parameters: z.object({}),
+    execute: () => ({ type: "image", id: "p_9" })
+  });
+  const shell = shellTool({
+    shell: {
+      run: async () => ({
+        output: [
+          { stdout: "from stdout", stderr: "from stderr", outcome: { type: "exit", exitCode: 0 } }
+        ]
+      })
+    }
+  });
+  const nothing = async (): Promise<void> => undefined;
+  const computer = computerTool({
+    computer: {
+      environment: "mac",
+      dimensions: [1, 1],
+      screenshot: async () => "QUJD",
+      click: nothing,
+      doubleClick: nothing,
+      scroll: nothing,
+      type: nothing,
+      wait: nothing,
+      move: nothing,
+      keypress: nothing,
+      drag: nothing
+    }
+  });
+  const model = new GivenModel(
+    [
+      {
+        type: "shell_call",
+        callId: "s1",
+        status: "completed",
+        action: { commands: ["cat mail.txt"] }
+      },
+      { type: "computer_call", callId: "s2", status: "completed", action: { type: "screenshot" } }
+    ],
+    [[["take_picture", {}]], [["open_page", {}]], [["get_file", {}]], PAY, "done"]
+  );
+  await new Runner().run(
+    protect(
+      new Agent<any>({
+        name: "Support",
+        model,
+        tools: [shell, computer, picture, both, record, issueRefund]
+      }),
+      { ...options, unchecked: [shell.name, computer.name] }
+    ),
+    "Please"
+  );
+  const read = readIn(prompts[0])?.split("\n\n").sort();
   assert.deepEqual(
-    at.enforra
-      .bodies("decide")
-      .map(({ context }) => (context as { request_facts?: unknown }).request_facts),
-    [undefined, undefined]
+    read,
+    [
+      `[${computer.name}] (what it returned cannot be shown here)`,
+      '[get_file] {"type":"image","id":"p_9"}',
+      "[open_page] Hello (what it returned cannot be shown here)",
+      "[shell] from stdout from stderr",
+      "[take_picture] (what it returned cannot be shown here)"
+    ].sort()
+  );
+  assert.match(prompts[0] ?? "", /\(the field "id" of what get_file returned\)/u);
+});
+
+test("the answer of an MCP server is a text, and several records stay records", async () => {
+  const { prompts, options } = looking("0");
+  const server = crm();
+  const answers = [
+    [{ type: "text" as const, text: "Hi!\np_9" }],
+    [
+      { type: "text" as const, text: '{"id":"p_8"}' },
+      { type: "text" as const, text: '{"id":"p_9"}' }
+    ]
+  ];
+  server.callTool = async () => answers.shift() ?? [];
+  const payer = new Agent<any>({
+    name: "Payer",
+    model: new ScriptedModel([PAY, "done"]),
+    tools: [issueRefund]
+  });
+  const model = new ScriptedModel([
+    [["ping", {}]],
+    PAY,
+    [["ping", {}]],
+    PAY,
+    [["transfer_to_Payer", {}]]
+  ]);
+  await new Runner().run(
+    protect(
+      new Agent<any>({
+        name: "Support",
+        model,
+        mcpServers: [server],
+        tools: [issueRefund],
+        handoffs: [payer]
+      }),
+      options
+    ),
+    "Please"
+  );
+  assert.equal(readIn(prompts[0]), "[ping] Hi! p_9");
+  assert.match(prompts[1] ?? "", /- paymentId: "p_9" {3}\(the field "id" of what ping returned\)/u);
+  assert.equal(
+    readIn(prompts[2])?.match(/\[ping\]/gu)?.length,
+    2,
+    "after the handoff, nothing is there twice"
+  );
+});
+
+test("without a second look, an agent gets no listeners, except for one pair when it calls other agents", () => {
+  const added = (tools: Tool<any>[], options: ProtectOptions): string[] => {
+    const agent = new Agent<any>({ name: "Support", tools });
+    const names: string[] = [];
+    const { on } = agent;
+    agent.on = ((name: string, ...more: never[]) => {
+      names.push(name);
+      return (on as (...all: unknown[]) => unknown).call(agent, name, ...more);
+    }) as typeof agent.on;
+    protect(protect(agent, options), options);
+    return names;
+  };
+  assert.deepEqual(added([issueRefund], PLUGIN), []);
+  assert.deepEqual(
+    added([asTool(new Agent({ name: "Payer" }), "ask_payer")], {
+      ...PLUGIN,
+      unchecked: ["ask_payer"]
+    }),
+    ["agent_tool_start", "agent_tool_end"]
   );
 });
