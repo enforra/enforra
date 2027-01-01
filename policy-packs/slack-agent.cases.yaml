@@ -1,0 +1,97 @@
+version: 1
+cases:
+  - name: reading messages is allowed and logged
+    input:
+      agent: slack-agent
+      tool: slack.read_messages
+      args:
+        channel: C0123SUPPORT
+    expect:
+      decision: log_only
+      matchedPolicyId: log-slack-read
+
+  - name: a post in the first own channel is allowed
+    input:
+      agent: slack-agent
+      tool: slack.post_message
+      args:
+        channel: C0123SUPPORT
+        text: Hello
+    expect:
+      decision: allow
+      matchedPolicyId: allow-post-in-own-channels
+
+  - name: a post in the second own channel is allowed
+    input:
+      agent: slack-agent
+      tool: slack.post_message
+      args:
+        channel: C0456ALERTS
+        text: Hello
+    expect:
+      decision: allow
+      matchedPolicyId: allow-post-in-own-channels
+
+  - name: a post in any other channel needs a person
+    input:
+      agent: slack-agent
+      tool: slack.post_message
+      args:
+        channel: C0999GENERAL
+        text: Hello
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-posts
+
+  - name: a direct message needs a person
+    input:
+      agent: slack-agent
+      tool: slack.post_message
+      args:
+        channel: D0123DIRECT
+        text: Hello
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-posts
+
+  - name: a post without a channel needs a person
+    input:
+      agent: slack-agent
+      tool: slack.post_message
+      args:
+        text: Hello
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-posts
+
+  - name: the name of a channel is not its ID
+    input:
+      agent: slack-agent
+      tool: slack.post_message
+      args:
+        channel: support
+        text: Hello
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-posts
+
+  - name: a file upload needs a person
+    input:
+      agent: slack-agent
+      tool: slack.upload_file
+      args:
+        channel: C0123SUPPORT
+        path: report.pdf
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-file-upload
+
+  - name: deleting a message is blocked
+    input:
+      agent: slack-agent
+      tool: slack.delete_message
+      args:
+        channel: C0123SUPPORT
+        ts: "1700000000.000100"
+    expect:
+      decision: block
