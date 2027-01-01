@@ -45,7 +45,7 @@ python -m enforra test --policy policy-packs/payments-agent.yaml --cases policy-
 
 It reads the same files, prints the same results and uses the same exit codes: 0 when every case passes, 1 when a case fails or a file has a mistake. It has no `--folder`, `--junit`, `--json` or `--trace`.
 
-Version 0.4.0 on PyPI does not have the command yet. Until the next release, run it from a clone of this repository, after `python -m pip install -e packages/sdk-python`.
+It needs version 0.5.0 or newer: `python -m pip install --upgrade enforra`.
 
 ## Case File Format
 

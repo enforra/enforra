@@ -1,5 +1,13 @@
 # Changelog
 
+## Python 0.5.0 and audit log 0.3.2 — 2027-01-02
+
+`enforra` 0.5.0 for Python, `@enforra/local-audit` 0.3.2
+
+- **The keys of twelve more services are hidden in the audit log,** in Node and in Python, among them npm, PyPI, Hugging Face, Notion, Shopify, Grafana and SendGrid, and the addresses of Slack webhooks (@yug2814). The CLI, the SDK and the MCP package take the new version when you install them again.
+- **`python -m enforra test --policy <file> --cases <file>`** tries a policy with a file of cases, with the same files and results as the CLI (@yug2814).
+- **Editors and type checkers see the types** of the Python package (@yug2814).
+
 ## model-switch 0.1.1 — 2027-01-01, night
 
 `@enforra/model-switch` 0.1.1
