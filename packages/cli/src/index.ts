@@ -8,6 +8,7 @@ import {
 } from "@enforra/policy-simulator";
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
+import { runExplain } from "./explain.js";
 import { formatEventsCsv } from "./csv.js";
 import { JUnitReport } from "./junit.js";
 import { describeError } from "./errors.js";
@@ -99,6 +100,10 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
       return await runTest(args.slice(1), cwd, stdout, stderr);
     }
 
+    if (command === "explain") {
+      return await runExplain(args.slice(1), cwd, defaultPolicyPath, stdout);
+    }
+
     if (command === "report") {
       return await runReport(args.slice(1), cwd, stdout, stderr);
     }
@@ -142,7 +147,15 @@ function unknownCommand(command: string, subcommand = ""): string {
   }
   const prefix = children ? `${command} ` : "";
   const word = children ? subcommand : command;
-  const choices = children ?? ["init", "test", "report", "doctor", "help", ...subcommands.keys()];
+  const choices = children ?? [
+    "init",
+    "test",
+    "explain",
+    "report",
+    "doctor",
+    "help",
+    ...subcommands.keys()
+  ];
   const match = suggest(word, choices);
   return `Unknown command: ${prefix}${word}.` + (match ? ` Did you mean ${prefix}${match}?` : "");
 }
@@ -167,6 +180,8 @@ Commands:
                      --junit <file> writes a JUnit XML report
                      --folder <dir> tests YAML files in that folder only (no subfolders)
                      May be combined with --junit only
+  explain          Explain a policy decision without running the tool
+                     --agent <name> --tool <name> [--policy <file>] [--args <json>] [--context <json>]
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,

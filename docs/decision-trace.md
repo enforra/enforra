@@ -4,6 +4,25 @@ Decision trace explains why Enforra returned a policy decision for a tool call.
 
 It is useful when a policy author needs to understand why a tool call was allowed, blocked, marked as requiring approval, logged, or sent to the default decision.
 
+## Explain one call from the CLI
+
+From the repository root, try a refund of 20 against the starter policy:
+
+```bash
+npx @enforra/cli explain --policy policies/starter/support-agent.yaml \
+  --agent support-agent --tool stripe.refund --args '{"amount":20}'
+```
+
+The CLI prints `Decision: allow` and `Rule: allow-small-refunds`. The trace shows why the higher-priority rules missed. The amount exceeds neither 500 nor 50. Change it to 250 to see `require_approval`, or 501 to see `block`.
+
+- Supply `--agent` and `--tool`. Without `--policy`, the CLI reads `policies/enforra.yaml`.
+- Use JSON objects for `--args` and `--context`, for example `--context '{"environment":"production"}'`. Each defaults to `{}`.
+- Rules appear in evaluation order up to the first match. If none match, the CLI identifies the default. In observe mode it also shows the decision under enforcement.
+
+The command never invokes the tool or writes an audit log. A successful explanation exits with 0 for any decision, including a block. Invalid input or a policy that cannot load returns 1.
+
+Use sample data. The CLI masks recognized sensitive values in checks, but command history and trace output can still contain private data.
+
 ## What Trace Includes
 
 `evaluatePolicyWithTrace` returns the normal policy evaluation result plus a `trace` object.
@@ -79,7 +98,7 @@ Normal policy test output stays concise. When `--trace` is enabled, failed cases
 
 - Trace does not execute tool callbacks.
 - Trace does not test audit logging.
-- Trace is not redacted.
+- The raw trace returned by policy-core is not redacted.
 - Trace does not detect prompt injection.
 - Trace does not prove every application tool call is routed through Enforra.
 
