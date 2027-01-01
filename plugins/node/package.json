@@ -94,11 +94,11 @@
     "@langchain/langgraph": "^1.8.2",
     "@modelcontextprotocol/sdk": "^1.0.0",
     "@openai/agents": "0.25.0",
-    "@types/node": "^22.0.0",
-    "langchain": "1.6.14",
-    "tsup": "^8.5.0",
+    "@types/node": "^26.6.12",
+    "langchain": "1.6.16",
+    "tsup": "^9.0.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0",
+    "typescript": "^7.1.2",
     "zod": "^4.0.0"
   }
 }
