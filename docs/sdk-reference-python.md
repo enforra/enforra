@@ -92,6 +92,27 @@ All arguments are keyword arguments.
 
 `run_tool` gives back a `ToolExecutionResult`.
 
+## `arun_tool`
+
+For a tool that is an `async` function. It takes the same arguments as `run_tool` and gives back the same result, but it waits until the tool is done.
+
+```python
+async def refund_customer(amount: float) -> str:
+    call = await client.arun_tool(
+        tool_name="refund_customer",
+        args={"amount": amount},
+        handler=lambda: pay_back(amount),
+    )
+    return call.result if call.ok else f"Stopped by Enforra: {call.decision}, {call.reason}"
+```
+
+- The second event is written to the audit log when the tool is done, and not when it has started.
+- `handler` is a function, as with `run_tool`. `handler=pay_back(20)` without the `lambda` raises a `TypeError`, and nothing is written to the log.
+- A timeout such as `asyncio.wait_for` ends the tool with a `CancelledError`. It is written to the log as `failed`, and then raised again.
+- Many calls can wait at the same time, for example with `asyncio.gather`. The policy and the log file are read and written without `async`, which takes a moment for each call.
+
+Everything else on this page is the same for both.
+
 ## The result
 
 | Field                | Meaning                                                                                                                                   |
@@ -194,13 +215,13 @@ result = client.run_tool(
 print(result.ok, result.executed, result.status, result.error)  # False True failed disk full
 ```
 
-A `KeyboardInterrupt` or another error that is no `Exception` is written to the log, and then raised again.
+A `KeyboardInterrupt` or another error that is no `Exception`, such as the `CancelledError` of a timeout, is written to the log, and then raised again.
 
 **The audit log cannot be written.** `audit_failed` is `True`, `ok` is `False` and `error` has the message. For a tool that is allowed, the event is written before the handler runs. When that fails, the handler does not run: `status="failed"` and `executed=False`, and `reason` says so, for example `matched policy allow-small-refunds, but the tool did not run, because the audit log could not be written`. The message of the error itself stays in `error`, because it can name a folder of your server. When the event after the tool cannot be written, the tool has run all the same (`executed=True`), so do not run it again.
 
 **No agent is named.** When neither the client nor the call has an `agent`, `run_tool` raises a `ValueError`: `agent must be provided on the client or per run_tool call`. The policy is not evaluated, and the handler does not run.
 
-**The handler is an `async` function.** `run_tool` does not wait for it. It gives a `RuntimeWarning`, and the tool only runs when you await `result.result`. The audit log cannot say how it ended. Use a function that is not `async`, or run the coroutine inside the handler, for example with `asyncio.run(...)`.
+**The handler is an `async` function.** `run_tool` does not wait for it. It gives a `RuntimeWarning`, and the tool only runs when you await `result.result`. The audit log cannot say how it ended. Use [`arun_tool`](#arun_tool), which waits. In a program without a running event loop, `asyncio.run(...)` inside the handler helps too. Inside an agent a loop is often running, and then it ends with `asyncio.run() cannot be called from a running event loop`.
 
 ## Observe mode
 

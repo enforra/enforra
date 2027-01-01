@@ -72,11 +72,21 @@ For every argument and every field of the result, see the [Python SDK reference]
 - Evaluate `allow`, `block`, `require_approval`, and `log_only`
 - Support observe mode via `mode: observe` or `observe_only: true`
 - Write local JSONL audit events with redacted args and context
-- Provide a sync, typed `EnforraClient.run_tool(...)` API
+- Provide a typed `EnforraClient.run_tool(...)` API, and `arun_tool(...)` for tools that are `async` functions
 
 `run_tool` never raises an error of your tool. Look at `result.ok`, `result.executed` and `result.error`. If the audit log cannot be written, `result.audit_failed` is true. Together with `result.executed`, the tool has run all the same, so do not simply run it again.
 
 `run_tool` does not wait for async functions. With one, it warns, and the tool only runs when you await `result.result`.
+
+For a tool that is an `async` function, use `arun_tool`. It takes the same arguments and waits until the tool is done:
+
+```python
+result = await client.arun_tool(
+    tool_name="stripe.refund",
+    args={"amount": 20},
+    handler=lambda: pay_back(20),
+)
+```
 
 ## Supported Policy Fields
 
