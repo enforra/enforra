@@ -1,2 +1,2 @@
 enforra
-openai-agents
+openai-agents>=0.30.0
