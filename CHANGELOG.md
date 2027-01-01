@@ -1,5 +1,11 @@
 # Changelog
 
+## Python 0.3.0 — 2027-01-01, night
+
+`enforra` 0.3.0 for Python
+
+- **`EnforraClient(policy=...)`** takes the rules themselves, as a dict or as a text in YAML, for example from a database or next to a test. They are checked like those of a file, and copied, so a later change to the dict does not reach the client (@yug2814).
+
 ## CLI 0.8.0 — 2027-01-01, night
 
 `@enforra/cli` 0.8.0
