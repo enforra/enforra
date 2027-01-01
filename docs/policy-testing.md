@@ -147,6 +147,18 @@ pnpm policy:test:all
 
 The simulator command exits with a non-zero code if any test fails, making it CI-safe and blocking merges on broken configurations.
 
+### Publish JUnit results
+
+To show individual cases in your CI test view, run the CLI on one policy and configure your build to collect `report.xml` as a JUnit report even when the command fails.
+
+```bash
+npx @enforra/cli test --policy policy-packs/email-agent.yaml --cases policy-packs/email-agent.cases.yaml --junit report.xml
+```
+
+The CLI writes the file relative to the working directory and replaces an existing report. Each case uses the tool name as its class and the case name as its test name. Failed cases include the differences between expected and actual results.
+
+The command still prints its usual output and exits with 0 when every case passes or 1 when a case fails. You can combine `--junit` with `--json` or `--trace`. A report requires a completed test run, so check the console if the policy or cases cannot load.
+
 ## Direct Runner Usage
 
 The root scripts build `@enforra/policy-simulator` and run the compiled local CLI:

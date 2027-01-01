@@ -9,6 +9,7 @@ import {
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { formatEventsCsv } from "./csv.js";
+import { formatJUnit } from "./junit.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
@@ -163,6 +164,7 @@ Commands:
                      --force
   test             Run policy tests
                      --policy <file>, --cases <file>, --trace, --json
+                     --junit <file> writes a JUnit XML report
                      --folder <dir> alone tests YAML files in that folder only (no subfolders)
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
@@ -231,13 +233,15 @@ async function runTest(
   const options = parseOptions(args, {
     commandName: "test",
     flags: ["--trace", "--json"],
-    values: ["--policy", "--cases", "--folder"]
+    values: ["--policy", "--cases", "--folder", "--junit"]
   });
   const folder = options.values.get("--folder");
   if (folder !== undefined) {
     if (!folder) throw new Error("--folder requires a directory");
     if (options.values.size > 1 || options.flags.size > 0) {
-      throw new Error("--folder cannot be combined with --policy, --cases, --trace or --json.");
+      throw new Error(
+        "--folder cannot be combined with --policy, --cases, --junit, --trace or --json."
+      );
     }
     return runTestFolder(resolveCliPath(cwd, folder), stdout);
   }
@@ -260,6 +264,19 @@ async function runTest(
         stderr.error(`${failedResult.name}: ${error}`);
       }
     }
+  }
+
+  const junit = options.values.get("--junit");
+  if (junit !== undefined) {
+    const reportPath = resolveCliPath(cwd, junit);
+    if (await pathExists(reportPath)) {
+      const report = await stat(reportPath);
+      const inputs = await Promise.all([stat(policyPath), stat(casesPath)]);
+      if (inputs.some((input) => input.dev === report.dev && input.ino === report.ino)) {
+        throw new Error("--junit must not overwrite the policy or cases file.");
+      }
+    }
+    await writeFile(reportPath, formatJUnit(result), "utf8");
   }
 
   return result.passed ? 0 : 1;
