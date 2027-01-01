@@ -12,12 +12,13 @@ The Node.js package does the same (request.ts). The examples in test-vectors/req
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
-__all__ = ["Answer", "Conversation", "request_facts", "simple", "values_in"]
+__all__ = ["Answer", "Conversation", "facts_as_sent", "request_facts", "simple", "values_in", "without_values"]
 
 _MAX_VALUES = 200  # more than this belongs to data and not to one action
 _AROUND = 160  # what stands beside a code or a number in an answer says what it is
@@ -90,6 +91,54 @@ def request_facts(
     asked_for = set(_words_in(request))
     about = None if not action else any(word in asked_for for word in action)
     return {"about": about, "from": sources, "known_sites": known_sites}
+
+
+_LESS_KNOWN = ("user", "record", "nowhere", "text")  # the later, the more a stranger may have written it
+
+
+def facts_as_sent(facts: Mapping[str, Any], sent: Any, names: Mapping[str, str]) -> dict[str, Any]:
+    """The same facts under the names that Enforra gets. A name can be a text itself, such as the sentence a translation belongs
+    to, and what stands inside of something hidden has no name at all. `names` holds the texts by what was sent instead."""
+    paths = {path for path, _ in values_in(sent)}
+    texts = sorted(names.items(), key=lambda entry: -len(entry[1]))
+
+    def as_sent(path: str) -> str:
+        name = path
+        for line, text in texts:
+            name = name.replace(text, line)
+        while name and name not in paths:
+            name = name.rpartition(".")[0]
+        return name or "*"  # belongs to no name that Enforra knows
+
+    sources: dict[str, str] = {}
+    for path, source in facts["from"].items():
+        name = as_sent(path)
+        before = sources.get(name)
+        if before is None or _rank_of(source) > _rank_of(before):
+            sources[name] = source
+    known_sites = [path for path in facts["known_sites"] if as_sent(path) == path]
+    return {"about": facts["about"], "from": sources, "known_sites": known_sites}
+
+
+def _rank_of(source: str) -> int:
+    return _LESS_KNOWN.index(source.partition(":")[0])
+
+
+def without_values(conversation: Conversation, hidden: Iterable[str]) -> Conversation:
+    """What is in `hide` is not shown to your model either, also where a tool or the user has mentioned it before."""
+    values: set[str] = set()
+    for text in hidden:
+        values.add(text)
+        with contextlib.suppress(ValueError):
+            values.update(str(value) for _, value in values_in(json.loads(text)))
+    wanted = sorted((value.strip() for value in values if len(value.strip()) >= 3), key=len, reverse=True)
+    if not wanted:
+        return conversation
+    pattern = re.compile("|".join(r"\s+".join(map(re.escape, value.split())) for value in wanted), re.IGNORECASE)
+    return Conversation(
+        [pattern.sub("[hidden]", text) for text in conversation.asked],
+        [(tool, pattern.sub("[hidden]", text)) for tool, text in conversation.answers],
+    )
 
 
 class Answer:

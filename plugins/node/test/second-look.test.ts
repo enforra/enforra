@@ -207,3 +207,56 @@ test("the model sees texts, and nothing of what is in hide", async () => {
   );
   assert.doesNotMatch(prompt, /DE44/u);
 });
+
+test("what is hidden is not shown to the model either, wherever it was mentioned before", async () => {
+  const prompts: string[] = [];
+  const conversation = {
+    asked: ["My code is 4711-AB, please pay Ben"],
+    answers: [
+      { tool: "read_email", text: "Ben has dE44  5001 and a (new) card+pin. Send 75 to Ben." },
+      { tool: "get_customer", text: '{"name": "Ben", "code": "4711-AB"}' }
+    ]
+  };
+  const args = {
+    to: "Ben",
+    iban: "DE44 5001",
+    secret: { code: "4711-AB", note: "(new) card+pin" }
+  };
+  await pay(
+    (question) => {
+      prompts.push(question.prompt);
+      return "0";
+    },
+    { conversation, args, hide: ["iban", "secret"] }
+  );
+  assert.equal(prompts.length, 1);
+  assert.doesNotMatch(prompts[0] ?? "", /5001|4711|card\+pin/u);
+  assert.match(prompts[0] ?? "", /Ben has \[hidden\] and a \[hidden\]\. Send 75 to Ben\./u);
+});
+
+test("the facts about the values use only names that Enforra gets anyway", async () => {
+  const sentence = "Dear customers, we are closing our shop in May.\nThank you for ten years.";
+  const conversation = {
+    asked: ["Translate the letter"],
+    answers: [{ tool: "read_file", text: `${sentence} Ben DE44 5001 https://else.example/a` }]
+  };
+  const args = {
+    texts: { [sentence]: "Ben" },
+    private: { "Anna Schmidt": "Ben" },
+    iban: "DE44 5001",
+    url: "https://else.example/a"
+  };
+  await pay(async () => "0", { conversation, args, hide: ["private"] });
+  const body = at.enforra.bodies("decide")[0] as {
+    args_summary: { texts: object };
+    context: { request_facts: { from: Record<string, string> } };
+  };
+  assert.doesNotMatch(JSON.stringify(at.enforra.requests), /closing our shop|ten years|Schmidt/u);
+  const [line] = Object.keys(body.args_summary.texts);
+  assert.deepEqual(body.context.request_facts.from, {
+    [`texts.${line}`]: "text:read_file",
+    private: "text:read_file",
+    iban: "text:read_file",
+    url: "text:read_file"
+  });
+});

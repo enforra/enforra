@@ -236,3 +236,73 @@ export function requestFacts(
     known_sites: knownSites
   };
 }
+
+/** The more a source says about a stranger, the more it counts when several values share one name. */
+const LESS_KNOWN = ["user", "record", "nowhere", "text"];
+const rankOf = (source: string): number => LESS_KNOWN.indexOf(source.replace(/:.*$/su, ""));
+
+/**
+ * The same facts under the names that Enforra gets. A name can be a text itself, such as the sentence a translation belongs to, and
+ * what stands inside of something hidden has no name at all. `names` holds the texts by what was sent instead (texts.ts).
+ */
+export function factsAsSent(
+  { about, from, known_sites: knownSites }: RequestFacts,
+  sent: unknown,
+  names: ReadonlyMap<string, string>
+): RequestFacts {
+  const paths = new Set([...valuesIn(sent)].map(([path]) => path));
+  const texts = [...names].sort(([, one], [, other]) => other.length - one.length);
+  const asSent = (path: string): string => {
+    let name = texts.reduce((soFar, [line, text]) => soFar.replaceAll(text, () => line), path);
+    while (name !== "" && !paths.has(name))
+      name = name.slice(0, Math.max(0, name.lastIndexOf(".")));
+    return name || "*"; // belongs to no name that Enforra knows
+  };
+  const sources: RequestFacts["from"] = {};
+  for (const [path, source] of Object.entries(from)) {
+    const name = asSent(path);
+    const before = sources[name];
+    if (before === undefined || rankOf(source) > rankOf(before)) sources[name] = source;
+  }
+  return { about, from: sources, known_sites: knownSites.filter((path) => asSent(path) === path) };
+}
+
+/** What is in `hide` is not shown to the customer's model either, also where a tool or the user has mentioned it before. */
+export function withoutValues(
+  { asked, answers }: Conversation,
+  hidden: readonly string[]
+): Conversation {
+  const values = [
+    ...new Set(
+      hidden.flatMap((text) => {
+        try {
+          return [
+            text,
+            ...[...valuesIn(JSON.parse(text) as unknown)].map(([, value]) => String(value))
+          ];
+        } catch {
+          return [text];
+        }
+      })
+    )
+  ]
+    .filter((value) => value.trim().length >= 3)
+    .sort((one, other) => other.length - one.length);
+  if (values.length === 0) return { asked, answers };
+  const pattern = new RegExp(
+    values
+      .map((value) =>
+        value
+          .trim()
+          .replace(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`)
+          .replace(/\s+/gu, String.raw`\s+`)
+      )
+      .join("|"),
+    "giu"
+  );
+  const cut = (text: string): string => text.replace(pattern, "[hidden]");
+  return {
+    asked: asked.map(cut),
+    answers: answers.map(({ tool, text }) => ({ tool, text: cut(text) }))
+  };
+}

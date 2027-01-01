@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Enforra, type CloudDecisionWaitResult, type CloudGuardResult } from "./sdk.js";
 import { factsAbout } from "./facts.js";
-import { requestFacts, type Conversation } from "./request.js";
+import { factsAsSent, requestFacts, withoutValues, type Conversation } from "./request.js";
 import { factsAboutScripts, type Script } from "./scripts.js";
 import { questionAbout, takeSecondLook, type SecondLook } from "./second-look.js";
 import { fingerprint, Keeper, placeholdersIn, sameName } from "./texts.js";
@@ -340,7 +340,7 @@ export class Guard {
           ...(conversation
             ? {
                 request_facts: {
-                  ...requestFacts(before as Args, conversation),
+                  ...factsAsSent(requestFacts(before as Args, conversation), sent, keeper.names),
                   ...(secondLook ? { second_look: "ready" } : {})
                 }
               }
@@ -405,8 +405,14 @@ export class Guard {
     }
     if (conversation === undefined || conversation.answers.length === 0) return undefined;
     return () => {
-      const shown = new Keeper(this.#apiKey, this.#hide, this.#send).sent(args, "", true) as Args;
-      return takeSecondLook(ask, questionAbout(toolName, shown, conversation), signal);
+      // Everything is open here except for what is in `hide`.
+      const keeper = new Keeper(this.#apiKey, this.#hide, this.#send);
+      const shown = keeper.sent(args, "", true) as Args;
+      return takeSecondLook(
+        ask,
+        questionAbout(toolName, shown, withoutValues(conversation, keeper.kept)),
+        signal
+      );
     };
   }
 

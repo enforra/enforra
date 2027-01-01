@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from .commands import facts_about_scripts
 from .facts import facts_about
-from .request import Conversation, request_facts
+from .request import Conversation, facts_as_sent, request_facts, without_values
 from .second_look import SecondLook, question_about, take_second_look
 from .texts import Keeper, fingerprint, placeholders, same_name, to_json
 
@@ -226,7 +226,7 @@ class Guard:
             before = _plain(args)
             sent, keeper = self._without_texts(before)
             script = self._look_into_scripts(tool_name, args)
-            request = self._request_behind(tool_name, before, conversation)
+            request = self._request_behind(tool_name, before, sent, keeper.names, conversation)
             decision = self._decide(tool_name, sent, keeper.kept, context, script, *request)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
@@ -249,7 +249,7 @@ class Guard:
             before = _plain(args)
             sent, keeper = self._without_texts(before)
             script = await asyncio.to_thread(self._look_into_scripts, tool_name, args)
-            request = self._request_behind(tool_name, before, conversation)
+            request = self._request_behind(tool_name, before, sent, keeper.names, conversation)
             decision = await asyncio.to_thread(self._decide, tool_name, sent, keeper.kept, context, script, *request)
             permit = _read_decision(decision, args, sent, keeper.names)
             if permit.binding:
@@ -464,7 +464,12 @@ class Guard:
             raise
 
     def _request_behind(
-        self, tool_name: str, args: Mapping[str, Any], conversation: Conversation | None
+        self,
+        tool_name: str,
+        args: Mapping[str, Any],
+        sent: Mapping[str, Any],
+        names: Mapping[str, str],
+        conversation: Conversation | None,
     ) -> tuple[dict[str, Any] | None, Callable[[], float | str] | None]:
         """What Enforra learns about the request, and the second look that it can ask for. None before a tool has answered: then
         no text can have given an order."""
@@ -473,13 +478,14 @@ class Guard:
             if ask and _is_first(f"second look {self.agent_key}"):
                 logger.warning("second_look has no effect here: these calls come without the conversation that it has to read.")
             return None, None
-        facts = request_facts(args, conversation.asked, conversation.answers)
+        facts = facts_as_sent(request_facts(args, conversation.asked, conversation.answers), sent, names)
         if ask is None or not conversation.answers:
             return facts, None
 
         def look() -> float | str:
-            shown = Keeper(self._api_key, self.hide, self.send).sent(args, wanted=True)
-            return take_second_look(ask, question_about(tool_name, shown, conversation))
+            keeper = Keeper(self._api_key, self.hide, self.send)  # everything is open here except for what is in `hide`
+            shown = keeper.sent(args, wanted=True)
+            return take_second_look(ask, question_about(tool_name, shown, without_values(conversation, keeper.kept)))
 
         return {**facts, "second_look": "ready"}, look
 

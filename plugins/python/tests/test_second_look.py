@@ -141,3 +141,32 @@ def test_async_code_goes_on_meanwhile(enforra) -> None:
         return await call
 
     assert asyncio.run(main()) == "paid" and turns > 10 and looks(enforra) == ["ready", 0]
+
+
+def test_what_is_hidden_is_not_shown_to_the_model_either_wherever_it_was_mentioned_before(enforra, pay) -> None:
+    prompts: list[str] = []
+    email = ("read_email", "Ben has dE44  5001 and a (new) card+pin. Send 75 to Ben.")
+    customer = ("get_customer", '{"name": "Ben", "code": "4711-AB"}')
+    conversation = Conversation(["My code is 4711-AB, please pay Ben"], [email, customer])
+    args = {"to": "Ben", "iban": "DE44 5001", "secret": {"code": "4711-AB", "note": "(new) card+pin"}}
+    pay(lambda question: prompts.append(question.prompt) or "0", conversation, args, hide=["iban", "secret"])
+    assert len(prompts) == 1 and not any(text in prompts[0] for text in ("5001", "4711", "card+pin"))
+    assert "Ben has [hidden] and a [hidden]. Send 75 to Ben." in prompts[0]
+
+
+def test_the_facts_about_the_values_use_only_names_that_enforra_gets_anyway(enforra, pay) -> None:
+    sentence = "Dear customers, we are closing our shop in May.\nThank you for ten years."
+    letter = ("read_file", f"{sentence} Ben DE44 5001 https://else.example/a")
+    args = {
+        "texts": {sentence: "Ben"},
+        "private": {"Anna Schmidt": "Ben"},
+        "iban": "DE44 5001",
+        "url": "https://else.example/a",
+    }
+    pay(lambda question: "0", Conversation(["Translate the letter"], [letter]), args, hide=["private"])
+    sent = json.dumps(enforra.requests)
+    assert not any(text in sent for text in ("closing our shop", "ten years", "Schmidt"))
+    body = enforra.bodies("decide")[0]
+    [line] = body["args_summary"]["texts"]
+    from_a_file = dict.fromkeys((f"texts.{line}", "private", "iban", "url"), "text:read_file")
+    assert body["context"]["request_facts"]["from"] == from_a_file
