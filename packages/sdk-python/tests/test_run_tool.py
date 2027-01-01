@@ -137,3 +137,18 @@ def test_says_that_it_does_not_wait_for_an_async_function(tmp_path: Path) -> Non
         result = client_in(tmp_path).run_tool(tool_name="refund", args={}, handler=refund)
     assert result.result is not None
     result.result.close()  # type: ignore[attr-defined]
+
+
+def test_the_log_stays_in_its_folder_when_the_program_goes_to_another_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "policy.yaml").write_text(POLICY, encoding="utf-8")
+    (tmp_path / "other").mkdir()
+    monkeypatch.chdir(tmp_path)
+    client = EnforraClient(policy_path="policy.yaml", audit_path="audit.jsonl", agent="support")
+    client.run_tool(tool_name="refund", args={}, handler=lambda: 1)
+    monkeypatch.chdir(tmp_path / "other")
+    client.run_tool(tool_name="refund", args={}, handler=lambda: 1)
+
+    assert len(events(tmp_path)) == 4
+    assert list((tmp_path / "other").iterdir()) == []

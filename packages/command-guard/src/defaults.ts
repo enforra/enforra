@@ -185,11 +185,29 @@ export const DEFAULT_SENSITIVE_PATHS = [
 
 export const SENSITIVE_FILE_BASENAMES = [
   ".env",
+  ".envrc",
   "id_rsa",
   "id_ed25519",
+  "id_ecdsa",
+  "id_dsa",
   ".npmrc",
   ".pypirc",
-  "kubeconfig"
+  ".netrc",
+  "_netrc",
+  ".git-credentials",
+  ".pgpass",
+  ".my.cnf",
+  ".vault-token",
+  ".bash_history",
+  ".zsh_history",
+  "kubeconfig",
+  "terraform.tfstate"
+];
+
+export const SENSITIVE_FILE_PATTERNS: readonly RegExp[] = [
+  // `.env.production` has the same secrets as `.env`. Files with one of these four endings are made to be shared.
+  /^\.env\.(?!(?:example|sample|template|dist)$)/i,
+  /\.(?:pem|key|p12|pfx|ppk|jks|keystore)$/i
 ];
 
 export const SENSITIVE_DIRECTORY_NAMES = [".ssh", ".aws", ".azure"];
@@ -199,7 +217,11 @@ export const SENSITIVE_PROVIDER_PATHS = [
   { name: "shadow", parent: "etc" },
   { name: "credentials", parent: "aws" },
   { name: "credentials", parent: ".aws" },
-  { name: "gcloud", parent: ".config" }
+  { name: "gcloud", parent: ".config" },
+  { name: "hosts.yml", parent: "gh" },
+  { name: "config", parent: ".kube" },
+  { name: "config.json", parent: ".docker" },
+  { name: "environ", parent: "self" }
 ];
 
 // ─── Infrastructure Defaults ────────────────────────────────────────────────

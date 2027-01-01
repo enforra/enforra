@@ -107,7 +107,10 @@ class PolicyEvaluationResult:
 
 def load_policy_file(path: str | Path) -> PolicyFile:
     source = Path(path).read_text(encoding="utf-8")
-    return parse_policy_yaml(source)
+    try:
+        return parse_policy_yaml(source)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from None
 
 
 def parse_policy_yaml(source: str) -> PolicyFile:
