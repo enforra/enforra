@@ -1,0 +1,88 @@
+version: 1
+cases:
+  - name: reading email is allowed and logged
+    input:
+      agent: email-agent
+      tool: email.read
+      args:
+        folder: inbox
+    expect:
+      decision: log_only
+      matchedPolicyId: log-email-read
+
+  - name: a draft is allowed
+    input:
+      agent: email-agent
+      tool: email.create_draft
+      args:
+        to: kim@example.com
+        subject: Hello
+    expect:
+      decision: allow
+      matchedPolicyId: allow-email-draft
+
+  - name: email to colleagues is allowed
+    input:
+      agent: email-agent
+      tool: email.send
+      args:
+        to: kim@example.com
+      context:
+        recipients_are_internal: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-internal-email
+
+  - name: email to anybody else needs a person
+    input:
+      agent: email-agent
+      tool: email.send
+      args:
+        to: someone@other.org
+      context:
+        recipients_are_internal: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-email
+
+  - name: email without any context needs a person
+    input:
+      agent: email-agent
+      tool: email.send
+      args:
+        to: kim@example.com
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-email
+
+  - name: the text "true" is not a yes
+    input:
+      agent: email-agent
+      tool: email.send
+      args:
+        to: kim@example.com
+      context:
+        recipients_are_internal: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-email
+
+  - name: the model cannot claim that the recipients are internal
+    input:
+      agent: email-agent
+      tool: email.send
+      args:
+        to: someone@other.org
+        recipients_are_internal: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-email
+
+  - name: deleting email is blocked
+    input:
+      agent: email-agent
+      tool: email.delete
+      args:
+        id: msg_1
+    expect:
+      decision: block

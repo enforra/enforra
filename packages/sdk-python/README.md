@@ -62,6 +62,8 @@ result = client.run_tool(
 print(result.decision, result.executed)  # require_approval False
 ```
 
+For every argument and every field of the result, see the [Python SDK reference](https://github.com/enforra/enforra/blob/main/docs/sdk-reference-python.md).
+
 ## Features
 
 - Load local YAML policies with `version: 1`
