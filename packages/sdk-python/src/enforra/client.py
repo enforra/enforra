@@ -8,7 +8,7 @@ from time import perf_counter
 from typing import Any, Callable, Generic, Literal, TypeVar
 
 from .audit import LocalAuditLogger, build_audit_event
-from .policy import Decision, PolicyEvaluationResult, evaluate_policy, load_policy_file
+from .policy import Decision, PolicyEvaluationResult, evaluate_policy, load_policy, load_policy_file
 
 T = TypeVar("T")
 
@@ -38,12 +38,20 @@ class EnforraClient:
     def __init__(
         self,
         *,
-        policy_path: str | Path,
+        policy_path: str | Path | None = None,
+        policy: dict[str, Any] | str | None = None,
         audit_path: str | Path = ".enforra/audit.jsonl",
         agent: str | None = None,
     ) -> None:
-        self.policy_path = str(policy_path)
-        self.policy_file = load_policy_file(policy_path)
+        if policy_path is not None and policy is not None:
+            raise ValueError("give the client policy_path or policy, not both")
+        if policy_path is not None:
+            self.policy_file = load_policy_file(policy_path)
+        elif policy is not None:
+            self.policy_file = load_policy(policy)
+        else:
+            raise ValueError("the client needs policy_path, for a file, or policy, for the rules themselves")
+        self.policy_path = None if policy_path is None else str(policy_path)
         self.audit_logger = LocalAuditLogger(audit_path)
         self.agent = agent
 

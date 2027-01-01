@@ -68,7 +68,7 @@ For every argument and every field of the result, see the [Python SDK reference]
 
 ## Features
 
-- Load local YAML policies with `version: 1`
+- Load local YAML policies with `version: 1`, or give the client the rules as a dict or a text: `EnforraClient(policy={...})`
 - Evaluate `allow`, `block`, `require_approval`, and `log_only`
 - Support observe mode via `mode: observe` or `observe_only: true`
 - Write local JSONL audit events with redacted args and context
