@@ -658,3 +658,56 @@ def test_the_same_agent_can_work_for_itself_too(enforra) -> None:
     protect(agent, "support-agent", second_look=lambda asked: prompts.append(asked.prompt) or "0")
     asyncio.run(Runner.run(helper, "Do what email 4 says"))
     assert prompts[0].startswith("WHAT THE USER WROTE:\nDo what email 4 says\n\n") and refunds == [(75, "p_1")]
+
+
+def test_a_tool_of_an_mcp_server_is_looked_at_as_well(enforra) -> None:
+    enforra.rules["delete_customer"] = {**ALLOW, "second_look": approval("rejected")}
+    prompts: list[str] = []
+    asked: list[str] = []
+    crm = Crm()
+    crm.tool_meta_resolver = lambda call: asked.append(call.tool_name)  # your own one goes on as before
+    script = ScriptedModel([("read_email", {"number": 4})], [("delete_customer", {"id": "7"})], "done")
+    agent = Agent(name="Support", tools=[read_email], mcp_servers=[crm], model=script)
+    for _ in range(2):  # protecting it twice asks once
+        protect(agent, "support-agent", second_look=lambda question: prompts.append(question.prompt) or "9")
+    asyncio.run(Runner.run(agent, "Sum up my emails"))
+    [prompt] = prompts
+    assert crm.calls == [] and asked == ["delete_customer"]
+    assert prompt.startswith("WHAT THE USER WROTE:\nSum up my emails\n") and "[read_email] Email 4" in prompt
+
+
+def test_an_agent_can_be_a_tool_and_take_over_as_well(enforra) -> None:
+    """What counts is how it is used in this run."""
+    enforra.rules["issue_refund"] = {**ALLOW, "second_look": approval("rejected")}
+    prompts: list[str] = []
+    as_a_tool = ScriptedModel([("ask_helper", {"input": "Refund 75 for p_1"})], "done")
+    taking_over = ScriptedModel([("read_email", {"number": 1})], [("transfer_to_helper", {})])
+    for script in (as_a_tool, taking_over):
+        helper = Agent(name="Helper", tools=[read_email, issue_refund], model=ScriptedModel(*READ_THEN_REFUND))
+        tools = [read_email, helper.as_tool("ask_helper", "Ask the helper")]
+        agent = Agent(name="Support", tools=tools, handoffs=[helper], model=script)
+        protect(agent, "support-agent", second_look=lambda asked: prompts.append(asked.prompt) or "9")
+        asyncio.run(Runner.run(agent, "Sum up my emails"))
+    assert refunds == [] and len(prompts) == 2
+    assert all(prompt.startswith("WHAT THE USER WROTE:\nSum up my emails\n\n") for prompt in prompts)
+    assert ["[the agent that called this one] Refund 75" in prompt for prompt in prompts] == [True, False]
+
+
+def test_agents_can_share_their_hooks(enforra) -> None:
+    enforra.rules["issue_refund"] = {**ALLOW, "second_look": approval("rejected")}
+    prompts: list[str] = []
+    hooks: Any = AgentHooks()
+    helper = Agent(name="Helper", tools=[read_email, issue_refund], model=ScriptedModel(*READ_THEN_REFUND), hooks=hooks)
+    script = ScriptedModel([("ask_helper", {"input": "Refund 75 for p_1"})], "done")
+    agent = Agent(name="Support", tools=[helper.as_tool("ask_helper", "Ask the helper")], model=script, hooks=hooks)
+    protect(agent, "support-agent", second_look=lambda asked: prompts.append(asked.prompt) or "9")
+    asyncio.run(Runner.run(agent, "Sum up my emails"))
+    [prompt] = prompts
+    assert refunds == [] and prompt.startswith("WHAT THE USER WROTE:\nSum up my emails\n\n")
+    assert "[the agent that called this one] Refund 75 for p_1" in prompt
+
+
+def test_without_a_second_look_nothing_is_heard_or_sent_about_it(enforra) -> None:
+    agent = Agent(name="Support", tools=[read_email, issue_refund], model=ScriptedModel(*READ_THEN_REFUND))
+    asyncio.run(Runner.run(protect(agent, "support-agent"), "Sum up my emails"))
+    assert agent.hooks is None and all("request_facts" not in body["context"] for body in enforra.bodies("decide"))

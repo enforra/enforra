@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Iterable, Iterator, Mapping
+from contextvars import ContextVar
 from typing import Any, TypeGuard
 
 from agents import Agent, AgentHooks, FunctionTool, ToolGuardrailFunctionOutput, ToolInputGuardrail, ToolInputGuardrailData
@@ -37,14 +38,12 @@ def protect(agent: Agent[Any], agent_key: str | None = None, *, unchecked: Itera
         member.tools = [_guarded(tool, guard) if _is_checkable(tool) else tool for tool in member.tools]
         for server in member.mcp_servers:
             _guard_server(server, guard)
-    speaking = {id(member) for member in _team(agent, with_tools=False)}
-    for member in team:
         if guard.second_look and isinstance(member, Agent):
-            _listen(member, is_a_tool=id(member) not in speaking)
+            _listen(member)
     return agent
 
 
-def _team(agent: AgentBase[Any], with_tools: bool = True) -> Iterator[AgentBase[Any]]:
+def _team(agent: AgentBase[Any]) -> Iterator[AgentBase[Any]]:
     """The agent and every agent it can hand work to, as a handoff or as a tool."""
     seen: set[int] = set()
     todo = [agent]
@@ -55,8 +54,7 @@ def _team(agent: AgentBase[Any], with_tools: bool = True) -> Iterator[AgentBase[
         seen.add(id(member))
         yield member
         partners = [_agent_behind(handoff) for handoff in getattr(member, "handoffs", ())]
-        if with_tools:
-            partners += [_agent_behind(tool) for tool in member.tools if _is_agent(tool)]
+        partners += [_agent_behind(tool) for tool in member.tools if _is_agent(tool)]
         todo += [partner for partner in partners if partner]
 
 
@@ -91,21 +89,50 @@ def _not_checkable(member: AgentBase[Any]) -> Iterator[str]:
 # The conversation ----------------------------------------------------------------------------------------------------
 
 
-def _listen(member: Agent[Any], is_a_tool: bool) -> None:
-    """Right before each question to the model, the SDK shows its hooks what the model gets. Your own hooks stay as they are."""
+class _Run:
+    """What the models of one run have got last. An agent and the agents that are its tools share the usage of the run."""
+
+    def __init__(self) -> None:
+        self.above: list[Any] = []  # the agent that speaks with the user
+        self.below: dict[int, list[Any]] = {}  # each agent that works as a tool right now, by its id
+        self.open_agent_tools = 0
+
+
+def _run_of(context: Any) -> _Run:
+    return vars(context.usage).setdefault("enforra_run", _Run())
+
+
+# The call of an MCP tool that comes next. A server does not learn for which agent it works.
+_mcp_call: ContextVar[Any] = ContextVar("enforra_mcp_call", default=None)
+
+
+def _listen(member: Agent[Any]) -> None:
+    """Right before each question to the model, the SDK shows its hooks what the model gets. Your own hooks stay as they are, and
+    several agents can share them."""
     hooks = member.hooks = member.hooks or AgentHooks()
-    original = getattr(hooks.on_llm_start, "enforra_original", hooks.on_llm_start)
+    if hasattr(hooks.on_llm_start, "enforra"):
+        return
+    asked, started, ended = hooks.on_llm_start, hooks.on_tool_start, hooks.on_tool_end
 
     async def on_llm_start(context: Any, agent: Any, system_prompt: Any, input_items: Any) -> None:
-        # Every context of a run has the same usage, also that of a tool and of an agent that is a tool.
-        if is_a_tool:
-            vars(context.usage).setdefault("enforra_heard", {})[id(agent)] = list(input_items)
+        run = _run_of(context)
+        if run.open_agent_tools == 0:
+            run.above, run.below = list(input_items), {}
         else:
-            vars(context.usage)["enforra_heard"] = {None: list(input_items)}
-        await original(context, agent, system_prompt, input_items)
+            run.below[id(agent)] = [*run.below.get(id(agent), ()), *input_items]  # it can be called twice at once
+        await asked(context, agent, system_prompt, input_items)
 
-    on_llm_start.enforra_original = original  # type: ignore[attr-defined]
-    hooks.on_llm_start = on_llm_start  # type: ignore[method-assign]
+    async def on_tool_start(context: Any, agent: Any, tool: Any) -> None:
+        _run_of(context).open_agent_tools += _is_agent(tool)
+        await started(context, agent, tool)
+
+    async def on_tool_end(context: Any, agent: Any, tool: Any, result: Any) -> None:
+        run = _run_of(context)
+        run.open_agent_tools = max(0, run.open_agent_tools - _is_agent(tool))
+        await ended(context, agent, tool, result)
+
+    on_llm_start.enforra = True  # type: ignore[attr-defined]
+    hooks.on_llm_start, hooks.on_tool_start, hooks.on_tool_end = on_llm_start, on_tool_start, on_tool_end  # type: ignore[method-assign]
 
 
 def _conversation(context: Any, agent: Any) -> Conversation | None:
@@ -114,10 +141,13 @@ def _conversation(context: Any, agent: Any) -> Conversation | None:
     An agent that is a tool of another one hears only that one, and its words can come out of an email. So they count as
     something that was read, after everything that the other agent has read itself.
     """
-    heard = vars(context.usage).get("enforra_heard", {}) if getattr(context, "usage", None) else {}
-    above, own = (_read(heard[key]) if key in heard else None for key in (None, id(agent)))
-    if above is None or own is None:
-        return above or own
+    run = vars(context.usage).get("enforra_run") if getattr(context, "usage", None) else None
+    if run is None:
+        return None
+    above = _read(run.above)
+    if id(agent) not in run.below:
+        return above
+    own = _read(run.below[id(agent)])
     told = [("the agent that called this one", text) for text in own.asked]
     return Conversation(above.asked, [*above.answers, *told, *own.answers])
 
@@ -244,8 +274,13 @@ def _guard_server(server: Any, guard: Guard) -> None:
             return await call_tool(tool_name, None if arguments is None else effective, *more, **options)
 
         context = {"mcp_server_key": name, "mcp_server_name": name, "mcp_tool": tool_name[:256]}
+        call = _mcp_call.get()
+        _mcp_call.set(None)
+        conversation = _conversation(call, getattr(call, "agent", None)) if call else None
         try:
-            return await guard.arun(tool_name, arguments or {}, execute, context=context, failure=_mcp_failure)
+            return await guard.arun(
+                tool_name, arguments or {}, execute, context=context, failure=_mcp_failure, conversation=conversation
+            )
         except Blocked as blocked:
             return _mcp_error(str(blocked))
 
@@ -263,6 +298,17 @@ def _guard_server(server: Any, guard: Guard) -> None:
         guard.register(described, watch=True)
         return tools
 
+    resolver = getattr(server, "tool_meta_resolver", None)
+    resolver = getattr(resolver, "enforra_original", resolver)
+
+    def resolve(call: Any) -> Any:
+        """The SDK asks this right before call_tool(), and tells it for which run. Your own resolver goes on as before."""
+        _mcp_call.set(call.run_context)
+        return resolver(call) if resolver else None
+
+    if guard.second_look:
+        resolve.enforra_original = resolver  # type: ignore[attr-defined]
+        server.tool_meta_resolver = resolve
     guarded_call_tool.enforra_original = call_tool  # type: ignore[attr-defined]
     guarded_call_tool.enforra_agent_key = guard.agent_key  # type: ignore[attr-defined]
     learning_list_tools.enforra_original = list_tools  # type: ignore[attr-defined]
