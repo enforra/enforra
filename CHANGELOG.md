@@ -1,5 +1,19 @@
 # Changelog
 
+## Plugins 0.5.0 — 2027-01-01
+
+`enforra-guard` for Python and `@enforra/guard` for Node.js. The plugin for Claude Code and Codex stays at 0.3.1.
+
+**The second look works in more places.** Until now, only LangChain and LangGraph handed the conversation to it.
+
+- **CrewAI:** `protect("support-crew", second_look=...)`. What your user wrote is the description of the task. A long input of `kickoff()`, such as an email, counts as something that the agent has read, unless its name says that it is a wish, as in `request` or `question`.
+- **OpenAI Agents SDK, Python and Node.js:** give `protect` the same function. It works for MCP tools as well.
+- **An agent that gets its work from another agent** is judged by what your user wrote, and not by what the other agent told it. That one may have been misled.
+- **A call that only reads gets a look too when a text names its tool,** as in "now run `export_customers`". Before, only calls that change something got one, and calls that open a web address out of a text.
+- **Python:** `Guard.ask` and `Guard.aask` take the `conversation`, as `run` does.
+
+Without a second look, nothing changes, and with one, you do not have to change your code.
+
 ## Plugins 0.4.0 — 2027-01-01
 
 `enforra-guard` for Python and `@enforra/guard` for Node.js. The plugin for Claude Code and Codex stays at 0.3.1.

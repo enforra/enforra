@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any, TypeGuard
 
-from agents import Agent, FunctionTool, ToolGuardrailFunctionOutput, ToolInputGuardrail, ToolInputGuardrailData
+from agents import Agent, AgentHooks, FunctionTool, ToolGuardrailFunctionOutput, ToolInputGuardrail, ToolInputGuardrailData
 from agents.agent import AgentBase
 
 from .guard import Blocked, Guard, ScriptChanged, refuse_unchecked
+from .request import Conversation
 
 __all__ = ["protect"]
 
@@ -26,7 +27,7 @@ __all__ = ["protect"]
 def protect(agent: Agent[Any], agent_key: str | None = None, *, unchecked: Iterable[str] = (), **settings: Any) -> Any:
     """Changes the agent itself and returns it.
 
-    Takes the settings of Guard, and `unchecked`: names of tools you want to use although nobody can check them, such
+    Takes the settings of Guard, such as `second_look`, a function that asks a small AI model of yours, and `unchecked`: names of tools you want to use although nobody can check them, such
     as the web search that OpenAI runs on its own servers.
     """
     guard = Guard(agent_key, **settings)
@@ -36,11 +37,15 @@ def protect(agent: Agent[Any], agent_key: str | None = None, *, unchecked: Itera
         member.tools = [_guarded(tool, guard) if _is_checkable(tool) else tool for tool in member.tools]
         for server in member.mcp_servers:
             _guard_server(server, guard)
+    speaking = {id(member) for member in _team(agent, with_tools=False)}
+    for member in team:
+        if guard.second_look and isinstance(member, Agent):
+            _listen(member, is_a_tool=id(member) not in speaking)
     return agent
 
 
-def _team(agent: AgentBase[Any]) -> Iterator[AgentBase[Any]]:
-    """The agent and every agent it can hand work to."""
+def _team(agent: AgentBase[Any], with_tools: bool = True) -> Iterator[AgentBase[Any]]:
+    """The agent and every agent it can hand work to, as a handoff or as a tool."""
     seen: set[int] = set()
     todo = [agent]
     while todo:
@@ -50,7 +55,8 @@ def _team(agent: AgentBase[Any]) -> Iterator[AgentBase[Any]]:
         seen.add(id(member))
         yield member
         partners = [_agent_behind(handoff) for handoff in getattr(member, "handoffs", ())]
-        partners += [_agent_behind(tool) for tool in member.tools if _is_agent(tool)]
+        if with_tools:
+            partners += [_agent_behind(tool) for tool in member.tools if _is_agent(tool)]
         todo += [partner for partner in partners if partner]
 
 
@@ -82,6 +88,63 @@ def _not_checkable(member: AgentBase[Any]) -> Iterator[str]:
             yield handoff.tool_name
 
 
+# The conversation ----------------------------------------------------------------------------------------------------
+
+
+def _listen(member: Agent[Any], is_a_tool: bool) -> None:
+    """Right before each question to the model, the SDK shows its hooks what the model gets. Your own hooks stay as they are."""
+    hooks = member.hooks = member.hooks or AgentHooks()
+    original = getattr(hooks.on_llm_start, "enforra_original", hooks.on_llm_start)
+
+    async def on_llm_start(context: Any, agent: Any, system_prompt: Any, input_items: Any) -> None:
+        # Every context of a run has the same usage, also that of a tool and of an agent that is a tool.
+        if is_a_tool:
+            vars(context.usage).setdefault("enforra_heard", {})[id(agent)] = list(input_items)
+        else:
+            vars(context.usage)["enforra_heard"] = {None: list(input_items)}
+        await original(context, agent, system_prompt, input_items)
+
+    on_llm_start.enforra_original = original  # type: ignore[attr-defined]
+    hooks.on_llm_start = on_llm_start  # type: ignore[method-assign]
+
+
+def _conversation(context: Any, agent: Any) -> Conversation | None:
+    """What the user wrote, and what the tools have answered.
+
+    An agent that is a tool of another one hears only that one, and its words can come out of an email. So they count as
+    something that was read, after everything that the other agent has read itself.
+    """
+    heard = vars(context.usage).get("enforra_heard", {}) if getattr(context, "usage", None) else {}
+    above, own = (_read(heard[key]) if key in heard else None for key in (None, id(agent)))
+    if above is None or own is None:
+        return above or own
+    told = [("the agent that called this one", text) for text in own.asked]
+    return Conversation(above.asked, [*above.answers, *told, *own.answers])
+
+
+def _read(items: Iterable[Any]) -> Conversation:
+    entries = [item if isinstance(item, Mapping) else getattr(item, "__dict__", {}) for item in items]
+    names = {entry.get("call_id"): entry.get("name") for entry in entries if entry.get("type") == "function_call"}
+    return Conversation(
+        [_text(entry.get("content")) for entry in entries if entry.get("role") == "user"],
+        [
+            (str(names.get(entry.get("call_id")) or entry.get("name") or ""), _text(entry["output"]))
+            for entry in entries
+            if entry.get("output")
+        ],
+    )
+
+
+def _text(content: Any) -> str:
+    """A text, or a list of parts. Pictures and files are left out."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, Iterable):
+        return ""
+    parts = (part.get("text") if isinstance(part, Mapping) else getattr(part, "text", None) for part in content)
+    return "\n".join(part for part in parts if isinstance(part, str))
+
+
 # Function tools ------------------------------------------------------------------------------------------------------
 
 
@@ -102,7 +165,7 @@ def _guarded(tool: FunctionTool, guard: Guard) -> FunctionTool:
     async def enforra(data: ToolInputGuardrailData) -> ToolGuardrailFunctionOutput:
         arguments = data.context.tool_arguments
         try:
-            permit = await guard.aask(original.name, _parse(arguments), {"sub_agent": data.agent.name})
+            permit = await guard._aask(original.name, _parse(arguments), {"sub_agent": data.agent.name}, _conversation(data.context, data.agent))
         except Blocked as blocked:
             return ToolGuardrailFunctionOutput.reject_content(str(blocked))
         data.context.enforra_permit = (arguments, permit)  # type: ignore[attr-defined]

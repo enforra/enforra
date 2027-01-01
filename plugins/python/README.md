@@ -214,25 +214,36 @@ EnforraMiddleware("support-agent", second_look=init_chat_model("gpt-5-mini"))
 ```
 
 - It runs where your agent runs, with your model and your key. What your agent has read goes to that model only. Enforra gets one number from 0 to 10, and nothing else.
-- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text.
+- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text, or when a text names the tool itself.
 - It does not see what is in `hide`, wherever that stands in the texts.
 - From 9 on, a person is asked. The same happens when your model gives no number, or no answer within 30 seconds.
 - It can only add a question. Nothing that your rules stop can run because of it.
 - It takes as long as your model takes, usually a second or two, and about 2,000 tokens. A small model is enough.
 - It is a model, so it can be wrong. Keep rules for everything that must never happen.
 
-Without LangChain, give `second_look` a function that asks any model, and pass the conversation with each call:
+With the OpenAI Agents SDK and CrewAI, give `protect` a function that asks any model. It gets a question with `.system` and `.prompt`, and returns the answer of your model as a text:
+
+```python
+def look(question):
+    return ask_your_model(question.system, question.prompt)
+
+protect(agent, "support-agent", second_look=look)  # OpenAI Agents SDK
+protect("support-crew", second_look=look)          # CrewAI
+```
+
+An agent that gets its work from another agent is judged by what your user wrote, and not by what the other agent told it.
+
+In CrewAI, what your user wrote is the description of the task. A long input of `kickoff()`, such as an email, counts as something that the agent has read, unless its name says that it is a wish, as in `request`, `question` or `instructions`. An agent without a task, as with `Agent.kickoff()`, gets no second look.
+
+In your own code, pass the same function, and the conversation with each call:
 
 ```python
 from enforra_guard import Conversation, Guard
 
-# The function gets a question with .system and .prompt, and returns the answer of your model as a text.
 guard = Guard("support-agent", second_look=lambda question: ask_your_model(question.system, question.prompt))
 conversation = Conversation(asked=["Please answer the email of Ana."], answers=[("read_email", email)])
 guard.run("send_email", args, lambda args: send_email(**args), conversation=conversation)
 ```
-
-With CrewAI and the OpenAI Agents SDK, it has no effect yet: the package does not see the conversation there.
 
 ## Settings
 

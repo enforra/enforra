@@ -6,6 +6,7 @@ import { requestFacts } from "../src/request.js";
 
 type Case = {
   name: string;
+  tool?: string;
   args: Record<string, unknown>;
   asked: string[];
   answers: [tool: string, text: string][];
@@ -15,10 +16,14 @@ const { cases } = JSON.parse(
   readFileSync(new URL("../../test-vectors/request.json", import.meta.url), "utf8")
 ) as { cases: Case[] };
 
-for (const { name, args, asked, answers, facts } of cases) {
+for (const { name, tool, args, asked, answers, facts } of cases) {
   test(name, () => {
     assert.deepEqual(
-      requestFacts(args, { asked, answers: answers.map(([tool, text]) => ({ tool, text })) }),
+      requestFacts(
+        args,
+        { asked, answers: answers.map(([from, text]) => ({ tool: from, text })) },
+        tool
+      ),
       facts
     );
   });

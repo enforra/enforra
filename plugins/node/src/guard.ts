@@ -340,7 +340,11 @@ export class Guard {
           ...(conversation
             ? {
                 request_facts: {
-                  ...factsAsSent(requestFacts(before as Args, conversation), sent, keeper.names),
+                  ...factsAsSent(
+                    requestFacts(before as Args, conversation, toolName),
+                    sent,
+                    keeper.names
+                  ),
                   ...(secondLook ? { second_look: "ready" } : {})
                 }
               }

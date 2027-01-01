@@ -22,6 +22,8 @@ export type RequestFacts = {
   from: Record<string, string>;
   /** The paths of web addresses whose site the user wrote. */
   known_sites: string[];
+  /** The tool that returned a text with the name of the tool that is called now, as in `text:read_email`. Orders in a text often name it. */
+  named_in?: string;
 };
 
 /** More values than this belong to data and not to one action. */
@@ -234,9 +236,18 @@ const isShort = (value: string | number, text: string): boolean =>
   typeof value === "number" ||
   (text !== "" && text.length <= 80 && text.split(" ").length <= 6 && !WHEN.test(text));
 
+/** `mcp__shop__export_customers` is called `export_customers` in a text. A single word, such as `search`, stands everywhere and says nothing. */
+function nameInTexts(tool: string): string | undefined {
+  const name = tool.split(/__|[./:]/u).at(-1) ?? "";
+  return /^\w+$/u.test(name) && /[A-Za-z\d](?:_[A-Za-z\d]|(?<=[a-z\d])[A-Z])/u.test(name)
+    ? plain(name)
+    : undefined;
+}
+
 export function requestFacts(
   args: Readonly<Record<string, unknown>>,
-  { asked, answers }: Conversation
+  { asked, answers }: Conversation,
+  tool = ""
 ): RequestFacts {
   const request = plain(asked.join(" "));
   const answered = [...answers].reverse().map(({ tool, text }) => new Answer(tool, text));
@@ -268,10 +279,18 @@ export function requestFacts(
     else if (isShort(value, text)) note(from, path, source?.sourceOf(text) ?? "nowhere");
   }
   const askedFor = new Set(wordsIn(request));
+  const name = nameInTexts(tool);
+  const namedIn =
+    name === undefined || isNamedIn(request, name)
+      ? undefined
+      : answered
+          .map((answer) => (answer.has(name) ? answer.sourceOf(name) : ""))
+          .find((source) => source.startsWith("text:"));
   return {
     about: ofTheAction.length === 0 ? null : ofTheAction.some((word) => askedFor.has(word)),
     from: Object.fromEntries(from),
-    known_sites: [...isKnown].flatMap(([path, known]) => (known ? [path] : []))
+    known_sites: [...isKnown].flatMap(([path, known]) => (known ? [path] : [])),
+    ...(namedIn === undefined ? {} : { named_in: namedIn })
   };
 }
 
@@ -290,7 +309,7 @@ function note(sources: Map<string, string>, name: string, source: string): void 
  * what stands inside of something hidden has no name at all. `names` holds the texts by what was sent instead (texts.ts).
  */
 export function factsAsSent(
-  { about, from, known_sites: knownSites }: RequestFacts,
+  { from, known_sites: knownSites, ...facts }: RequestFacts,
   sent: unknown,
   names: ReadonlyMap<string, string>
 ): RequestFacts {
@@ -305,7 +324,7 @@ export function factsAsSent(
   const sources = new Map<string, string>();
   for (const [path, source] of Object.entries(from)) note(sources, asSent(path), source);
   return {
-    about,
+    ...facts,
     from: Object.fromEntries(sources),
     known_sites: knownSites.filter((path) => asSent(path) === path)
   };

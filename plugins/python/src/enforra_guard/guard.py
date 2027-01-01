@@ -37,7 +37,7 @@ from .request import Conversation, cutter_for, facts_as_sent, request_facts
 from .second_look import SecondLook, question_about, take_second_look
 from .texts import Keeper, fingerprint, placeholders, same_name, to_json
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 DEFAULT_API_BASE = "https://api.enforra.com"
 REQUEST_TIMEOUT = 10  # seconds
 MAX_BODY = 128 * 1024  # bytes, the most Enforra reads in one request
@@ -203,15 +203,27 @@ class Guard:
 
     # The same in two steps: ask, then use the permit. For frameworks that call us before and after a tool. ----------
 
-    def ask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
+    def ask(
+        self,
+        tool_name: str,
+        args: Mapping[str, Any],
+        context: Mapping[str, Any] | None = None,
+        conversation: Conversation | None = None,
+    ) -> Permit:
         """Returns once the call may run. Raises Blocked when it may not."""
-        permit = self._ask(tool_name, args, context)
+        permit = self._ask(tool_name, args, context, conversation)
         self._stop_when_changed(permit)
         return permit
 
-    async def aask(self, tool_name: str, args: Mapping[str, Any], context: Mapping[str, Any] | None = None) -> Permit:
+    async def aask(
+        self,
+        tool_name: str,
+        args: Mapping[str, Any],
+        context: Mapping[str, Any] | None = None,
+        conversation: Conversation | None = None,
+    ) -> Permit:
         """The same as ask() for async code."""
-        permit = await self._aask(tool_name, args, context)
+        permit = await self._aask(tool_name, args, context, conversation)
         await self._astop_when_changed(permit)
         return permit
 
@@ -478,7 +490,7 @@ class Guard:
             if ask and _is_first(f"second look {self.agent_key}"):
                 logger.warning("second_look has no effect here: these calls come without the conversation that it has to read.")
             return None, None
-        facts = facts_as_sent(request_facts(args, conversation.asked, conversation.answers), sent, names)
+        facts = facts_as_sent(request_facts(args, conversation.asked, conversation.answers, tool_name), sent, names)
         if ask is None or not conversation.answers:
             return facts, None
 

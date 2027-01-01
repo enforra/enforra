@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import functools
 import inspect
+import json
+import weakref
 from collections.abc import Callable
 from contextvars import ContextVar
 from typing import Any
@@ -26,6 +28,7 @@ from crewai.utilities.pydantic_schema_utils import generate_model_description
 from crewai.utilities.string_utils import sanitize_tool_name
 
 from .guard import Blocked, Guard, Permit
+from .request import Conversation
 
 __all__ = ["protect"]
 
@@ -35,6 +38,13 @@ _guard: Guard | None = None
 _open: dict[int, tuple[dict[str, Any], Permit | str]] = {}
 # One entry for each run of the tool since a person said yes to this call. None when nobody was asked.
 _runs: ContextVar[list[bool] | None] = ContextVar("enforra_runs", default=None)
+# For the second look: what the tools have answered in the last run of each task, and when that run began.
+_read: dict[int, tuple[Any, list[tuple[str, str]]]] = {}
+# An input of kickoff() that is longer is a text, such as an email, unless its name says that it is the wish of the user.
+_LONGEST_WISH = 200
+_WISHES = frozenset(
+    "ask goal instruction instructions message objective prompt query question request requirement requirements task topic".split()
+)
 
 
 def protect(agent_key: str | None = None, **settings: Any) -> Guard:
@@ -60,7 +70,8 @@ def _before(call: Any) -> bool | None:
     try:
         assert _guard
         _learn([call.tool] if call.tool else [])
-        outcome = _guard.ask(call.tool_name, args, {"crew_agent": str(getattr(call.agent, "role", ""))[:128]})
+        context = {"crew_agent": str(getattr(call.agent, "role", ""))[:128]}
+        outcome = _guard.ask(call.tool_name, args, context, _conversation(call) if _guard.second_look else None)
         if outcome.args != args:
             args.clear()  # CrewAI keeps this very dict and hands it to the tool
             args.update(outcome.args)
@@ -82,7 +93,44 @@ def _after(call: Any) -> str | None:
     _runs.set(None)
     if isinstance(outcome, Permit) and _guard:
         _guard.report(outcome, _failure(call.raw_tool_result))
+        if _guard.second_look and call.task is not None:
+            raw = call.raw_tool_result
+            _texts_of(call.task).append((call.tool_name, json.dumps(raw, default=str) if isinstance(raw, (dict, list)) else str(raw)))
     return outcome if isinstance(outcome, str) else None
+
+
+def _texts_of(task: Any) -> list[tuple[str, str]]:
+    """What the tools have answered in this run of the task. It is forgotten with the task."""
+    began = getattr(task, "start_time", None)
+    known = _read.get(id(task))
+    if known is None:
+        weakref.finalize(task, _read.pop, id(task), None)
+    if known is None or known[0] != began:
+        known = _read[id(task)] = (began, [])
+    return known[1]
+
+
+def _conversation(call: Any) -> Conversation | None:
+    """What the user wrote, and what the agent has read. None for an agent that works without a task, as with Agent.kickoff()."""
+    if call.task is None:
+        return None
+    tasks = list(getattr(call.crew, "tasks", None) or [call.task])
+    asked = [call.task.description]
+    read = [
+        (f"the task of {getattr(task.agent, 'role', 'another agent')}", str(task.output.raw))
+        for task in tasks
+        if task is not call.task and getattr(task, "output", None)
+    ]
+    if all(task is not call.task for task in tasks):  # another agent has given it this work, and may have been misled
+        read.append(("another agent", call.task.description))
+        asked = [task.description for task in tasks]
+    inputs = []
+    for name, text in (getattr(call.crew, "_inputs", None) or {}).items():
+        is_text = isinstance(text, str) and (len(text) > _LONGEST_WISH or "\n" in text.strip())
+        if is_text and name.lower().rpartition("_")[2] not in _WISHES and any(text in wish for wish in asked):
+            inputs.append((f"the input {name}", text))
+            asked = [wish.replace(text, f"{{{name}}}") for wish in asked]
+    return Conversation(asked, [*inputs, *read, *_texts_of(call.task)])
 
 
 def _run_once(tool: Any) -> None:

@@ -212,20 +212,27 @@ enforraMiddleware({
 ```
 
 - It runs where your agent runs, with your model and your key. What your agent has read goes to that model only. Enforra gets one number from 0 to 10, and nothing else.
-- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text.
+- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text, or when a text names the tool itself.
 - It does not see what is in `hide`, wherever that stands in the texts.
 - From 9 on, a person is asked. The same happens when your model gives no number, or no answer within 30 seconds.
 - It can only add a question. Nothing that your rules stop can run because of it.
 - It takes as long as your model takes, usually a second or two, and about 2,000 tokens. A small model is enough.
 - It is a model, so it can be wrong. Keep rules for everything that must never happen.
 
-Without LangChain, give `secondLook` a function that asks any model, and pass the conversation with each call:
+With the OpenAI Agents SDK, give `protect` a function that asks any model and returns its answer as a text:
 
 ```ts
-const guard = new Guard({
-  agentKey: "support-agent",
-  secondLook: ({ system, prompt }, { signal }) => askYourModel(system, prompt, signal) // returns its answer as a text
-});
+const secondLook = ({ system, prompt }, { signal }) => askYourModel(system, prompt, signal);
+
+protect(agent, { agentKey: "support-agent", secondLook });
+```
+
+An agent that gets its work from another agent is judged by what your user wrote, and not by what the other agent told it. Protect a clone of an agent as well. A run that the SDK resumes from a saved state gets no second look.
+
+In your own code, pass the conversation with each call:
+
+```ts
+const guard = new Guard({ agentKey: "support-agent", secondLook });
 await guard.run("send_email", args, sendEmail, {
   conversation: {
     asked: ["Please answer the email of Ana."],
@@ -233,8 +240,6 @@ await guard.run("send_email", args, sendEmail, {
   }
 });
 ```
-
-With the OpenAI Agents SDK, it has no effect yet: the package does not see the conversation there.
 
 ## Settings
 

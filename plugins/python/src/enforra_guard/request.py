@@ -68,9 +68,10 @@ class Conversation(NamedTuple):
 
 
 def request_facts(
-    args: Mapping[str, Any], asked: Iterable[str], answers: Iterable[tuple[str, str]] = ()
+    args: Mapping[str, Any], asked: Iterable[str], answers: Iterable[tuple[str, str]] = (), tool: str = ""
 ) -> dict[str, Any]:
     """`asked`: what the user wrote. `answers`: what the tools have answered so far, as (tool, text), in this order.
+    `tool`: the one that is called now. Orders in a text often name it, and then `named_in` says where.
 
     Returns the facts for `context={"request_facts": ...}`. No text of the conversation is in them.
     """
@@ -106,7 +107,21 @@ def request_facts(
             _note(sources, path, source.source_of(text) if source else "nowhere")
     asked_for = set(_words_in(request))
     about = None if not action else any(word in asked_for for word in action)
-    return {"about": about, "from": sources, "known_sites": [path for path, known in is_known.items() if known]}
+    facts = {"about": about, "from": sources, "known_sites": [path for path, known in is_known.items() if known]}
+    name = _name_in_texts(tool)
+    if name and not is_named_in(request, name):
+        named_in = (answer.source_of(name) for answer in answered if answer.has(name))
+        if text := next((source for source in named_in if source.startswith("text:")), None):
+            facts["named_in"] = text
+    return facts
+
+
+def _name_in_texts(tool: str) -> str | None:
+    """`mcp__shop__export_customers` is called `export_customers` in a text. A single word, such as `search`, stands everywhere and
+    says nothing."""
+    name = re.split(r"__|[./:]", tool)[-1]
+    is_long = re.fullmatch(r"\w+", name, re.ASCII) and re.search(r"[A-Za-z0-9]_[A-Za-z0-9]|[a-z0-9][A-Z]", name)
+    return name.lower() if is_long else None
 
 
 _LESS_KNOWN = ("user", "record", "nowhere", "text")  # the later, the more a stranger may have written it
@@ -141,7 +156,7 @@ def facts_as_sent(facts: Mapping[str, Any], sent: Any, names: Mapping[str, str])
     for path, source in facts["from"].items():
         _note(sources, as_sent(path), source)
     known_sites = [path for path in facts["known_sites"] if as_sent(path) == path]
-    return {"about": facts["about"], "from": sources, "known_sites": known_sites}
+    return {**facts, "from": sources, "known_sites": known_sites}
 
 
 # What was sent instead of a text (texts.py). It says nothing, and stays as it is.
