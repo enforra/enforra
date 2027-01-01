@@ -13,6 +13,7 @@ import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
 import { parseSince, parseUntil } from "./since.js";
+import { runTestFolder } from "./test-folder.js";
 import { suggest } from "./suggest.js";
 import {
   countBy,
@@ -162,6 +163,7 @@ Commands:
                      --force
   test             Run policy tests
                      --policy <file>, --cases <file>, --trace, --json
+                     --folder <dir> alone tests YAML files in that folder only (no subfolders)
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
@@ -229,8 +231,17 @@ async function runTest(
   const options = parseOptions(args, {
     commandName: "test",
     flags: ["--trace", "--json"],
-    values: ["--policy", "--cases"]
+    values: ["--policy", "--cases", "--folder"]
   });
+  const folder = options.values.get("--folder");
+  if (folder !== undefined) {
+    if (!folder) throw new Error("--folder requires a directory");
+    if (options.values.size > 1 || options.flags.size > 0) {
+      throw new Error("--folder cannot be combined with --policy, --cases, --trace or --json.");
+    }
+    return runTestFolder(resolveCliPath(cwd, folder), stdout);
+  }
+
   const policyPath = resolveCliPath(cwd, options.values.get("--policy") ?? defaultPolicyPath);
   const casesPath = resolveCliPath(cwd, options.values.get("--cases") ?? defaultCasesPath);
   const trace = options.flags.has("--trace");

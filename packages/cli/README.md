@@ -46,6 +46,14 @@ npx @enforra/cli test --trace
 npx @enforra/cli test --json
 ```
 
+To test every policy directly in a folder, run:
+
+```bash
+npx @enforra/cli test --folder policies
+```
+
+The CLI pairs `email.yaml` with `email.cases.yaml` and `policy.yaml` with `policy-cases.yaml`. It also accepts `.yml` and skips subfolders. Missing or ambiguous pairs fail the run. Use `--folder` on its own, without `--policy`, `--cases`, `--trace` or `--json`.
+
 `audit verify` says whether a log was changed afterwards. It needs a log with a [hash chain](https://github.com/enforra/enforra/blob/main/docs/audit-integrity.md) (`auditIntegrity: "hash_chain"`), which is off by default. It checks `.enforra/audit.jsonl`, or another file with `--path`, and `--json` prints one JSON object to stdout.
 
 ```bash

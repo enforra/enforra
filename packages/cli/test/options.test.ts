@@ -14,8 +14,10 @@ describe("options", () => {
     ],
     [
       ["test", "--unknown"],
-      "Unsupported option for test: --unknown. It takes --policy, --cases, --trace, --json."
+      "Unsupported option for test: --unknown. It takes --policy, --cases, --folder, --trace, --json."
     ],
+    [["test", "--folder"], "--folder requires a value"],
+    [["test", "--folder", ""], "--folder requires a directory"],
     [["doctor", "--fix"], "Unsupported option for doctor: --fix. It takes none."],
     [
       ["init", "--force=true"],
@@ -47,6 +49,7 @@ describe("options", () => {
 
   it.each([
     ["test", "--cases", "a.yaml", "--cases", "b.yaml"],
+    ["test", "--folder", "a", "--folder", "b"],
     ["audit", "verify", "--path", "a.jsonl", "--path", "b.jsonl"],
     ["drift", "check", "--tools", "a.json", "--tools", "b.json"]
   ])("%s refuses the same option twice", async (...args) => {
@@ -68,6 +71,16 @@ describe("options", () => {
     expect(result.errors).toContain("Unsupported option for");
   });
 
+  it.each([["--policy", "a.yaml"], ["--cases", "a.cases.yaml"], ["--json"], ["--trace"]])(
+    "rejects --folder with %s",
+    async (...args) => {
+      const result = await run(["test", "--folder", ".", ...args]);
+      expect(result.exitCode).toBe(1);
+      expect(result.errors).toContain("--folder cannot be combined");
+      expect(result.errors).toContain(args[0]);
+    }
+  );
+
   it("audit verify says nothing about another log than the one that was named", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "enforra-options-"));
     await writeFile(join(cwd, "archive.jsonl"), "broken\n", "utf8");
@@ -82,7 +95,15 @@ describe("options", () => {
   it("help lists the options of every command", async () => {
     const { lines } = await run(["--help"]);
 
-    for (const option of ["--force", "--trace", "--since", "--path", "--out", "--risk-profile"]) {
+    for (const option of [
+      "--force",
+      "--folder",
+      "--trace",
+      "--since",
+      "--path",
+      "--out",
+      "--risk-profile"
+    ]) {
       expect(lines).toContain(option);
     }
   });
