@@ -30,6 +30,11 @@ const secretShapes: readonly RegExp[] = [
   /\bya29\.[A-Za-z0-9_-]{20,}/g,
   /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
   /\bAIza[A-Za-z0-9_-]{30,}/g,
+  /\b(?:npm_|hf_|ntn_|lin_api_|pplx-)[A-Za-z0-9]{16,}/g, // "npm_config_user_agent" has a "_" too early
+  /\b(?:shp(?:at|ca|pa|ss)_|do[opr]_v1_|dapi)[A-Fa-f0-9]{16,}/g,
+  /\b(?:pypi-AgE|glsa_|hv[bsr]\.)[A-Za-z0-9_-]{16,}/g,
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g,
+  /\bhttps:\/\/hooks\.slack\.com\/[A-Za-z0-9_/-]+/gi, // whoever knows the address can write into the channel
   // Only at the start of a word. With a new try at each "eyJ-", a long text would take minutes.
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g
 ];
