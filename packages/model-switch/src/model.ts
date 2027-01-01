@@ -167,12 +167,13 @@ async function send(
   body: Json
 ): Promise<{ status: number; answer: Json }> {
   const { key, baseUrl, fetch: load = fetch, wait = sleep } = connection;
+  const address = new URL(path, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
   const headers = { "content-type": "application/json", authorization: `Bearer ${key}` };
   const hide = (text: string): string => (key ? text.replaceAll(key, "[your key]") : text);
   for (let attempt = 1; ; attempt += 1) {
     let response: Response;
     try {
-      response = await load(`${baseUrl.replace(/\/+$/u, "")}/${path}`, {
+      response = await load(address, {
         method: "POST",
         headers,
         body: JSON.stringify(body),

@@ -52,6 +52,17 @@ describe("startConversation, as chat", () => {
     ]);
   });
 
+  it("takes the address with and without a slash at the end", async () => {
+    for (const baseUrl of [
+      "https://models.example/openai/v1",
+      "https://models.example/openai/v1/"
+    ]) {
+      const { connection, asked } = fakeOpenAi(says("Hi"));
+      await startConversation({ ...connection, baseUrl }, opening()).next([]);
+      expect(asked[0]?.url).toBe("https://models.example/openai/v1/chat/completions");
+    }
+  });
+
   it("leaves out what the agent does not have", async () => {
     const { connection, asked } = fakeOpenAi(says("Hi"));
     await startConversation(connection, opening({ system: "", tools: [] })).next([]);
