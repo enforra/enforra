@@ -21,6 +21,16 @@ Unlike the main `examples/` directory (which shows advanced configurations insid
 - Start with **[langgraph-agent](./langgraph-agent)** if your agent tools run through a LangGraph workflow.
 - Start with **[vercel-ai-sdk-agent](./vercel-ai-sdk-agent)** if you define tools and execute them via the Vercel AI SDK.
 
+### Windows PowerShell virtual environments
+
+If PowerShell blocks running `.venv\Scripts\Activate.ps1` due to script execution policies, run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process RemoteSigned
+```
+
+This applies only to the current PowerShell session.
+
 ## Common Interception Pattern
 
 Every template follows Enforra's core design doctrine where policy enforcement wraps tool calls before any side effects happen:

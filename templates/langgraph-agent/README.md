@@ -14,6 +14,8 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+On Windows, in PowerShell: `python -m venv .venv`, then `.venv\Scripts\Activate.ps1`.
+
 ## Run
 
 Run the agent script:

@@ -23,6 +23,8 @@ pip install -r requirements.txt
 python example.py
 ```
 
+On Windows, in PowerShell: `python -m venv .venv`, then `.venv\Scripts\Activate.ps1`.
+
 The crew, the agent and the tool are the real ones from `crewai`. Only the model is not: [scripted_model.py](scripted_model.py) asks for the two refunds in its place. No money moves.
 
 CrewAI sends usage data to its makers unless you turn that off. The example does so in its first lines, and then it uses no network at all.
