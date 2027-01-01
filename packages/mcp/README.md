@@ -1,46 +1,92 @@
 # @enforra/mcp
 
-Lightweight MCP-style tool handler enforcement for Enforra.
+Guardrails for the tools of your MCP server: a policy decides about each call before the tool runs. It allows the call, blocks it, or asks for a person.
 
-This package helps you wrap MCP-style tool handlers so Enforra policy is evaluated before the handler executes.
-
-It is not an MCP gateway, MCP proxy, auth layer, connector framework, or hosted approval system. The application still owns tool execution.
-
-## Install
-
-npm install @enforra/mcp @enforra/sdk-node
+Everything happens inside of your server. Nothing is sent anywhere, and your application still runs the tool.
 
 ## Usage
 
-Import createEnforraClient from @enforra/sdk-node and guardMcpTool from @enforra/mcp.
+Write down what an agent may do:
 
-Create an Enforra client with a local policy path and audit path, then wrap your MCP-style tool handler with guardMcpTool.
+```yaml
+# policy.yaml
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: refund_customer
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 50
+    decision: allow
 
-If policy returns block or require_approval, the handler does not execute.
+  - id: approve-other-refunds
+    match:
+      tool: refund_customer
+    decision: require_approval
+```
+
+Then put `guardMcpTool` around the tool. This is a whole server, made with version 2 of the official MCP SDK:
+
+```bash
+npm install @enforra/mcp @enforra/sdk-node @modelcontextprotocol/server zod
+```
+
+Save this as `server.mts`, and start it with `npx tsx server.mts`:
+
+```typescript
+import { guardMcpTool } from "@enforra/mcp";
+import { createEnforraClient } from "@enforra/sdk-node";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
+
+const enforra = await createEnforraClient({
+  policyPath: "./policy.yaml"
+});
+
+// Guard the tool: `execute` only runs when the policy allows the call.
+const refundCustomer = guardMcpTool(enforra, {
+  agent: "support-agent",
+  tool: "refund_customer",
+  // What your application knows, and not the model. It can also be a function of the arguments.
+  context: { environment: process.env.NODE_ENV ?? "development" },
+  execute: async ({ amount }: { amount: number }) => {
+    // Your actual tool logic here
+    return `$${amount.toFixed(2)} refunded`;
+  }
+});
+
+const server = new McpServer({ name: "shop", version: "1.0.0" });
+server.registerTool(
+  "refund_customer",
+  {
+    description: "Refund an amount in dollars to the customer.",
+    inputSchema: z.object({ amount: z.number() })
+  },
+  // It answers with a normal MCP result: { isError: boolean, content: [{ type: "text", text: string }] }
+  refundCustomer
+);
+
+await server.connect(new StdioServerTransport());
+```
 
 ## Decisions
 
-- allow: handler runs
-- log_only: handler runs and audit evidence is written
-- block: handler does not run
-- require_approval: handler does not run in the OSS runtime
+| Decision           | The tool runs | What the agent reads               |
+| ------------------ | ------------- | ---------------------------------- |
+| `allow`            | yes           | the answer of the tool             |
+| `log_only`         | yes           | the answer of the tool             |
+| `block`            | no            | that the policy blocks it, and why |
+| `require_approval` | no            | that it needs an approval first    |
 
-## Scope
+`require_approval` only stops the call and writes it down. Asking a person is the job of your application, and the [refund demo](https://github.com/enforra/enforra/tree/main/examples/quickstart/refund-approval) shows one way.
 
-@enforra/mcp wraps MCP-style tool handlers before execution.
+## What it is not
 
-It does not provide:
+It is no MCP gateway or proxy, no sign-in and no hosted approval system.
 
-- MCP gateway/proxy behavior
-- OAuth or auth
-- hosted approvals
-- connectors
-- telemetry
-- cloud calls
-- remote tool execution
-
-## Docs
-
-See the main repo docs:
-
-https://github.com/enforra/enforra/blob/main/docs/mcp.md
+More: [the guide](https://github.com/enforra/enforra/blob/main/docs/mcp.md), and an [example with a real server and a real client](https://github.com/enforra/enforra/tree/main/examples/integrations/mcp-node).

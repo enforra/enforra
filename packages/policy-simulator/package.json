@@ -3,6 +3,17 @@
   "version": "0.3.0",
   "description": "Local policy simulation and test runner for Enforra.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "testing",
+    "yaml",
+    "tool-calls"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",

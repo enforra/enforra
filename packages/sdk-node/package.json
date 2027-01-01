@@ -3,6 +3,18 @@
   "version": "0.4.1",
   "description": "Node.js SDK for local Enforra tool-call enforcement.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "ai-security",
+    "tool-calls",
+    "human-in-the-loop",
+    "audit-log"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",

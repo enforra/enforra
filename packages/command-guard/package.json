@@ -3,6 +3,18 @@
   "version": "0.2.0",
   "description": "Local command signal classification for Enforra agent runtime controls.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "shell",
+    "command-line",
+    "risk",
+    "coding-agents"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",

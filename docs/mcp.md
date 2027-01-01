@@ -40,6 +40,8 @@ This is a whole MCP server with one tool, made with version 2 of the official MC
 npm install @enforra/mcp @enforra/sdk-node @modelcontextprotocol/server zod
 ```
 
+Save this as `server.mts`, and start it with `npx tsx server.mts`:
+
 ```typescript
 import { guardMcpTool } from "@enforra/mcp";
 import { createEnforraClient } from "@enforra/sdk-node";

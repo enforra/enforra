@@ -26,4 +26,4 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 
 Two rules of thumb. Name what is allowed, and not what is forbidden: `eq development` is safe, and `neq production` also lets `prod` through. And read what only your application can know, such as the environment or an approval, from `context`. The model writes `args`.
 
-Rules marked with YAML comments as not demonstrated are valid policy syntax but are not exercised by a runnable demo in this repository. Customize tool names and add policy test cases before relying on them in production.
+Every rule has a test case. Change the names of the tools and the cases to yours before you rely on a pack.

@@ -41,11 +41,12 @@ Fields:
 - `durationMs`
 - `error`
 - `integrity` when hash-chain mode is enabled
-- `enforcement_mode` when observe mode is configured ("enforce" | "observe")
-- `observed_decision` the matched policy decision before observe mode overrides
-- `effective_decision` the outcome decision applied to runtime execution
-- `shadow` true when observe mode is active
-- `observe_mode` true when observe mode is active
+- `enforcement_mode`: `enforce` or `observe`
+- `observed_decision`: what the policy says
+- `effective_decision`: what really happens. In observe mode, this is `allow` where the policy says `block` or `require_approval`.
+- `shadow` and `observe_mode`: `true` in observe mode
+
+The Python SDK writes the same with other names: `tool_name`, `matched_policy_id`, `args_redacted`, `context_redacted` and `duration_ms`. It also writes the `reason`, and has no `id`. `npx @enforra/cli report` reads both.
 
 Example:
 

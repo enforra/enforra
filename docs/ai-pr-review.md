@@ -10,8 +10,8 @@ To support contributors and human reviewers, we use **CodeRabbit** as the defaul
 
 - **AI Review is Advisory**: CodeRabbit comments are recommendations. They do not block pull requests or request changes automatically.
 - **CI is Blocking**: Code validation checks (lint, formatting, type checking, test runs) are enforced in GitHub Actions. Passing CI is a mandatory gateway.
-- **Human maintainer approval is required**: All code changes must be approved by a repository CODEOWNER before merging. AI review does not replace human approval.
-- **Meticulous manual reviews**: Maintainers must manually audit any runtime core changes and security-related files (audit trails, redaction rules, policy evaluations).
+- **A human decides**: A maintainer reads and runs every pull request from outside before it is merged. AI review does not replace that.
+- **Most attention goes to the core**: changes of the runtime, the audit log, the redaction and the evaluation of policies.
 
 ---
 

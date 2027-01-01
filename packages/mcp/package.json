@@ -3,6 +3,18 @@
   "version": "0.4.1",
   "description": "Enforra policy enforcement integration for Model Context Protocol (MCP) tool handlers.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "mcp",
+    "model-context-protocol",
+    "tool-calls",
+    "ai-security"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",

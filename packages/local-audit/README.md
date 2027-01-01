@@ -11,7 +11,16 @@ const logger = createLocalAuditLogger(".enforra/audit.jsonl", {
   integrity: "hash_chain"
 });
 
-const verification = await verifyAuditLog(".enforra/audit.jsonl");
+await logger.append({
+  agent: "support-agent",
+  tool: "stripe.refund",
+  decision: "allow",
+  status: "executed",
+  args: { amount: 20 }
+});
+
+const { valid, eventsChecked } = await verifyAuditLog(".enforra/audit.jsonl");
+console.log(valid, eventsChecked); // true 1
 ```
 
-Hash-chain integrity is optional. Default audit logging does not add integrity metadata.
+Hash-chain integrity is optional. Without it, `verifyAuditLog` cannot say whether a log was changed, and `valid` is `false`.

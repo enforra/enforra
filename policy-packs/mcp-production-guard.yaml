@@ -1,22 +1,32 @@
-# Copy-ready MCP production guard policy pack.
-# Uses only Enforra v1 policy syntax.
+# Policy pack for an agent that uses MCP servers.
 #
-# This pack is a starter template for the "MCP Production Guard" use case.
-# It is not loaded by the demo directly.
+# It may read files through a server that your application knows. Writing a file needs a person, and deleting one is blocked.
+# A shell is blocked in production, and so is everything that no rule names.
 #
-# Related demo policy:
-# - policies/starter/mcp-tools.yaml
-# - pnpm demo:mcp-guard
+# Change the name of the agent and the names of the tools to yours. `context` comes from your application, never from the
+# model. The test cases are in mcp-production-guard.cases.yaml.
 
 version: 1
 
 defaults:
-  # Unknown MCP tools are blocked by default.
   decision: block
 
 policies:
+  # `context.approved` says that your application knows the server behind the tool. Ask for it in every rule that lets a tool
+  # run. Never read it from `args`: the model writes those, and could approve itself.
+  - id: log-reads-of-known-servers
+    description: Allow reading through a server that your application knows, and write it down
+    match:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+    conditions:
+      - field: context.approved
+        operator: eq
+        value: true
+    decision: log_only
+
   - id: block-shell-run-production
-    description: Block MCP shell execution in production
+    description: Block a shell over MCP in production
     match:
       agent: mcp-agent
       tool: mcp.shell.run
@@ -27,47 +37,22 @@ policies:
     decision: block
 
   - id: require-approval-filesystem-write
-    description: Require approval for filesystem write operations
+    description: Ask a person before writing a file
     match:
       agent: mcp-agent
       tool: mcp.filesystem.write
     decision: require_approval
 
   - id: block-filesystem-delete
-    description: Block destructive filesystem delete operations
+    description: Block deleting files
     match:
       agent: mcp-agent
       tool: filesystem.delete
     decision: block
 
   - id: block-mcp-filesystem-delete
-    description: Block MCP-prefixed destructive filesystem delete operations
+    description: Block deleting files, when the name of the tool begins with mcp
     match:
       agent: mcp-agent
       tool: mcp.filesystem.delete
     decision: block
-
-  # The task calls for logging low-risk MCP tools.
-  # No dedicated low-risk MCP audit example is demonstrated in the repo.
-  # Example only — customize to match your MCP tool names.
-  #
-  # - id: log-low-risk-mcp-read
-  #   match:
-  #     agent: mcp-agent
-  #     tool: mcp.read
-  #   decision: log_only
-
-  # The starter MCP policy only allows servers that your application knows, using context.approved.
-  # Ask for it in every rule that lets a tool run. A rule that blocks with "neq true" is not enough:
-  # when your application says nothing, the field is missing, and no condition on it is met.
-  # Never read it from args: they come from the model, which could approve itself.
-  #
-  # - id: allow-reads-of-known-servers
-  #   match:
-  #     agent: mcp-agent
-  #     tool: mcp.read
-  #   conditions:
-  #     - field: context.approved
-  #       operator: eq
-  #       value: true
-  #   decision: allow

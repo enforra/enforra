@@ -61,7 +61,7 @@ policies:
     decision: require_approval
 ```
 
-Then ask Enforra before every tool call:
+Then ask Enforra before every tool call. Save this as `index.mjs` and start it with `node index.mjs`:
 
 ```ts
 import { createEnforraClient } from "@enforra/sdk-node";
@@ -122,6 +122,8 @@ npm install @enforra/mcp
 ```bash
 pip install enforra
 ```
+
+You need Python 3.10 or newer. The Python that comes with macOS is older.
 
 _(For local SDK development / contributors)_:
 
@@ -407,7 +409,7 @@ policies:
 
 Audit events are appended to `.enforra/audit.jsonl`. Arguments and context are recursively redacted for common secret fields before they are written. For `allow` and `log_only`, the runtime writes a decision audit event before calling `execute`; if that audit write fails, the callback is not run. Successful executed tool calls can create more than one audit event: a pre-execution `decision_logged` event and a final `executed` or `logged` event.
 
-Optional hash-chain mode can add tamper-evident integrity metadata to local audit logs. It helps detect modified, deleted, or reordered events when verified later, but it is not tamper-proof.
+Optional hash-chain mode can add tamper-evident integrity metadata to local audit logs. Verified later, it shows events that were changed, reordered or taken out from between others. It does not show that events are missing at the end, and it is not tamper-proof.
 
 ## Security model
 
@@ -496,10 +498,9 @@ packages/*/test            Package tests
 We are actively looking for feedback from developers building production AI agents, MCP servers, and agentic workflows.
 
 - Bugs and feature requests: open a [GitHub issue](https://github.com/enforra/enforra/issues).
-- Community and design partner conversations: see [SUPPORT.md](SUPPORT.md).
+- Questions and ideas: [GitHub Discussions](https://github.com/enforra/enforra/discussions).
+- Would you like to become a design partner? Write to hello@enforra.com.
 - Security-sensitive feedback: email security@enforra.com.
-
-The link to our Slack community is in [SUPPORT.md](SUPPORT.md).
 
 ## Roadmap
 
@@ -527,6 +528,9 @@ Thank you to everybody who has helped to build Enforra:
 <a href="https://github.com/Bhargav9t"><img src="https://github.com/Bhargav9t.png?size=96" width="48" height="48" alt="Bhargav9t" title="Bhargav9t"></a>
 <a href="https://github.com/rajatkolhapure"><img src="https://github.com/rajatkolhapure.png?size=96" width="48" height="48" alt="rajatkolhapure" title="rajatkolhapure"></a>
 <a href="https://github.com/rogal01"><img src="https://github.com/rogal01.png?size=96" width="48" height="48" alt="rogal01" title="rogal01"></a>
+<a href="https://github.com/Aishwari2"><img src="https://github.com/Aishwari2.png?size=96" width="48" height="48" alt="Aishwari2" title="Aishwari2"></a>
+<a href="https://github.com/Blessing-co"><img src="https://github.com/Blessing-co.png?size=96" width="48" height="48" alt="Blessing-co" title="Blessing-co"></a>
+<a href="https://github.com/nawazish2"><img src="https://github.com/nawazish2.png?size=96" width="48" height="48" alt="nawazish2" title="nawazish2"></a>
 
 ## License
 

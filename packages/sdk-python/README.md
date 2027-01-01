@@ -8,6 +8,8 @@ Local-first Python SDK for Enforra OSS.
 pip install enforra
 ```
 
+You need Python 3.10 or newer.
+
 ### Local Development / Contributors
 
 To install from source for local development and testing:

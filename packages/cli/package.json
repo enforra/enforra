@@ -3,6 +3,18 @@
   "version": "0.4.0",
   "description": "Command line tools for local Enforra setup, policy testing, and audit verification.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "cli",
+    "testing",
+    "audit-log",
+    "mcp"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",

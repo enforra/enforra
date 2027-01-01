@@ -6,6 +6,8 @@ This template demonstrates how to protect generic tool execution in a Python app
 
 Create a virtual environment and install dependencies:
 
+You need Python 3.10 or newer.
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate

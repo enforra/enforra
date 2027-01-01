@@ -13,9 +13,24 @@ authors = [
     {name = "Enforra Maintainers", email = "maintainers@enforra.com"}
 ]
 dependencies = ["PyYAML>=6.0"]
+keywords = ["ai-agents", "guardrails", "policy", "tool-calls", "ai-security", "human-in-the-loop"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries",
+]
 
 [project.urls]
-Homepage = "https://github.com/enforra/enforra"
+Homepage = "https://enforra.com"
+Changelog = "https://github.com/enforra/enforra/blob/main/CHANGELOG.md"
 Repository = "https://github.com/enforra/enforra.git"
 Issues = "https://github.com/enforra/enforra/issues"
 

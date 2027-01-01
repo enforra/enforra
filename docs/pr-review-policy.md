@@ -1,6 +1,6 @@
 # PR Review Policy
 
-To maintain Enforra's engineering standards, safety parameters, and OSS principles, every Pull Request (PR) goes through three distinct validation and review layers.
+To maintain Enforra's engineering standards, safety parameters, and OSS principles, every Pull Request (PR) goes through these layers.
 
 ---
 
@@ -8,7 +8,7 @@ To maintain Enforra's engineering standards, safety parameters, and OSS principl
 
 1. **Automated CI Checks (Blocking)**
    - Lint check, code style formatting, type checks, and complete unit/integration test execution.
-   - Any CI failure strictly blocks merging to the `main` branch.
+   - We do not merge while a check fails.
 
 2. **AI-Assisted Review (Advisory)**
    - Reviews by AI tools such as:
@@ -20,8 +20,8 @@ To maintain Enforra's engineering standards, safety parameters, and OSS principl
    - CodeRabbit is the recommended default AI PR reviewer for this repository when enabled through the GitHub App. See [docs/ai-pr-review.md](ai-pr-review.md).
 
 3. **Human Maintainer Review (Final Approval)**
-   - Review from core repository maintainers.
-   - Human approvals are required for all package changes, runtime/security-sensitive modifications, and dependency configuration updates.
+   - A maintainer reads every line of a pull request from outside, runs it, and says what they have tried.
+   - Enforra has a small team. Pull requests of a maintainer do not wait for the approval of another person, but for the checks and the AI review.
 
 ---
 
@@ -38,7 +38,7 @@ To maintain Enforra's engineering standards, safety parameters, and OSS principl
 
 ## Recommended GitHub Settings
 
-The following settings are configured manually in repository administration:
+These settings belong into the repository administration. They are a recommendation, also for forks, and not a description of what is switched on here:
 
 - **Protect main**: Prevent force pushes and deletion of the main branch.
 - **Require PR before merge**: Enforce all code edits to be introduced via pull requests.

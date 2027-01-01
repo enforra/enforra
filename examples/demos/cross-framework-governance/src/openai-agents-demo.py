@@ -1,119 +1,77 @@
-import sys
+"""The part of the OpenAI Agents SDK: its runner calls the tools, and Enforra checks each call first.
+
+A script takes the place of the model, so this needs no API key. Prints the decisions as JSON for index.ts.
+"""
+
 import json
+import sys
 from pathlib import Path
 
-# Force python to find enforra sdk package
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "packages" / "sdk-python" / "src"))
+root = Path(__file__).resolve().parents[4]
+# The Python SDK of this repository, and the scripted model of the example for this framework.
+sys.path[:0] = [str(root / "packages/sdk-python/src"), str(root / "examples/integrations/openai-agents-python")]
 
-from agents import function_tool
+from agents import Agent, Runner, function_tool, set_tracing_disabled
 from enforra import EnforraClient
+from scripted_model import ScriptedModel
 
-# Parse command line args for policy and audit paths
-policy_path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[4] / "policies" / "starter" / "cross-framework.yaml")
-audit_path = sys.argv[2] if len(sys.argv) > 2 else str(Path(__file__).resolve().parent / "audit.jsonl")
+policy_path = sys.argv[1] if len(sys.argv) > 1 else root / "policies/starter/cross-framework.yaml"
+audit_path = sys.argv[2] if len(sys.argv) > 2 else Path(__file__).resolve().parent / "audit.jsonl"
+client = EnforraClient(policy_path=policy_path, audit_path=audit_path, agent="coding-agent")
 
-# Initialize Enforra client
-client = EnforraClient(
-    policy_path=policy_path,
-    audit_path=audit_path,
-    agent="coding-agent",
-)
 
-# Define function wrapped with Enforra and registered as Agents SDK function_tools
-def read_file_impl(path: str) -> dict:
+def checked(tool_name: str, args: dict, returns: dict) -> str:
+    """Runs the tool if the policy allows it, and says what happened."""
+    call = client.run_tool(tool_name=tool_name, args=args, handler=lambda: returns)
+    return json.dumps({"decision": call.decision, "executed": call.executed, "status": call.status, "reason": call.reason})
+
+
+@function_tool
+def read_file(path: str) -> str:
     """Read a file from the filesystem."""
-    result = client.run_tool(
-        tool_name="filesystem.read",
-        args={"path": path},
-        handler=lambda: {"content": "# main application code"},
-    )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
-
-read_file = function_tool(read_file_impl)
+    return checked("filesystem.read", {"path": path}, {"content": "# main application code"})
 
 
-def run_command_impl(command: str) -> dict:
+@function_tool
+def run_command(command: str) -> str:
     """Run a terminal command."""
-    result = client.run_tool(
-        tool_name="terminal.run",
-        args={"command": command},
-        handler=lambda: {"exit_code": 0, "stdout": "added 1 package"},
-    )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
-
-run_command = function_tool(run_command_impl)
+    return checked("terminal.run", {"command": command}, {"exit_code": 0, "stdout": "added 1 package"})
 
 
-def create_github_issue_impl(title: str, repo: str) -> dict:
+@function_tool
+def create_github_issue(title: str, repo: str) -> str:
     """Create a GitHub issue."""
-    result = client.run_tool(
-        tool_name="github.create_issue",
-        args={"title": title, "repo": repo},
-        handler=lambda: {"issue_number": 101, "url": f"https://github.com/{repo}/issues/101"},
-    )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
-
-create_github_issue = function_tool(create_github_issue_impl)
+    return checked("github.create_issue", {"title": title, "repo": repo}, {"issue_number": 101})
 
 
-def refund_customer_impl(amount: float, customer_id: str) -> dict:
+@function_tool
+def refund_customer(amount: float, customer_id: str) -> str:
     """Issue a customer refund."""
-    result = client.run_tool(
-        tool_name="support.refund",
-        args={"amount": amount, "customer_id": customer_id},
-        handler=lambda: {"refund_id": "ref_ok", "status": "succeeded"},
+    return checked("support.refund", {"amount": amount, "customer_id": customer_id}, {"refund_id": "ref_ok"})
+
+
+SCENARIOS = [
+    ("filesystem.read", "read_file", {"path": "/workspace/src/app.ts"}),
+    ("filesystem.read", "read_file", {"path": "/workspace/.env"}),
+    ("terminal.run", "run_command", {"command": "npm install express"}),
+    ("github.create_issue", "create_github_issue", {"title": "Fix login bug", "repo": "acme/app"}),
+    ("support.refund", "refund_customer", {"amount": 25, "customer_id": "cus_123"}),
+    ("support.refund", "refund_customer", {"amount": 150, "customer_id": "cus_456"}),
+]
+
+
+def what_happens(function: str, args: dict) -> dict:
+    """The model asks for one tool, and the runner of the SDK calls it."""
+    agent = Agent(
+        name="Coding agent",
+        tools=[read_file, run_command, create_github_issue, refund_customer],
+        model=ScriptedModel((function, args), "Done."),
     )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
-
-refund_customer = function_tool(refund_customer_impl)
-
-
-def main() -> None:
-    scenarios = [
-        ("filesystem.read", {"path": "/workspace/src/app.ts"}, read_file_impl, ["/workspace/src/app.ts"]),
-        ("filesystem.read", {"path": "/workspace/.env"}, read_file_impl, ["/workspace/.env"]),
-        ("terminal.run", {"command": "npm install express"}, run_command_impl, ["npm install express"]),
-        ("github.create_issue", {"title": "Fix login bug", "repo": "acme/app"}, create_github_issue_impl, ["Fix login bug", "acme/app"]),
-        ("support.refund", {"amount": 25, "customer_id": "cus_123"}, refund_customer_impl, [25, "cus_123"]),
-        ("support.refund", {"amount": 150, "customer_id": "cus_456"}, refund_customer_impl, [150, "cus_456"]),
-    ]
-
-    results = []
-
-    for tool_name, args, impl_fn, fn_args in scenarios:
-        content = impl_fn(*fn_args)
-        results.append({
-            "tool": tool_name,
-            "args": args,
-            "decision": content.get("decision"),
-            "executed": content.get("executed"),
-            "status": content.get("status"),
-            "reason": content.get("reason", "")
-        })
-
-    # Print results as JSON
-    print(json.dumps(results))
+    items = Runner.run_sync(agent, "Please go on.").to_input_list()
+    [output] = [item["output"] for item in items if item.get("type") == "function_call_output"]
+    return json.loads(output)
 
 
 if __name__ == "__main__":
-    main()
+    set_tracing_disabled(True)  # so that the SDK sends no traces to OpenAI
+    print(json.dumps([{"tool": tool, "args": args, **what_happens(function, args)} for tool, function, args in SCENARIOS]))

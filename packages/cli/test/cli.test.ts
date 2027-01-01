@@ -335,6 +335,26 @@ policies:
     expect(output.lines.join("\n")).toContain("First invalid line: 1");
   });
 
+  it("audit verify does not call an ordinary log invalid", async () => {
+    const dir = await createTempDir();
+    const logger = createLocalAuditLogger(join(dir, ".enforra/audit.jsonl"));
+    const output = createOutput();
+
+    await logger.append({
+      agent: "support-agent",
+      tool: "stripe.refund",
+      decision: "allow",
+      status: "executed",
+      args: { amount: 20 }
+    });
+    const exitCode = await runCli(["audit", "verify"], { cwd: dir, stdout: output.stdout });
+
+    expect(exitCode).toBe(1);
+    expect(output.lines.join("\n")).toContain("Audit verification: not possible");
+    expect(output.lines.join("\n")).toContain('auditIntegrity: "hash_chain"');
+    expect(output.lines.join("\n")).not.toContain("invalid");
+  });
+
   it("audit verify rejects report-only --audit option", async () => {
     const dir = await createTempDir();
     const output = createOutput();

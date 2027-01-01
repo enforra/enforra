@@ -3,6 +3,17 @@
   "version": "0.2.1",
   "description": "Manifest-based tool drift detection engine for Enforra.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "mcp",
+    "tool-drift",
+    "tool-poisoning"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",

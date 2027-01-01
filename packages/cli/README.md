@@ -46,7 +46,7 @@ npx @enforra/cli test --trace
 npx @enforra/cli test --json
 ```
 
-`audit verify` defaults to:
+`audit verify` says whether a log was changed afterwards. It needs a log with a [hash chain](https://github.com/enforra/enforra/blob/main/docs/audit-integrity.md) (`auditIntegrity: "hash_chain"`), which is off by default. It reads this file, or another one with `--path`:
 
 ```text
 .enforra/audit.jsonl

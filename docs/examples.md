@@ -126,12 +126,12 @@ pnpm policy:test:mcp-style
 
 **Expected decisions (from `pnpm demo:mcp-guard`):**
 
-| Tool                   | Scenario                                           | Decision           | Matched policy                      | Executed |
-| ---------------------- | -------------------------------------------------- | ------------------ | ----------------------------------- | -------- |
-| `mcp.shell.run`        | `isProd: true` → `context.environment: production` | `block`            | `block-shell-run-prod`              | no       |
-| `mcp.filesystem.write` | write `/safe/app.log`                              | `require_approval` | `require-approval-filesystem-write` | no       |
-| `mcp.filesystem.read`  | path `/safe/config.json`                           | `allow`            | `allow-safe-filesystem-read`        | yes      |
-| `mcp.filesystem.read`  | path `/etc/passwd` (no rule match)                 | `block`            | none (default `block`)              | no       |
+| Tool                   | Scenario                                                | Decision           | Matched policy                      | Executed |
+| ---------------------- | ------------------------------------------------------- | ------------------ | ----------------------------------- | -------- |
+| `mcp.shell.run`        | `context.environment: production`, from the application | `block`            | `block-shell-run-prod`              | no       |
+| `mcp.filesystem.write` | write `/safe/app.log`                                   | `require_approval` | `require-approval-filesystem-write` | no       |
+| `mcp.filesystem.read`  | path `/safe/config.json`                                | `allow`            | `allow-safe-filesystem-read`        | yes      |
+| `mcp.filesystem.read`  | path `/etc/passwd` (no rule match)                      | `block`            | none (default `block`)              | no       |
 
 **Audit log path:** `.enforra/mcp-demo-audit.jsonl` at repository root
 
