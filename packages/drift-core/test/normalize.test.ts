@@ -175,4 +175,48 @@ describe("extractSensitiveArgs", () => {
     expect(extractSensitiveArgs({ properties: null })).toEqual([]);
     expect(extractSensitiveArgs({ properties: ["password"] })).toEqual([]);
   });
+
+  it("does not count author names as sensitive", () => {
+    const names = [
+      "author",
+      "authors",
+      "author_name",
+      "authorId",
+      "coAuthoredBy",
+      "AUTHOR_NAME",
+      "authorIsAdult",
+      "authority"
+    ];
+    const schema = {
+      type: "object",
+      properties: Object.fromEntries(names.map((name) => [name, { type: "string" }]))
+    };
+
+    expect(extractSensitiveArgs(schema)).toEqual([]);
+  });
+
+  it("still counts auth names and author_token as sensitive", () => {
+    const names = [
+      "auth",
+      "authToken",
+      "auth_header",
+      "oauth",
+      "authentication",
+      "authorize",
+      "authorization",
+      "authorisation",
+      "AUTHORIZATION",
+      "authOrigin",
+      "oauthOrg",
+      "author_token",
+      "accesstoken",
+      "mypassword"
+    ];
+    const schema = {
+      type: "object",
+      properties: Object.fromEntries(names.map((name) => [name, { type: "string" }]))
+    };
+
+    expect(extractSensitiveArgs(schema)).toEqual([...names].sort());
+  });
 });
