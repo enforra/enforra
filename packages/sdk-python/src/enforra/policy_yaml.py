@@ -18,7 +18,7 @@ _READ_IN_TWO_WAYS = re.compile(
 
 
 class _PolicyLoader(yaml.SafeLoader):
-    yaml_implicit_resolvers: dict[str, list[tuple[str, re.Pattern[str]]]] = {}
+    yaml_implicit_resolvers: dict[str | None, list[tuple[str, re.Pattern[str]]]] = {}
     what = "policy file"  # what the error messages call it
 
     def compose_scalar_node(self, anchor: Any) -> yaml.ScalarNode:

@@ -18,7 +18,7 @@ from .policy import (
     PolicyFile,
     _check_fields,
     _optional_non_empty_string,
-    _validate_decision,
+    _parse_decision,
     evaluate_policy,
     load_policy_file,
 )
@@ -135,9 +135,8 @@ def _parse_case(raw: Any, where: str) -> PolicyCase:
 
     expect = raw.get("expect")
     _check_object(expect, EXPECT_FIELDS, f"{where}: expect")
-    decision = expect.get("decision")
     try:
-        _validate_decision(decision)
+        decision = _parse_decision(expect.get("decision"))
     except ValueError as error:
         raise ValueError(f"{where}: expect.{error}") from None
 

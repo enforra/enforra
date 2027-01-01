@@ -159,5 +159,6 @@ decision of `allow`. The audit log includes:
 ## Development
 
 ```bash
+python3 -m mypy src
 python3 -m pytest
 ```

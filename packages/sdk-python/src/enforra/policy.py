@@ -147,8 +147,7 @@ def parse_policy(parsed: Any) -> PolicyFile:
         _check_fields(defaults, DEFAULTS_FIELDS, "defaults")
         default_decision = defaults.get("decision")
         if default_decision is not None:
-            _validate_decision(default_decision)
-            parsed_defaults = {"decision": default_decision}
+            parsed_defaults = {"decision": _parse_decision(default_decision)}
 
     mode = parsed.get("mode")
     if mode is not None and mode not in {"enforce", "observe"}:
@@ -236,8 +235,7 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
             f"policy {rule_id} must include match.agent, match.tool, or conditions"
         )
 
-    decision = raw.get("decision")
-    _validate_decision(decision)
+    decision = _parse_decision(raw.get("decision"))
 
     priority = raw.get("priority")
     if isinstance(priority, float) and priority.is_integer():  # 1.0 and 1 are the same number in the Node package
@@ -499,9 +497,11 @@ def _optional_non_empty_string(value: Any, field_name: str) -> str | None:
     return value
 
 
-def _validate_decision(value: Any) -> None:
+def _parse_decision(value: Any) -> Decision:
     if not isinstance(value, str) or value not in VALID_DECISIONS:
         raise ValueError(f"decision must be one of {sorted(VALID_DECISIONS)}")
+    decision: Decision = value
+    return decision
 
 
 def _utc_timestamp() -> str:
