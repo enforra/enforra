@@ -1,0 +1,71 @@
+# Copy-ready payments agent policy pack.
+# Uses only Enforra v1 policy syntax.
+#
+# Tool names, amounts and the currency are examples. Change them to fit your application.
+# The order counts: the first rule that fits decides.
+
+version: 1
+
+defaults:
+  # Any other payments tool is blocked.
+  decision: block
+
+policies:
+  - id: log-payments-list
+    description: Listing payments is allowed, and it is logged
+    match:
+      agent: payments-agent
+      tool: payments.list
+    decision: log_only
+
+  - id: block-huge-payments
+    description: No payment over 10,000, whatever else is true
+    match:
+      agent: payments-agent
+      tool: payments.create
+    conditions:
+      - field: args.amount
+        operator: gt
+        value: 10000
+    decision: block
+
+  # "Over 0" is there because -40 is also "at most 100".
+  # The currency is there because 100 is a small amount in dollars, and a larger one in Kuwaiti dinars.
+  # The model writes args, and your application writes context. So your application says whether
+  # you already know the payee, and the model cannot claim it.
+  # Only the boolean true counts. The text "true", or no value at all, does not.
+  - id: allow-small-known-payments
+    description: A small payment in dollars to a known payee can run
+    match:
+      agent: payments-agent
+      tool: payments.create
+    conditions:
+      all:
+        - field: args.amount
+          operator: gt
+          value: 0
+        - field: args.amount
+          operator: lte
+          value: 100
+        - field: args.currency
+          operator: eq
+          value: USD
+        - field: context.payee_is_known
+          operator: eq
+          value: true
+    decision: allow
+
+  - id: approve-other-payments
+    description: Every other payment needs a person
+    match:
+      agent: payments-agent
+      tool: payments.create
+    decision: require_approval
+
+  # "Our account has changed" is a well-known trick. A person should look at it, every time.
+  - id: approve-bank-detail-change
+    description: A change of bank details needs a person
+    match:
+      agent: payments-agent
+      tool: payees.change_bank_details
+    decision: require_approval
