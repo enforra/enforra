@@ -59,7 +59,7 @@ export type EnforceToolCallResult<TData> =
     }
   | {
       ok: false;
-      decision: Decision;
+      decision: "allow" | "log_only";
       matchedPolicyId?: string;
       reason: string;
       executed: true;

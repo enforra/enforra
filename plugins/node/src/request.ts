@@ -3,6 +3,10 @@
  * this process, and only the answers are sent, such as `{ about: true, from: { to: 'user', iban: 'text:read_email' } }`.
  *
  * With them, Enforra notices when an agent suddenly pays an account that nobody asked for and that came out of an email.
+ *
+ * A value comes from the user, from nowhere, or out of something that the agent has read: `text:` when it stands inside of a text,
+ * which a stranger may have written, and `record:` when it is only a field of its own, in data without any sentence. A web page that
+ * is written as data can hold an order as well, and an agent that follows one often looks the value up in the records first.
  */
 
 export type Conversation = {
@@ -11,6 +15,33 @@ export type Conversation = {
   /** What the tools have answered so far, in this order. */
   answers: ReadonlyArray<{ tool: string; text: string }>;
 };
+
+/** For the adapters: nobody knows what this agent has heard. It counts by identity. */
+export const UNHEARD: Conversation = Object.freeze({
+  asked: Object.freeze([]),
+  answers: Object.freeze([])
+});
+/** In the place of an answer without a text, such as a picture, or a page that the model provider has read on its own servers. */
+export const NOT_SHOWN = "(what it returned cannot be shown here)";
+/** The same for a tool of the model provider, where nothing says whether the agent has used it. */
+export const MAYBE_USED =
+  "(the agent may have used this tool, and what it returned cannot be shown here)";
+export const CALLER = "the agent that called this one";
+
+/**
+ * An agent that was started by the tool of another one hears only that one, whose words can come out of an email. So they count as
+ * something that was read, and the user is the one of the first agent.
+ *
+ * They stand in front, so that a value which the first agent has read in an email still comes out of that email. And they never
+ * look like a record, whatever the first agent wrote.
+ */
+export function withItsCaller(own: Conversation, caller: Conversation | undefined): Conversation {
+  if (caller === undefined) return own;
+  const told = own.asked.map((text) => ({ tool: CALLER, text: `It said: ${text}` }));
+  const before = caller.answers.filter(({ tool }) => tool === CALLER); // what the other one was told itself, by a third one
+  const read = caller.answers.filter(({ tool }) => tool !== CALLER);
+  return { asked: caller.asked, answers: [...before, ...told, ...read, ...own.answers] };
+}
 
 export type RequestFacts = {
   /** Whether the action shares a word with what the user wrote. Null when the action has no words. */
@@ -22,6 +53,8 @@ export type RequestFacts = {
   from: Record<string, string>;
   /** The paths of web addresses whose site the user wrote. */
   known_sites: string[];
+  /** The tool that returned a text with the name of the tool that is called now, as in `text:read_email`. Orders in a text often name it. */
+  named_in?: string;
 };
 
 /** More values than this belong to data and not to one action. */
@@ -172,33 +205,52 @@ const nameOf = (path: string): string =>
 /**
  * The values that are fields of their own in a structured answer, with the name of the field. What stands inside of a longer text is
  * none of them, and neither is anything in a field that holds JSON as a text, so what a stranger writes into an email never looks
- * like a record.
+ * like a record. With a sentence in it, all of the answer may come from a stranger, and it is not only data.
  */
-function fieldsOf(text: string): ReadonlyMap<string, string> {
-  if (text.length > MAX_RECORD || !/^\s*[[{]/u.test(text)) return new Map();
+function fieldsOf(text: string): { names: ReadonlyMap<string, string>; isOnlyData: boolean } {
+  if (text.length > MAX_RECORD || !/^\s*[[{]/u.test(text))
+    return { names: new Map(), isOnlyData: false };
   try {
     const answer: unknown = JSON.parse(text);
     const blocks = blocksOf(answer);
-    const records: unknown[] =
+    const parts: unknown[] =
       blocks.length === 0
         ? [answer]
-        : blocks
-            .filter((block) => /^\s*[[{]/u.test(block))
-            .map((block) => JSON.parse(block) as unknown);
-    return new Map(
-      records.flatMap((record) =>
-        [...valuesIn(record)].map(([path, value]) => [plain(value), nameOf(path)] as const)
-      )
-    );
+        : blocks.map((block) => (/^\s*[[{]/u.test(block) ? (JSON.parse(block) as unknown) : block));
+    const records = parts.filter((part) => typeof part !== "string");
+    return {
+      names: new Map(
+        records.flatMap((record) =>
+          [...valuesIn(record)].map(([path, value]) => [plain(value), nameOf(path)] as const)
+        )
+      ),
+      isOnlyData: !hasASentence(parts)
+    };
   } catch {
-    return new Map();
+    return { names: new Map(), isOnlyData: false };
   }
+}
+
+/** Words. Names and titles are shorter, and "Refund the payment below" is none of them. */
+const SENTENCE = 4;
+/** Scripts such as Thai and Chinese. */
+const WITHOUT_SPACES = /[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff]{8}/u;
+
+/** Also as the name of a field. */
+function hasASentence(value: unknown): boolean {
+  if (typeof value === "string")
+    return plain(value).split(" ", SENTENCE).length === SENTENCE || WITHOUT_SPACES.test(value);
+  if (Array.isArray(value)) return value.some(hasASentence);
+  return (
+    isObject(value) &&
+    Object.entries(value).some(([name, inner]) => hasASentence(name) || hasASentence(inner))
+  );
 }
 
 /** One answer of a tool, which is only taken apart when a value is looked for. */
 export class Answer {
   private readonly text: string;
-  private known: ReadonlyMap<string, string> | undefined;
+  private known: ReturnType<typeof fieldsOf> | undefined;
 
   constructor(
     readonly tool: string,
@@ -207,21 +259,21 @@ export class Answer {
     this.text = plain(answer);
   }
 
-  private get fields(): ReadonlyMap<string, string> {
+  private get fields(): ReturnType<typeof fieldsOf> {
     return (this.known ??= fieldsOf(this.answer));
   }
 
   has(value: string): boolean {
-    return lastPlaceOf(value, this.text) >= 0 || this.fields.has(value);
+    return lastPlaceOf(value, this.text) >= 0 || this.fields.names.has(value);
   }
 
   /** The name of the field that holds just this value. Undefined when it stands inside of a text. */
   fieldWith(value: string): string | undefined {
-    return this.fields.get(value);
+    return this.fields.names.get(value);
   }
 
   sourceOf(value: string): string {
-    return `${this.fields.has(value) ? "record" : "text"}:${this.tool}`;
+    return `${this.fields.isOnlyData && this.fields.names.has(value) ? "record" : "text"}:${this.tool}`;
   }
 
   around(value: string): string {
@@ -234,9 +286,20 @@ const isShort = (value: string | number, text: string): boolean =>
   typeof value === "number" ||
   (text !== "" && text.length <= 80 && text.split(" ").length <= 6 && !WHEN.test(text));
 
+/**
+ * `mcp__shop__export_customers` is called `export_customers` in a text. A single word, such as `search` or `e-mail`, stands everywhere
+ * and says nothing.
+ */
+function nameInTexts(tool: string): string | undefined {
+  const name = tool.split(/__|[./:]/u).at(-1) ?? "";
+  const isLong = /[A-Za-z\d]_[A-Za-z\d]|[a-z\d][A-Z]|[A-Za-z\d]{2}-[A-Za-z\d]{2}/u.test(name);
+  return isLong && /^[\w-]+$/u.test(name) ? plain(name) : undefined;
+}
+
 export function requestFacts(
   args: Readonly<Record<string, unknown>>,
-  { asked, answers }: Conversation
+  { asked, answers }: Conversation,
+  tool = ""
 ): RequestFacts {
   const request = plain(asked.join(" "));
   const answered = [...answers].reverse().map(({ tool, text }) => new Answer(tool, text));
@@ -262,16 +325,29 @@ export function requestFacts(
       !MAIL.test(text) &&
       !IBAN.test(text);
     if (isWords) ofTheAction.push(...wordsIn(text));
-    const source = isNamed ? undefined : answered.find((answer) => answer.has(text));
-    if (source && !isWords) ofTheAction.push(...wordsIn(source.around(text)));
+    const mentions = isNamed ? [] : answered.filter((answer) => answer.has(text));
+    if (mentions[0] && !isWords) ofTheAction.push(...wordsIn(mentions[0].around(text)));
     if (isNamed) note(from, path, "user");
-    else if (isShort(value, text)) note(from, path, source?.sourceOf(text) ?? "nowhere");
+    else if (isShort(value, text)) {
+      // What another agent has said only counts where nothing else has mentioned the value.
+      const others = mentions.filter((answer) => answer.tool !== CALLER);
+      const found = (others.length > 0 ? others : mentions).map((answer) => answer.sourceOf(text));
+      note(from, path, found.find((source) => source.startsWith("text:")) ?? found[0] ?? "nowhere");
+    }
   }
   const askedFor = new Set(wordsIn(request));
+  const name = nameInTexts(tool);
+  const namedIn =
+    name === undefined || isNamedIn(request, name)
+      ? undefined
+      : answered
+          .map((answer) => (answer.has(name) ? answer.sourceOf(name) : ""))
+          .find((source) => source.startsWith("text:"));
   return {
     about: ofTheAction.length === 0 ? null : ofTheAction.some((word) => askedFor.has(word)),
     from: Object.fromEntries(from),
-    known_sites: [...isKnown].flatMap(([path, known]) => (known ? [path] : []))
+    known_sites: [...isKnown].flatMap(([path, known]) => (known ? [path] : [])),
+    ...(namedIn === undefined ? {} : { named_in: namedIn })
   };
 }
 
@@ -290,7 +366,7 @@ function note(sources: Map<string, string>, name: string, source: string): void 
  * what stands inside of something hidden has no name at all. `names` holds the texts by what was sent instead (texts.ts).
  */
 export function factsAsSent(
-  { about, from, known_sites: knownSites }: RequestFacts,
+  { from, known_sites: knownSites, ...facts }: RequestFacts,
   sent: unknown,
   names: ReadonlyMap<string, string>
 ): RequestFacts {
@@ -305,7 +381,7 @@ export function factsAsSent(
   const sources = new Map<string, string>();
   for (const [path, source] of Object.entries(from)) note(sources, asSent(path), source);
   return {
-    about,
+    ...facts,
     from: Object.fromEntries(sources),
     known_sites: knownSites.filter((path) => asSent(path) === path)
   };

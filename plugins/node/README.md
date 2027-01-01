@@ -98,7 +98,7 @@ The fingerprint shows whether two texts are the same.
 - the name of the tool and of the agent, and the names, descriptions and parameters of its tools
 - what you pass as `context`
 - the name of an MCP server. When that is its address: without a password, without what stands behind `?`, and with a fingerprint in place of a key in its path
-- with LangChain: for each short value, whether it comes from the user, from a tool (which one, and whether it is a field of its own there or stands inside of a text) or from neither, and whether the call shares a word with the request. That is worked out on your computer, and no text of the conversation is sent
+- with LangChain, and everywhere with `secondLook`: for each short value, whether it comes from the user, from something that the agent has read (its name, such as `read_email`, and whether the value stands in a text or is a field of its own in plain data) or from neither. Also whether the call shares a word with the request, and whether a text names the tool. That is worked out on your computer, and no text of the conversation is sent
 - with `secondLook`: a number from 0 to 10, and no word of what your model has read
 - for an approved call: whether it worked, and the type of the error if it did not
 
@@ -211,21 +211,40 @@ enforraMiddleware({
 });
 ```
 
-- It runs where your agent runs, with your model and your key. What your agent has read goes to that model only. Enforra gets one number from 0 to 10, and nothing else.
-- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text.
-- It does not see what is in `hide`, wherever that stands in the texts.
+- It runs where your agent runs, with your model and your key. What your agent has read goes to that model only. Enforra gets one number from 0 to 10 and [where each value comes from](#what-is-sent-to-enforra-and-what-is-not), and no text.
+- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text, or when a text names the tool itself, such as `export_customers`. Names of one word, such as `search`, stand in many texts and do not count.
+- What is in `hide` in this call is cut out of everything that your model gets, wherever it stands. A value that was only hidden in an earlier call can still stand in what a tool has answered since.
 - From 9 on, a person is asked. The same happens when your model gives no number, or no answer within 30 seconds.
 - It can only add a question. Nothing that your rules stop can run because of it.
 - It takes as long as your model takes, usually a second or two, and about 2,000 tokens. A small model is enough.
 - It is a model, so it can be wrong. Keep rules for everything that must never happen.
 
-Without LangChain, give `secondLook` a function that asks any model, and pass the conversation with each call:
+With the OpenAI Agents SDK, give `protect` a function that asks any model and returns its answer as a text:
 
 ```ts
-const guard = new Guard({
-  agentKey: "support-agent",
-  secondLook: ({ system, prompt }, { signal }) => askYourModel(system, prompt, signal) // returns its answer as a text
-});
+import type { SecondLook } from "@enforra/guard";
+
+const secondLook: SecondLook = ({ system, prompt }, { signal }) =>
+  askYourModel(system, prompt, signal);
+
+protect(agent, { agentKey: "support-agent", secondLook });
+```
+
+**Agents that start other agents.** An agent that works as a tool, or inside of one, is judged by what your user wrote, and not by what the other agent told it. Give both of them a `secondLook`. If the first one has none, nobody knows what your user wrote, and a person is asked more often. If the first one is not protected at all, nothing shows that it is there, and its words are taken for those of your user.
+
+When the agents of all your customers wait in one queue, such as `p-queue` or `bottleneck`, always hand over the context together with the work: `queue.add(AsyncResource.bind(work))`, with `AsyncResource` from `node:async_hooks`. Many queues start the next work in the context of the one before. So without `bind`, the agent of one customer can be judged by what another one wrote, and your model gets to see those words. Once the tool has ended that put the earlier work into the queue, nobody knows whose work it is, and a person is asked more often.
+
+**What it cannot hear.** Your model is told when something cannot be shown, such as a screenshot, or what a tool has found that the model provider runs, such as its web search. But it gets no look, or not everything, in these cases:
+
+- Texts that your own code puts into the message of your user, as in `Answer this email: ${email}`. They count as the words of your user. Let a tool return the email.
+- Texts that your own code puts into the instructions, such as documents that you have searched for. Your model does not get them, and when the agent has read nothing else, there is no look. Let a tool return them as well.
+- Pictures and files that your user hands over.
+- OpenAI Agents SDK: earlier turns of a chat that OpenAI keeps (`conversationId` or `previousResponseId`). With a session of the SDK, they are there. A clone of an agent needs its own `protect`. And a run that goes on from a saved state (`RunState.fromString`) gets no second look.
+
+In your own code, pass the conversation with each call:
+
+```ts
+const guard = new Guard({ agentKey: "support-agent", secondLook });
 await guard.run("send_email", args, sendEmail, {
   conversation: {
     asked: ["Please answer the email of Ana."],
@@ -233,8 +252,6 @@ await guard.run("send_email", args, sendEmail, {
   }
 });
 ```
-
-With the OpenAI Agents SDK, it has no effect yet: the package does not see the conversation there.
 
 ## Settings
 

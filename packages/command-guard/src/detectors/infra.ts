@@ -5,7 +5,7 @@ import {
   INFRA_READ_OPERATIONS,
   INFRA_WRITE_OPERATIONS
 } from "../defaults.js";
-import { programName, wordsAfterOptions } from "../parts.js";
+import { entryOf, programName, wordsAfterOptions } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
 export const infraDetector: CommandDetector = (input) => {
@@ -39,7 +39,7 @@ function findChange(
 ): "delete_operation" | "write_operation" | undefined {
   // As in `aws s3 sync dist s3://bucket --delete` and `terraform apply -destroy`.
   const deletesByOption = argv.some((word) => /^--?(?:delete|destroy)/.test(word));
-  const { deletes = [], writes = [] } = INFRA_OPERATIONS_OF[programName(argv[0])] ?? {};
+  const { deletes = [], writes = [] } = entryOf(INFRA_OPERATIONS_OF, programName(argv[0])) ?? {};
   const words = wordsAfterOptions(argv)
     .slice(skipsFirst ? 1 : 0)
     .flatMap((word) => word.split(/\s+/))

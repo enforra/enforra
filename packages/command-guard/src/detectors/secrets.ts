@@ -1,6 +1,7 @@
 import {
   DEFAULT_SENSITIVE_PATHS,
   SENSITIVE_FILE_BASENAMES,
+  SENSITIVE_FILE_PATTERNS,
   SENSITIVE_DIRECTORY_NAMES,
   SENSITIVE_PROVIDER_PATHS
 } from "../defaults.js";
@@ -16,14 +17,15 @@ function isSensitivePathToken(token: string, extraSensitivePaths: string[]): boo
     return true;
   }
 
-  // Split by path separator
-  const segments = token.split(/[/\\]/);
+  // A file also stands behind "@", "=" and ":", as in `curl -d @.env`, `--env-file=.env` and `git show HEAD:.env`.
+  const segments = token.split(/[/\\@=:]/);
 
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
     if (!seg) continue;
 
     if (SENSITIVE_FILE_BASENAMES.includes(seg)) return true;
+    if (SENSITIVE_FILE_PATTERNS.some((pattern) => pattern.test(seg))) return true;
     if (SENSITIVE_DIRECTORY_NAMES.includes(seg)) return true;
 
     // Check specific provider path segment rules (e.g. passwd under etc)

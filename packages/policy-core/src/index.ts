@@ -555,10 +555,19 @@ function traceConditionCheck(
     group,
     reason: passed
       ? undefined
-      : `${condition.field} ${condition.operator} ${String(
-          condition.value
-        )} failed; actual ${String(actualValue)}`
+      : `${condition.field} ${condition.operator} ${condition.value} failed; actual ${describeValue(actualValue)}`
   };
+}
+
+/**
+ * The model writes the arguments. `String` throws for an object with a field "toString", and for a thousand lists in
+ * each other.
+ */
+function describeValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return "a list";
+  }
+  return typeof value === "object" && value !== null ? "an object" : String(value);
 }
 
 function evaluateCondition(

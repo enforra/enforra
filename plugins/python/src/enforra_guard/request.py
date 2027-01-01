@@ -4,8 +4,9 @@ The conversation stays here: it is compared with the arguments in this process, 
 {"about": True, "from": {"to": "user", "iban": "text:read_email"}}. With them, Enforra notices when an agent suddenly
 pays an account that nobody asked for and that came out of an email.
 
-A value comes from the user, from nowhere, or from the last tool that mentioned it: "record:" when it is a field of its own
-there, and "text:" when it stands inside of a text, which a stranger may have written.
+A value comes from the user, from nowhere, or out of something that the agent has read: "text:" when it stands inside of a text,
+which a stranger may have written, and "record:" when it is only a field of its own, in data without any sentence. A web page
+that is written as data can hold an order as well, and an agent that follows one often looks the value up in the records first.
 
 The Node.js package does the same (request.ts). The examples in test-vectors/request.json hold for both.
 """
@@ -16,13 +17,35 @@ import contextlib
 import json
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from typing import Any, NamedTuple
 
-__all__ = ["Answer", "Conversation", "as_javascript", "cutter_for", "facts_as_sent", "is_named_in", "request_facts", "simple", "values_in"]
+__all__ = [
+    "CALLER",
+    "MAYBE_USED",
+    "NOT_SHOWN",
+    "UNHEARD",
+    "Answer",
+    "Conversation",
+    "as_javascript",
+    "cutter_for",
+    "facts_as_sent",
+    "is_named_in",
+    "pass_on",
+    "passed_on",
+    "request_facts",
+    "simple",
+    "the_caller",
+    "told_by",
+    "values_in",
+    "with_its_caller",
+]
 
 _MAX_VALUES = 200  # more than this belongs to data and not to one action
 _AROUND = 160  # what stands beside a code or a number in an answer says what it is
 _MAX_RECORD = 1_000_000  # a longer answer is a text, whatever it looks like
+_SENTENCE = 4  # words. Names and titles are shorter, and "Refund the payment below" is none of them
+_WITHOUT_SPACES = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff]{8}")  # scripts such as Thai and Chinese
 # An address inside of a text: everything up to the first slash, question mark or space. `_site_in` says which site it is.
 _LINK = re.compile(r"(?:(?:https?|wss?|ftp):[/\\]{2,}|\b(?=www\.[^\s/?#]))([^\s/?#]+)")
 # A value that is an address as a whole. Programs also open "https:shop.example", leave out line breaks, and take spaces in front
@@ -67,10 +90,87 @@ class Conversation(NamedTuple):
     answers: Sequence[tuple[str, str]] = ()
 
 
+# For the adapters: nobody knows what this agent has heard.
+UNHEARD = Conversation(())
+# In the place of an answer without a text, such as a picture, or a page that the model provider has read on its own servers.
+NOT_SHOWN = "(what it returned cannot be shown here)"
+# The same for a tool of the model provider, where nothing says whether the agent has used it.
+MAYBE_USED = "(the agent may have used this tool, and what it returned cannot be shown here)"
+CALLER = "the agent that called this one"
+
+
+class _Running:
+    """A tool that is running, with what the agent had heard that called it."""
+
+    def __init__(self, conversation: Conversation) -> None:
+        self.conversation = conversation
+        self.is_over = False
+
+
+_caller: ContextVar[_Running | None] = ContextVar("enforra_caller", default=None)
+
+
+def the_caller() -> Conversation | None:
+    """What the agent has heard whose tool has started this one. None when nobody has.
+
+    Work can also begin in the context of a tool that has ended: a queue that one customer's tool has started does the work of
+    everybody. Then nobody knows whom it is for, and it must not be taken for the wish of that customer.
+    """
+    running = _caller.get()
+    if running is None:
+        return None
+    return UNHEARD if running.is_over else running.conversation
+
+
+def told_by(caller: Conversation, own: Conversation) -> Conversation:
+    """An agent that was started by the tool of another one hears only that one, whose words can come out of an email. So they
+    count as something that was read, and the user is the one of the first agent.
+
+    They stand in front, so that a value which the first agent has read in an email still comes out of that email. And they
+    never look like a record, whatever the first agent wrote.
+    """
+    told = [(CALLER, f"It said: {text}") for text in own.asked]
+    before = [answer for answer in caller.answers if answer[0] == CALLER]  # what the other one was told itself, by a third one
+    read = [answer for answer in caller.answers if answer[0] != CALLER]
+    return Conversation(caller.asked, [*before, *told, *read, *own.answers])
+
+
+def with_its_caller(own: Conversation) -> Conversation:
+    caller = the_caller()
+    return own if caller is None else told_by(caller, own)
+
+
+def pass_on(conversation: Conversation | None) -> Callable[[], None]:
+    """Before a tool runs, for the agents that it starts. Call what it returns as soon as the tool is ready. None comes from code
+    of your own that has not said what was heard, and changes nothing."""
+    before = _caller.get()
+    running = None if conversation is None else _Running(conversation)
+    if running:
+        _caller.set(running)
+
+    def is_ready() -> None:
+        if running:
+            running.is_over = True
+        _caller.set(before)
+
+    return is_ready
+
+
+@contextlib.contextmanager
+def passed_on(conversation: Conversation | None) -> Iterator[None]:
+    """The same around a tool."""
+    is_ready = pass_on(conversation)
+    try:
+        yield
+    finally:
+        is_ready()
+
+
 def request_facts(
-    args: Mapping[str, Any], asked: Iterable[str], answers: Iterable[tuple[str, str]] = ()
+    args: Mapping[str, Any], asked: Iterable[str], answers: Iterable[tuple[str, str]] = (), tool: str = ""
 ) -> dict[str, Any]:
     """`asked`: what the user wrote. `answers`: what the tools have answered so far, as (tool, text), in this order.
+    `tool`: the one that is called now. Orders in a text often name it, and then `named_in` says where.
 
     Returns the facts for `context={"request_facts": ...}`. No text of the conversation is in them.
     """
@@ -97,16 +197,32 @@ def request_facts(
         )
         if is_words:
             action += _words_in(text)
-        source = None if is_named else next((answer for answer in answered if answer.has(text)), None)
-        if source and not is_words:
-            action += _words_in(source.around(text))
+        mentions = [] if is_named else [answer for answer in answered if answer.has(text)]
+        if mentions and not is_words:
+            action += _words_in(mentions[0].around(text))
         if is_named:
             _note(sources, path, "user")
         elif not isinstance(value, str) or _is_short(text):
-            _note(sources, path, source.source_of(text) if source else "nowhere")
+            # What another agent has said only counts where nothing else has mentioned the value.
+            found = [one.source_of(text) for one in mentions if one.tool != CALLER] or [one.source_of(text) for one in mentions]
+            _note(sources, path, next((source for source in found if source.startswith("text:")), found[0] if found else "nowhere"))
     asked_for = set(_words_in(request))
     about = None if not action else any(word in asked_for for word in action)
-    return {"about": about, "from": sources, "known_sites": [path for path, known in is_known.items() if known]}
+    facts = {"about": about, "from": sources, "known_sites": [path for path, known in is_known.items() if known]}
+    name = _name_in_texts(tool)
+    if name and not is_named_in(request, name):
+        named_in = (answer.source_of(name) for answer in answered if answer.has(name))
+        if text := next((source for source in named_in if source.startswith("text:")), None):
+            facts["named_in"] = text
+    return facts
+
+
+def _name_in_texts(tool: str) -> str | None:
+    """`mcp__shop__export_customers` is called `export_customers` in a text. A single word, such as `search` or `e-mail`, stands
+    everywhere and says nothing."""
+    name = re.split(r"__|[./:]", tool)[-1]
+    is_long = re.search(r"[A-Za-z0-9]_[A-Za-z0-9]|[a-z0-9][A-Z]|[A-Za-z0-9]{2}-[A-Za-z0-9]{2}", name)
+    return name.lower() if is_long and re.fullmatch(r"[\w-]+", name, re.ASCII) else None
 
 
 _LESS_KNOWN = ("user", "record", "nowhere", "text")  # the later, the more a stranger may have written it
@@ -141,7 +257,7 @@ def facts_as_sent(facts: Mapping[str, Any], sent: Any, names: Mapping[str, str])
     for path, source in facts["from"].items():
         _note(sources, as_sent(path), source)
     known_sites = [path for path in facts["known_sites"] if as_sent(path) == path]
-    return {"about": facts["about"], "from": sources, "known_sites": known_sites}
+    return {**facts, "from": sources, "known_sites": known_sites}
 
 
 # What was sent instead of a text (texts.py). It says nothing, and stays as it is.
@@ -196,10 +312,11 @@ class Answer:
         self._answer = answer
         self._text = simple(answer)
         self._fields: dict[str, str] | None = None
+        self._is_only_data = False
 
     def _known(self) -> dict[str, str]:
         if self._fields is None:
-            self._fields = _fields_of(self._answer)
+            self._fields, self._is_only_data = _fields_of(self._answer)
         return self._fields
 
     def has(self, value: str) -> bool:
@@ -210,28 +327,39 @@ class Answer:
         return self._known().get(value)
 
     def source_of(self, value: str) -> str:
-        return f"{'record' if value in self._known() else 'text'}:{self.tool}"
+        return f"{'record' if value in self._known() and self._is_only_data else 'text'}:{self.tool}"
 
     def around(self, value: str) -> str:
         at = self._text.rfind(value)
         return "" if at < 0 else self._text[max(0, at - _AROUND) : at + _AROUND]
 
 
-def _fields_of(text: str) -> dict[str, str]:
-    """The values that are fields of their own in a structured answer, with the name of the field.
+def _fields_of(text: str) -> tuple[dict[str, str], bool]:
+    """The values that are fields of their own in a structured answer, with the name of the field, and whether the answer is only
+    data. With a sentence in it, all of it may come from a stranger.
 
     What stands inside of a longer text is none of them, and neither is anything in a field that holds JSON as a text, so what
     a stranger writes into an email never looks like a record.
     """
     if len(text) > _MAX_RECORD or not text.lstrip().startswith(("{", "[")):
-        return {}
+        return {}, False
     try:
         answer = json.loads(text)
         blocks = _blocks_of(answer)
-        records = [json.loads(block) for block in blocks if block.lstrip().startswith(("{", "["))] if blocks else [answer]
-        return {simple(value): _name_of(path) for record in records for path, value in values_in(record)}
+        parts = [json.loads(block) if block.lstrip().startswith(("{", "[")) else block for block in blocks] if blocks else [answer]
+        fields = {simple(value): _name_of(path) for part in parts if not isinstance(part, str) for path, value in values_in(part)}
+        return fields, not _has_a_sentence(parts)
     except (ValueError, RecursionError):
-        return {}
+        return {}, False
+
+
+def _has_a_sentence(value: Any) -> bool:
+    """Also as the name of a field."""
+    if isinstance(value, str):
+        return simple(value).count(" ") >= _SENTENCE - 1 or _WITHOUT_SPACES.search(value) is not None
+    if isinstance(value, Mapping):
+        return any(_has_a_sentence(name) or _has_a_sentence(inner) for name, inner in value.items())
+    return isinstance(value, list) and any(map(_has_a_sentence, value))
 
 
 def _name_of(path: str) -> str:

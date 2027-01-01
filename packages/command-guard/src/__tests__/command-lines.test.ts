@@ -27,6 +27,17 @@ describe("the subcommand", () => {
     expect(classifyCommand(words(line))).toMatchObject({ subcommand, signals });
   });
 
+  it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(
+    "is found for a program with the name %s, which every object has too",
+    (program) => {
+      expect(classifyCommand([`${program} -x`])).toMatchObject({
+        subcommand: "-x",
+        signals: ["unknown_command"]
+      });
+      expect(classifyCommand([`rm -rf data && ${program} -x`]).signals).toContain("file_delete");
+    }
+  );
+
   it("stays the second word for a program whose options are not known", () => {
     expect(classifyCommand(["acmectl", "--verbose", "deploy"]).subcommand).toBe("--verbose");
   });

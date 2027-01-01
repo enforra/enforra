@@ -136,6 +136,21 @@ describe("sdk-node", () => {
     expect(events[0]?.status).toBe("blocked");
   });
 
+  it("answers and writes an event when an argument cannot be turned into a text", async () => {
+    const events: AuditEventInput[] = [];
+    const client = createClient(policyFile, createMemoryAuditLogger(events));
+
+    const result = await client.enforceToolCall({
+      agent: "support-agent",
+      tool: "stripe.refund",
+      args: JSON.parse('{"amount":{"toString":1}}'),
+      execute: async () => "refunded"
+    });
+
+    expect(result).toMatchObject({ decision: "block", executed: false });
+    expect(events.map((event) => event.status)).toEqual(["blocked"]);
+  });
+
   it("returns a typed audit failure when blocked audit logging fails", async () => {
     const client = createClient(policyFile, createFailingAuditLogger());
     const execute = vi.fn(async () => ({ refunded: true }));

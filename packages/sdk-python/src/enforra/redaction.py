@@ -36,11 +36,13 @@ _SENSITIVE_FRAGMENTS = (
 _SENSITIVE_KEYS = frozenset({"pass", "pwd"})
 
 # Texts that are a secret wherever they stand, by the way they look.
+# With re.ASCII, `\s` leaves out the special spaces that a text copied from a web page can have. In Node.js, it has them.
+_SPACE = r"[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]"
 _SECRET_SHAPES = tuple(
     re.compile(pattern, flags | re.ASCII)
     for pattern, flags in (
         (r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", 0),
-        (r"\bBearer\s+[-._~+/A-Za-z0-9]{16,}=*", re.IGNORECASE),
+        (rf"\bBearer{_SPACE}+[-._~+/A-Za-z0-9]{{16,}}=*", re.IGNORECASE),
         (r"\b(?:sk|rk|whsec)[-_](?=[a-z_-]{0,100}[A-Z0-9])[A-Za-z0-9_-]{16,}", 0),  # "sk-learn-extra-model" has no digit
         (
             r"\b(?:gh[opsur]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|ft|imt|agent|soat|ffct)-)"
@@ -66,7 +68,7 @@ _SECRET_NAME = (
     r"\b[\w-]{0,40}(?:token|api[-_]?key|authorization|password|passwd|passphrase|pwd|secret|private[-_]?key|credentials?)"
     r"(?:[-_]?(?:access|key|id|value|hash|[0-9]{1,6})){0,3}"
 )
-_SCHEME = r"(?:(?:Bearer|Basic|Digest|Token|ApiKey|Api-Key|Key|OAuth|Negotiate)\s+)?"
+_SCHEME = rf"(?:(?:Bearer|Basic|Digest|Token|ApiKey|Api-Key|Key|OAuth|Negotiate){_SPACE}+)?"
 _AFTER_QUOTES = r"""[^\s&,;:}\]"'\\]*"""  # password="a"b
 _SECRET_VALUE = "|".join(
     (
@@ -82,7 +84,7 @@ _NAMED_SECRET = re.compile(
 )
 _COOKIES = re.compile(r"(\b(?:set-)?cookie[\"']?\s*:\s*)[^\r\n]+", re.IGNORECASE | re.ASCII)
 _LOOSE_ERROR_SHAPES = (
-    re.compile(r"\bBearer\s+[-._~+/A-Za-z0-9]+=*", re.IGNORECASE | re.ASCII),
+    re.compile(rf"\bBearer{_SPACE}+[-._~+/A-Za-z0-9]+=*", re.IGNORECASE | re.ASCII),
     re.compile(r"\bsk[-_][A-Za-z0-9_=-]+", re.ASCII),
 )
 

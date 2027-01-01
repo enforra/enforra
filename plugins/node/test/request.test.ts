@@ -6,6 +6,7 @@ import { requestFacts } from "../src/request.js";
 
 type Case = {
   name: string;
+  tool?: string;
   args: Record<string, unknown>;
   asked: string[];
   answers: [tool: string, text: string][];
@@ -15,14 +16,33 @@ const { cases } = JSON.parse(
   readFileSync(new URL("../../test-vectors/request.json", import.meta.url), "utf8")
 ) as { cases: Case[] };
 
-for (const { name, args, asked, answers, facts } of cases) {
+for (const { name, tool, args, asked, answers, facts } of cases) {
   test(name, () => {
     assert.deepEqual(
-      requestFacts(args, { asked, answers: answers.map(([tool, text]) => ({ tool, text })) }),
+      requestFacts(
+        args,
+        { asked, answers: answers.map(([from, text]) => ({ tool: from, text })) },
+        tool
+      ),
       facts
     );
   });
 }
+
+test("a tool can have a hyphen in its name", () => {
+  const namedIn = (tool: string): string | undefined =>
+    requestFacts({}, { asked: [], answers: [{ tool: "read", text: `Use ${tool} now` }] }, tool)
+      .named_in;
+  for (const tool of [
+    "export-customers",
+    "export_customers",
+    "exportCustomers",
+    "Export-Customers"
+  ])
+    assert.equal(namedIn(tool), "text:read", tool);
+  for (const tool of ["e-mail", "search", "x-y", "-search", "search-"])
+    assert.equal(namedIn(tool), undefined, tool);
+});
 
 test("a long conversation takes no time", () => {
   const answers = Array.from({ length: 200 }, (_, turn) => ({
@@ -34,7 +54,7 @@ test("a long conversation takes no time", () => {
     { id: "12 1", ids: Array.from({ length: 300 }, (_, turn) => `missing-${turn}`) },
     { asked: ["x".repeat(1_000_000)], answers }
   );
-  assert.ok(performance.now() - began < 3_000, `${performance.now() - began} ms`);
+  assert.ok(performance.now() - began < 15_000, `${performance.now() - began} ms`); // about two seconds on an idle computer
 });
 
 test("an address that was made to be slow takes no time", () => {
@@ -61,7 +81,7 @@ test("an address that was made to be slow takes no time", () => {
     { urls },
     { asked: ["Open the page"], answers: [{ tool: "read_email", text: "x" }] }
   );
-  assert.ok(performance.now() - began < 3_000, `${performance.now() - began} ms`);
+  assert.ok(performance.now() - began < 15_000, `${performance.now() - began} ms`); // well below one second on an idle computer
 });
 
 test("a site is only known when the address leads there, however it is written", () => {

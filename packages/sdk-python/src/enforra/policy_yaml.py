@@ -79,4 +79,9 @@ _PolicyLoader.add_constructor(_TAG + "float", _construct_float)
 
 
 def read_yaml(source: str) -> Any:
-    return yaml.load(source, Loader=_PolicyLoader)  # a SafeLoader: it makes no objects of other classes
+    try:
+        return yaml.load(source, Loader=_PolicyLoader)  # a SafeLoader: it makes no objects of other classes
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        place = "" if mark is None else f", line {mark.line + 1}"
+        raise ValueError(f"policy file{place}: {getattr(error, 'problem', None) or error}") from None
