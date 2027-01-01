@@ -21,6 +21,7 @@ describe("cli", () => {
 
       expect(exitCode).toBe(0);
       expect(output.lines).toEqual([manifest.version]);
+      expect(output.errors).toEqual([]);
     }
   );
 
