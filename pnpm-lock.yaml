@@ -196,7 +196,7 @@ importers:
   examples/quickstart/refund-approval:
     dependencies:
       "@enforra/sdk-node":
-        specifier: ^0.4.1
+        specifier: ^0.4.0
         version: link:../../../packages/sdk-node
 
   examples/quickstart/support-refund-node:

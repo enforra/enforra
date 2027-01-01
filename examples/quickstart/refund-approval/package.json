@@ -8,6 +8,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/sdk-node": "^0.4.1"
+    "@enforra/sdk-node": "^0.4.0"
   }
 }
