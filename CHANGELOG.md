@@ -1,5 +1,11 @@
 # Changelog
 
+## Python 0.4.0 — 2027-01-01, night
+
+`enforra` 0.4.0 for Python
+
+- **`EnforraClient.arun_tool`** is `run_tool` for tools that are `async` functions. It waits until the tool is done, so the result and the audit log say how it ended, also after a timeout (@yug2814). Until now, `run_tool` gave back something that had not run yet, and the log said `executed`.
+
 ## Python 0.3.0 — 2027-01-01, night
 
 `enforra` 0.3.0 for Python
