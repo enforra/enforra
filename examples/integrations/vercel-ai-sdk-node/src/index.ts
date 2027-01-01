@@ -6,7 +6,8 @@
  */
 
 import { createEnforraClient, type EnforceToolCallResult } from "@enforra/sdk-node";
-import { tool, type ToolExecutionOptions } from "ai";
+import { generateText, tool } from "ai";
+import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -15,19 +16,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const exampleDir = join(__dirname, "..");
 
-/** Calls a tool as the SDK does it when a model asks for it. */
-async function callTool<Input>(
-  { execute }: { execute?: (input: Input, options: ToolExecutionOptions) => unknown },
-  input: Input
-): Promise<EnforceToolCallResult<unknown>> {
-  if (execute === undefined) {
-    throw new Error("This tool has nothing to run.");
-  }
-  return (await execute(input, {
-    toolCallId: "demo",
-    messages: []
-  })) as EnforceToolCallResult<unknown>;
-}
+const toolCallNames = {
+  filesystem_read: "filesystem.read",
+  terminal_run: "terminal.run",
+  support_refund: "support.refund"
+} as const;
 
 async function main() {
   const enforra = await createEnforraClient({
@@ -83,24 +76,66 @@ async function main() {
     }
   });
 
+  const tools = {
+    filesystem_read: filesystemRead,
+    terminal_run: terminalRun,
+    support_refund: supportRefund
+  };
+
+  /** Runs a tool through generateText with a scripted model instead of calling execute directly. */
+  async function callTool(
+    toolName: keyof typeof tools,
+    args: Record<string, unknown>
+  ): Promise<EnforceToolCallResult<unknown>> {
+    const model = new MockLanguageModelV3({
+      doGenerate: async () => ({
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: `demo-${toolName}`,
+            toolName,
+            input: JSON.stringify(args)
+          }
+        ],
+        finishReason: { unified: "tool-calls", raw: undefined },
+        usage: {
+          inputTokens: { total: 5, noCache: 5, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 10, text: 10, reasoning: undefined }
+        },
+        warnings: []
+      })
+    });
+
+    const { toolResults } = await generateText({
+      model,
+      tools,
+      prompt: `Execute: ${toolName} with ${JSON.stringify(args)}`
+    });
+    const [toolResult] = toolResults;
+    if (toolResult === undefined) {
+      throw new Error(`${toolCallNames[toolName]} was not called.`);
+    }
+    return toolResult.output as EnforceToolCallResult<unknown>;
+  }
+
   // --- Tool 1: filesystem.read (safe path → allow) ---
-  const result1 = await callTool(filesystemRead, { path: "/workspace/src/app.ts" });
+  const result1 = await callTool("filesystem_read", { path: "/workspace/src/app.ts" });
   printResult("filesystem.read", { path: "/workspace/src/app.ts" }, result1);
 
   // --- Tool 2: filesystem.read (.env → block) ---
-  const result2 = await callTool(filesystemRead, { path: "/workspace/.env" });
+  const result2 = await callTool("filesystem_read", { path: "/workspace/.env" });
   printResult("filesystem.read", { path: "/workspace/.env" }, result2);
 
   // --- Tool 3: terminal.run (→ require_approval) ---
-  const result3 = await callTool(terminalRun, { command: "npm install express" });
+  const result3 = await callTool("terminal_run", { command: "npm install express" });
   printResult("terminal.run", { command: "npm install express" }, result3);
 
   // --- Tool 4: support.refund (small → allow) ---
-  const result4 = await callTool(supportRefund, { amount: 25, customerId: "cus_123" });
+  const result4 = await callTool("support_refund", { amount: 25, customerId: "cus_123" });
   printResult("support.refund", { amount: 25 }, result4);
 
   // --- Tool 5: support.refund (large → block) ---
-  const result5 = await callTool(supportRefund, { amount: 500, customerId: "cus_456" });
+  const result5 = await callTool("support_refund", { amount: 500, customerId: "cus_456" });
   printResult("support.refund", { amount: 500 }, result5);
 
   console.log(`\nAudit log written to ${join(exampleDir, ".enforra", "audit.jsonl")}`);
