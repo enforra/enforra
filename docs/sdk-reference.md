@@ -1,5 +1,7 @@
 # SDK Reference
 
+This page is about the Node.js SDK. The reference for the Python SDK is [here](sdk-reference-python.md).
+
 The Node SDK exposes a local enforcement wrapper around application-owned tool callbacks.
 
 ```ts
