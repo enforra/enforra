@@ -662,8 +662,10 @@ policies:
     );
     expect(all).toContain(",other,'=1+1,block,,allow-filesystem-read,blocked,");
     expect(all).toContain(",coding-agent,'@x,");
-    expect(await run("--decision", "block")).not.toContain("a,b");
-    expect(await run("--agent", "other")).toContain("'=1+1");
+    const blocked = await run("--decision", "block");
+    expect(blocked.split("\r\n")).toHaveLength(2);
+    expect(blocked).toContain(",other,'=1+1,block,");
+    expect(await run("--agent", "other")).toBe(blocked);
     expect((await run("--since", "2026-06-12")).split("\r\n")).toHaveLength(3);
   });
 
