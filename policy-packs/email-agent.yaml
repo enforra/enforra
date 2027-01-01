@@ -1,0 +1,52 @@
+# Copy-ready email agent policy pack.
+# Uses only Enforra v1 policy syntax.
+#
+# An email cannot be taken back, so sending needs more care than reading or drafting.
+# Tool names are examples. Change them to the names your application registers.
+
+version: 1
+
+defaults:
+  # Any other email tool, such as email.delete, is blocked.
+  decision: block
+
+policies:
+  - id: log-email-read
+    description: Reading email is allowed, and it is logged
+    match:
+      agent: email-agent
+      tool: email.read
+    decision: log_only
+
+  - id: allow-email-draft
+    description: A draft is not sent, so a person can look at it first
+    match:
+      agent: email-agent
+      tool: email.create_draft
+    decision: allow
+
+  # The model writes args, and your application writes context. So your application
+  # says whether every recipient is a colleague, and the model cannot claim it.
+  #
+  # Do not look for "@example.com" in an address instead, for example with "contains".
+  # It is found anywhere, also in "kim@example.com.other.org".
+  #
+  # Only the boolean true counts. The text "true", or no value at all, does not.
+  - id: allow-internal-email
+    description: Email that goes only to colleagues can be sent
+    match:
+      agent: email-agent
+      tool: email.send
+    conditions:
+      - field: context.recipients_are_internal
+        operator: eq
+        value: true
+    decision: allow
+
+  # The first rule that fits decides, so this one only sees the emails that the rule above let pass.
+  - id: approve-other-email
+    description: Email that goes to anybody else needs a person
+    match:
+      agent: email-agent
+      tool: email.send
+    decision: require_approval
