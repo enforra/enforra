@@ -7,62 +7,118 @@ import {
 import { wordsAfterOptions } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
-/** Split combined short flags like `-fdx` into single-letter checks. */
-function hasShortFlag(args: readonly string[], flag: string): boolean {
-  return args.some((arg) => /^-[a-zA-Z]+$/.test(arg) && arg.includes(flag));
-}
-
-function hasFlag(args: readonly string[], longFlag: string, shortFlag?: string): boolean {
-  return args.includes(longFlag) || (shortFlag !== undefined && hasShortFlag(args, shortFlag));
+/** Return only the option tokens before `--`, skipping values of options that take one. */
+function optionTokens(args: readonly string[], optionsWithValue: readonly string[] = []): string[] {
+  const options: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "--") {
+      break;
+    }
+    if (optionsWithValue.includes(arg)) {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      options.push(arg);
+    }
+  }
+  return options;
 }
 
 /**
- * The same for an option that makes a command harmless. What stands behind `--`, `-e` or `--exclude` can be a name, and
- * `--no-dry-run` takes a `--dry-run` back. In doubt, the command counts as destructive.
+ * Evaluate the effective state of a boolean flag in argument order,
+ * supporting combined short flags (e.g. `-fdx`) and `--no-<flag>` negation.
  */
-function isSurelyOn(args: readonly string[], longFlag: string, shortFlag: string): boolean {
-  const end = args.findIndex((arg) => /^(?:--$|--exclude|-[a-zA-Z]*e)/.test(arg));
-  const options = end < 0 ? args : args.slice(0, end);
-  return hasFlag(options, longFlag, shortFlag) && !args.includes(longFlag.replace("--", "--no-"));
+function hasFlag(
+  options: readonly string[],
+  longFlag: string,
+  shortFlag?: string
+): boolean {
+  const negatedLong = `--no-${longFlag.slice(2)}`;
+  let enabled = false;
+
+  for (const arg of options) {
+    if (arg === longFlag) {
+      enabled = true;
+    } else if (arg === negatedLong) {
+      enabled = false;
+    } else if (shortFlag !== undefined && /^-[a-zA-Z]+$/.test(arg) && arg.includes(shortFlag)) {
+      enabled = true;
+    }
+  }
+
+  return enabled;
 }
 
 /** Check whether a git subcommand and its own arguments discard or destroy work. */
 function isDestructiveGitCommand(subcommand: string, args: readonly string[]): boolean {
   switch (subcommand) {
-    case "reset":
-      return args.includes("--hard");
+    case "reset": {
+      const options = optionTokens(args);
+      return hasFlag(options, "--hard");
+    }
 
-    case "clean":
-      return hasFlag(args, "--force", "f") && !isSurelyOn(args, "--dry-run", "n");
+    case "clean": {
+      const options = optionTokens(args, ["-e", "--exclude"]);
+      const hasForce = hasFlag(options, "--force", "f");
+      const hasDryRun = hasFlag(options, "--dry-run", "n");
+      return hasForce && !hasDryRun;
+    }
 
-    case "push":
+    case "push": {
+      const options = optionTokens(args, ["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+      if (hasFlag(options, "--dry-run", "n")) {
+        return false;
+      }
+      const sepIndex = args.indexOf("--");
+      const positional = sepIndex === -1 ? args : args.slice(0, sepIndex);
       return (
-        hasFlag(args, "--force", "f") ||
-        args.some((arg) => arg.startsWith("--force-with-lease")) ||
-        hasFlag(args, "--delete", "d") ||
-        args.includes("--mirror") ||
-        args.includes("--prune") ||
-        args.some((arg) => (arg.startsWith("+") || arg.startsWith(":")) && arg.length > 1)
+        hasFlag(options, "--force", "f") ||
+        options.some((arg) => arg.startsWith("--force-with-lease")) ||
+        hasFlag(options, "--delete", "d") ||
+        hasFlag(options, "--mirror") ||
+        hasFlag(options, "--prune") ||
+        positional.some((arg) => (arg.startsWith("+") || arg.startsWith(":")) && arg.length > 1)
       );
+    }
 
-    case "checkout":
-      return hasFlag(args, "--force", "f") || args.includes("--") || args.includes(".");
+    case "checkout": {
+      const options = optionTokens(args);
+      const sepIndex = args.indexOf("--");
+      const hasPathAfterSeparator = sepIndex !== -1 && sepIndex < args.length - 1;
+      const beforeSep = sepIndex === -1 ? args : args.slice(0, sepIndex);
+      return (
+        hasFlag(options, "--force", "f") ||
+        hasPathAfterSeparator ||
+        beforeSep.includes(".")
+      );
+    }
 
-    case "switch":
-      return hasFlag(args, "--force", "f") || args.includes("--discard-changes");
+    case "switch": {
+      const options = optionTokens(args);
+      return hasFlag(options, "--force", "f") || hasFlag(options, "--discard-changes");
+    }
 
     case "restore": {
-      const onlyStaged = isSurelyOn(args, "--staged", "S") && !hasFlag(args, "--worktree", "W");
+      const options = optionTokens(args, ["-s", "--source"]);
+      const onlyStaged =
+        hasFlag(options, "--staged", "S") && !hasFlag(options, "--worktree", "W");
       return !onlyStaged;
     }
 
-    case "branch":
-      return (
-        hasShortFlag(args, "D") || (hasFlag(args, "--delete", "d") && hasFlag(args, "--force", "f"))
-      );
+    case "branch": {
+      const options = optionTokens(args);
+      const forceDelete =
+        options.some((arg) => /^-[a-zA-Z]+$/.test(arg) && arg.includes("D")) ||
+        (hasFlag(options, "--delete", "d") && hasFlag(options, "--force", "f"));
+      return forceDelete;
+    }
 
-    case "tag":
-      return hasFlag(args, "--delete", "d");
+    case "tag": {
+      const options = optionTokens(args);
+      return hasFlag(options, "--delete", "d");
+    }
 
     case "stash": {
       const firstPositional = args.find((arg) => !arg.startsWith("-"));
