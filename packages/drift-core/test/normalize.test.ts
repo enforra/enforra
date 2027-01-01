@@ -177,7 +177,16 @@ describe("extractSensitiveArgs", () => {
   });
 
   it("does not count author names as sensitive", () => {
-    const names = ["author", "authors", "author_name", "authorId", "coAuthoredBy", "authority"];
+    const names = [
+      "author",
+      "authors",
+      "author_name",
+      "authorId",
+      "coAuthoredBy",
+      "AUTHOR_NAME",
+      "authorIsAdult",
+      "authority"
+    ];
     const schema = {
       type: "object",
       properties: Object.fromEntries(names.map((name) => [name, { type: "string" }]))
@@ -196,6 +205,9 @@ describe("extractSensitiveArgs", () => {
       "authorize",
       "authorization",
       "authorisation",
+      "AUTHORIZATION",
+      "authOrigin",
+      "oauthOrg",
       "author_token",
       "accesstoken",
       "mypassword"
