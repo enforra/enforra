@@ -23,7 +23,7 @@ pip install -r requirements.txt
 python example.py
 ```
 
-On Windows, in PowerShell: `.venv\Scripts\Activate.ps1` instead of the second line.
+On Windows, in PowerShell: `python -m venv .venv`, then `.venv\Scripts\Activate.ps1`.
 
 The graph, the `ToolNode` and the tool are the real ones from `langgraph` and `langchain-core`. Only the model is not: a script asks for the two refunds in its place. No money moves.
 

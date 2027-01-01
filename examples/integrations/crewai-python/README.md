@@ -23,7 +23,7 @@ pip install -r requirements.txt
 python example.py
 ```
 
-On Windows, in PowerShell: `.venv\Scripts\Activate.ps1` instead of the second line.
+On Windows, in PowerShell: `python -m venv .venv`, then `.venv\Scripts\Activate.ps1`.
 
 The crew, the agent and the tool are the real ones from `crewai`. Only the model is not: [scripted_model.py](scripted_model.py) asks for the two refunds in its place. No money moves.
 

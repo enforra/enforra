@@ -29,7 +29,7 @@ pip install -r requirements.txt
 python example.py
 ```
 
-On Windows, in PowerShell: `.venv\Scripts\Activate.ps1` instead of the second line.
+On Windows, in PowerShell: `python -m venv .venv`, then `.venv\Scripts\Activate.ps1`.
 
 ## In your own agent
 
