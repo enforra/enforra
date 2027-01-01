@@ -29,6 +29,8 @@ pip install -r requirements.txt
 python example.py
 ```
 
+On Windows, in PowerShell: `.venv\Scripts\Activate.ps1` instead of the second line.
+
 ## In your own agent
 
 An AutoGen agent gets normal Python functions as its tools. Put the check inside of such a function:

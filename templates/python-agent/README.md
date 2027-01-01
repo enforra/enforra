@@ -12,6 +12,8 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+On Windows, in PowerShell: `.venv\Scripts\Activate.ps1` instead of the second line.
+
 This installs the public `enforra` package from PyPI.
 
 ## Run
