@@ -77,6 +77,11 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
       return 0;
     }
 
+    if (args.length === 1 && (args[0] === "--version" || args[0] === "-v")) {
+      stdout.log(await readCliVersion());
+      return 0;
+    }
+
     const [command, subcommand] = args;
 
     if (command === "init") {
@@ -118,8 +123,17 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
   }
 }
 
+/** The version from the package.json of the CLI, found from `src` and from `dist` alike. */
+async function readCliVersion(): Promise<string> {
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  return String(manifest.version);
+}
+
 function helpText(): string {
   return `Enforra CLI
+
+Options:
+  --version, -v    Print the version of the CLI
 
 Commands:
   init             Create starter policy and test files

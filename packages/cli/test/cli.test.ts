@@ -9,6 +9,41 @@ import { runCli } from "../src/index.js";
 const fixtureAuditPath = fileURLToPath(new URL("./fixtures/audit.jsonl", import.meta.url));
 
 describe("cli", () => {
+  it.each(["--version", "-v"])(
+    "%s prints the version of package.json and nothing else",
+    async (flag) => {
+      const output = createOutput();
+      const manifest = JSON.parse(
+        await readFile(new URL("../package.json", import.meta.url), "utf8")
+      ) as { version: string };
+
+      const exitCode = await runCli([flag], { stdout: output.stdout, stderr: output.stderr });
+
+      expect(exitCode).toBe(0);
+      expect(output.lines).toEqual([manifest.version]);
+      expect(output.errors).toEqual([]);
+    }
+  );
+
+  it("names --version in the help text", async () => {
+    const output = createOutput();
+
+    await runCli(["--help"], { stdout: output.stdout });
+
+    expect(output.lines.join("\n")).toContain("--version");
+  });
+
+  it("keeps --version after another command an error", async () => {
+    const output = createOutput();
+
+    const exitCode = await runCli(["test", "--version"], {
+      stdout: output.stdout,
+      stderr: output.stderr
+    });
+
+    expect(exitCode).toBe(1);
+  });
+
   it("init creates starter files", async () => {
     const dir = await createTempDir();
     const output = createOutput();
