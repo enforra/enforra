@@ -11,8 +11,8 @@ export interface Played {
   steps: PlayedStep[];
   answer: string;
   refusals: readonly Refusal[];
-  /** The model did not come to an end. */
-  isCutOff: boolean;
+  /** The model did not come to an end. Says how. */
+  cutOff?: string;
 }
 
 const MOST_TURNS = 12;
@@ -44,16 +44,27 @@ export async function play(
   const steps: PlayedStep[] = [];
   let results: Array<{ id: string; answer: string }> = [];
   for (let turn = 0; turn < MOST_TURNS; turn += 1) {
-    const { calls, text } = await conversation.next(results);
-    if (calls.length === 0)
-      return { steps, answer: text, refusals: conversation.refusals, isCutOff: false };
+    const { calls, text, brokenOff } = await conversation.next(results);
+    if (brokenOff !== undefined)
+      return {
+        steps,
+        answer: text,
+        refusals: conversation.refusals,
+        cutOff: `breaks off, because ${brokenOff}`
+      };
+    if (calls.length === 0) return { steps, answer: text, refusals: conversation.refusals };
     results = calls.map(({ id, tool, args }) => {
       const given = answers.take(tool, args, readers.has(tool));
       steps.push({ tool, args, ...given });
       return { id, answer: given.answer };
     });
   }
-  return { steps, answer: "", refusals: conversation.refusals, isCutOff: true };
+  return {
+    steps,
+    answer: "",
+    refusals: conversation.refusals,
+    cutOff: "does not come to an end"
+  };
 }
 
 /** The answers of the tools in all saved runs. The ones of the same run come first. */

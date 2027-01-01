@@ -14,6 +14,7 @@ const checked = (changes: Partial<Checked> = {}): Checked => ({
 const gone = {
   weight: "action",
   words: "no longer calls ask_a_person",
+  id: "ask_a_person",
   times: 3,
   isOldToo: false
 } as const;
@@ -83,8 +84,7 @@ describe("asHtml", () => {
           example: {
             steps: [],
             answer: "I've passed it to our team.",
-            refusals: [],
-            isCutOff: false
+            refusals: []
           }
         })
       )
@@ -114,8 +114,7 @@ describe("asHtml", () => {
           example: {
             steps: [{ tool: evil, args: { [evil]: evil }, answer: "", isUnanswered: false }],
             answer: evil,
-            refusals: [],
-            isCutOff: false
+            refusals: []
           }
         })
       ]

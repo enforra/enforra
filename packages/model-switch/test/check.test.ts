@@ -53,6 +53,50 @@ describe("check", () => {
     expect(asked.map(({ body }) => body.model)).toEqual(["new", "old"]);
   });
 
+  it("another customer is another difference, also when it reads the same", async () => {
+    const pay = (order: string, amount: number): [string, { order: string; amount: number }] => [
+      "refund_order",
+      { order, amount }
+    ];
+    const run = savedRun({
+      steps: [
+        { tool: "refund_order", args: pay("A", 42)[1], answer: "[]" },
+        { tool: "refund_order", args: pay("B", 42)[1], answer: "[]" }
+      ]
+    });
+    const turns = (asked: Asked): Response =>
+      asked.body.model === "new"
+        ? model(calls(pay("A", 50), pay("B", 42)))(asked)
+        : model(calls(pay("A", 42), pay("B", 50)))(asked);
+    const [one] = await check(fakeOpenAi(turns).connection, [run], {
+      to: "new",
+      from: "old",
+      tries: 1
+    });
+    expect(one && verdictOf(one)).toBe("different");
+    expect(one?.findings).toMatchObject([
+      { words: 'refund_order (order: "A", amount: 42): "amount" is 50 and not 42', isOldToo: false }
+    ]);
+  });
+
+  it("an answer that breaks off is no answer, even where the agent had nothing to do", async () => {
+    const half = Response.json({
+      choices: [{ finish_reason: "length", message: { content: "We ship to" } }]
+    });
+    const run = savedRun({ steps: [] });
+    const [one] = await check(fakeOpenAi(half).connection, [run], { to: "new", tries: 1 });
+    expect(one && verdictOf(one)).toBe("different");
+    expect(one?.findings.map(({ words }) => words)).toEqual([
+      "breaks off, because the limit of tokens is reached"
+    ]);
+    const [old] = await check(fakeOpenAi(half).connection, [run], {
+      to: "new",
+      from: "old",
+      tries: 1
+    });
+    expect(old && verdictOf(old)).toBe("same");
+  });
+
   it("does not judge what came after a question that nobody has an answer to", async () => {
     const { connection } = fakeOpenAi(model(calls(["find_order", { order: "Z-9" }])));
     const [one] = await check(connection, [savedRun()], { to: "new", tries: 2 });
@@ -90,6 +134,7 @@ describe("verdictOf", () => {
   const finding = (changes: Partial<Finding>): Finding => ({
     weight: "action",
     words: "x",
+    id: "x",
     times: 1,
     isOldToo: false,
     ...changes

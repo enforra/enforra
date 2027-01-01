@@ -80,17 +80,17 @@ async function checkOne(
   try {
     const played = await playTimes(connection, run, others, to, tries);
     const old = from === undefined ? [] : await playTimes(connection, run, others, from, tries);
-    const ofOld = new Set(old.flatMap((one) => differences(run, one).map(({ words }) => words)));
+    const ofOld = new Set(old.flatMap((one) => differences(run, one).map(({ id }) => id)));
     const found = new Map<string, Finding>();
     for (const one of played) {
       for (const difference of differences(run, one)) {
-        const known = found.get(difference.words);
+        const known = found.get(difference.id);
         if (known) known.times += 1;
         else
-          found.set(difference.words, {
+          found.set(difference.id, {
             ...difference,
             times: 1,
-            isOldToo: ofOld.has(difference.words)
+            isOldToo: ofOld.has(difference.id)
           });
       }
     }
@@ -134,7 +134,6 @@ async function playTimes(
 
 function differences(run: SavedRun, played: Played): Difference[] {
   const found = compare(run.steps, played.steps, run.tools);
-  return played.isCutOff
-    ? [{ weight: "action", words: "does not come to an end" }, ...found]
-    : found;
+  const { cutOff } = played;
+  return cutOff === undefined ? found : [{ weight: "action", id: cutOff, words: cutOff }, ...found];
 }

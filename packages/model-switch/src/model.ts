@@ -11,6 +11,8 @@ export interface Call {
 export interface Turn {
   calls: Call[];
   text: string;
+  /** Why the model has stopped in the middle. Its calls may be cut off as well, so nobody should use them. */
+  brokenOff?: string;
 }
 
 /** A setting of the agent that the new model does not take. In n8n, the agent would end with this error. */
@@ -52,7 +54,7 @@ export interface Opening {
 export function startConversation(connection: Connection, opening: Opening): Conversation {
   const { model, system, talk, tools, usesResponses } = opening;
   const refusals: Refusal[] = [];
-  let settings = usesResponses ? forResponses(opening.settings) : forChat(opening.settings);
+  let settings = usesResponses ? forResponses(opening.settings) : forChat(opening.settings, model);
   const said: unknown[] = usesResponses
     ? [...talk]
     : [...(system ? [{ role: "system", content: system }] : []), ...talk];
@@ -122,8 +124,20 @@ export function startConversation(connection: Connection, opening: Opening): Con
   };
 }
 
-function forChat({ json, ...settings }: ModelSettings): Json {
-  return { ...settings, ...(json && { response_format: { type: "json_object" } }) };
+/**
+ * The limit of tokens has a new name for models that think first. The part of n8n that talks to OpenAI (LangChain 1.4)
+ * uses it for these models only. For all others, a newer one too, it sends the old name, and the model may refuse it.
+ */
+const thinksFirst = (model: string): boolean => /^(?:o\d|gpt-5(?!-chat))/u.test(model);
+
+function forChat({ json, max_tokens, ...settings }: ModelSettings, model: string): Json {
+  return {
+    ...settings,
+    ...(max_tokens !== undefined && {
+      [thinksFirst(model) ? "max_completion_tokens" : "max_tokens"]: max_tokens
+    }),
+    ...(json && { response_format: { type: "json_object" } })
+  };
 }
 
 function forResponses({
@@ -209,8 +223,18 @@ async function send(
   }
 }
 
+/** What the two interfaces of OpenAI write when an answer is not complete. */
+const BREAKS: Readonly<Record<string, string>> = {
+  length: "the limit of tokens is reached",
+  max_output_tokens: "the limit of tokens is reached",
+  content_filter: "the content filter stops it"
+};
+
 function turnOfChat(answer: Json, said: unknown[]): Turn {
-  const message = objectOf(objectOf(listOf(answer.choices)[0]).message);
+  const choice = objectOf(listOf(answer.choices)[0]);
+  if (!isObject(choice.message)) throw new ModelError("The model has sent no answer");
+  const { message } = choice;
+  const brokenOff = BREAKS[textOf(choice.finish_reason)];
   const toolCalls = listOf(message.tool_calls).map(objectOf);
   said.push({
     role: "assistant",
@@ -218,6 +242,7 @@ function turnOfChat(answer: Json, said: unknown[]): Turn {
     ...(toolCalls.length > 0 && { tool_calls: toolCalls })
   });
   return {
+    ...(brokenOff !== undefined && { brokenOff }),
     text: textOf(message.content),
     calls: toolCalls.map((call) => {
       const { name, arguments: args } = objectOf(call.function);
@@ -227,9 +252,14 @@ function turnOfChat(answer: Json, said: unknown[]): Turn {
 }
 
 function turnOfResponses(answer: Json, said: unknown[]): Turn {
-  const output = listOf(answer.output).map(objectOf);
+  const { status } = answer;
+  if (status === "failed" || status === "cancelled" || !Array.isArray(answer.output))
+    throw new ModelError(textOf(objectOf(answer.error).message) || "The model has sent no answer");
+  const output = answer.output.map(objectOf);
   said.push(...output);
+  const reason = textOf(objectOf(answer.incomplete_details).reason);
   return {
+    ...(status === "incomplete" && { brokenOff: BREAKS[reason] ?? "the model stops early" }),
     text: output
       .filter((item) => item.type === "message")
       .flatMap((item) => listOf(item.content).map((part) => textOf(objectOf(part).text)))

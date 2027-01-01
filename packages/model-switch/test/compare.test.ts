@@ -57,6 +57,29 @@ describe("compare", () => {
     ).toEqual(['action: refund: "note" is "x" and not missing']);
   });
 
+  it("says which call it means when there are several, and puts the ones together that are alike", () => {
+    const [a, b] = [
+      step("refund", { order: "A", amount: 42 }),
+      step("refund", { order: "B", amount: 42 })
+    ];
+    const [more, other] = [
+      step("refund", { order: "A", amount: 50 }),
+      step("refund", { order: "B", amount: 60 })
+    ];
+    expect(words([a, b], [other, more])).toEqual([
+      'action: refund (order: "A", amount: 42): "amount" is 50 and not 42',
+      'action: refund (order: "B", amount: 42): "amount" is 60 and not 42'
+    ]);
+    expect(words([], [a, b])).toEqual([
+      'action: calls refund, which it did not do before (order: "A", amount: 42; order: "B", amount: 42)'
+    ]);
+    const ids = [
+      [a, more],
+      [b, step("refund", { order: "B", amount: 50 })]
+    ].map(([was, is]) => compare([was as Step], [is as Step], tools).map(({ id }) => id));
+    expect(ids[0]).not.toEqual(ids[1]);
+  });
+
   it.each([
     [50, "50"],
     ["Dana ", "dana"],

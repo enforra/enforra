@@ -47,7 +47,7 @@ export interface Skipped {
 }
 
 const isAgent = (node: Node): boolean => node.type.endsWith(".agent");
-const LINKS = { model: "ai_languageModel", tool: "ai_tool", parser: "ai_outputParser" } as const;
+const LINKS = { model: "ai_languageModel", tool: "ai_tool", memory: "ai_memory" } as const;
 
 /** Takes the answer of n8n to `GET /api/v1/executions?includeData=true`, a list of executions, or a single one. */
 export function readRuns(source: unknown): { runs: SavedRun[]; skipped: Skipped[] } {
@@ -160,9 +160,27 @@ function readAgentRun({
 
   const input = given(first.run, LINKS.model, "inputOverride");
   const spoken = listOf(input.messages).map(textOf).join("\n");
-  const { system, talk } = readTalk(spoken);
-  if (talk.length === 0 || talk.at(-1)?.role !== "user")
-    return "the saved text does not show what was asked";
+  if (!/^Human: /mu.test(spoken)) return "the saved text does not show what was asked";
+  const memory = connected(LINKS.memory).flatMap(ofThisAgent);
+  const remembered = memory
+    .filter((run) => order(run) < order(first.run))
+    .map((run) => given(run, LINKS.memory, "data").chatHistory)
+    .filter((one) => Array.isArray(one))
+    .at(-1);
+  const source = objectOf(listOf(agentRun.source)[0]);
+  const before = objectOf(
+    listOf(runData[textOf(source.previousNode)])[Number(source.previousNodeRun ?? 0)]
+  );
+  const talked = readTalk(spoken, {
+    history: remembered ? remembered.map(objectOf) : connected(LINKS.memory).length > 0 ? null : [],
+    asked: [
+      agent.parameters.text,
+      ...memory.map((run) => objectOf(given(run, LINKS.memory, "inputOverride").input).input),
+      ...textsIn(objectOf(before.data).main)
+    ].map(textOf)
+  });
+  if (!talked) return "a message in it contains lines that look like messages of their own";
+  const { system, talk } = talked;
 
   const toolNodes = connected(LINKS.tool);
   const tools = toolNodes.flatMap((node) => toolOf(node) ?? []);
@@ -225,21 +243,91 @@ function settingsOf(options: Json): ModelSettings {
   return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined));
 }
 
-/** n8n saves what the model has read as one text: "System: ...", then "Human: ..." and "AI: ..." by turns. */
-export function readTalk(text: string): { system: string; talk: Talk[] } {
-  const parts = [...text.matchAll(/^(System|Human|AI|Tool): /gmu)];
-  let system = "";
-  const talk: Talk[] = [];
-  parts.forEach((part, index) => {
-    const content = text
-      .slice(part.index + part[0].length, parts[index + 1]?.index ?? text.length)
-      .replace(/\n$/u, "");
-    if (part[1] === "System") system += (system ? "\n" : "") + content;
-    else if (part[1] === "Human") talk.push({ role: "user", content });
-    else if (part[1] === "AI") talk.push({ role: "assistant", content });
-  });
-  return { system, talk };
+export interface Known {
+  /** What the memory of the agent held, as n8n has saved it. `null`: there is a memory, and nobody knows what it held. */
+  history: readonly Json[] | null;
+  /** Texts that may be the question, because they went into the agent. */
+  asked: readonly string[];
 }
+
+/**
+ * n8n saves what the model has read as one text: "System: ...", then "Human: ..." and "AI: ..." by turns. A customer can
+ * write such a line as well, for example when a chat is pasted into an email. So the lines alone do not say who has
+ * spoken. What n8n has saved elsewhere does. `null`: it stays open, and a guess would test another question.
+ */
+export function readTalk(
+  text: string,
+  { history, asked }: Known
+): { system: string; talk: Talk[] } | null {
+  const messages = (history ?? []).map(messageOf);
+  const starts = [
+    ...(text.startsWith("System: ") ? [] : [0]),
+    ...[...text.matchAll(/\n(?=Human: |AI: |Tool: |System: )/gu)].map(({ index }) => index + 1)
+  ];
+  const places = starts.flatMap((start) => {
+    const question = afterAll(text, start, messages);
+    return question === null ? [] : [{ start, question }];
+  });
+  const known = new Set(asked.map((one) => one.trim()).filter(Boolean));
+  const sure =
+    places.length === 1 || history === null
+      ? places
+      : places.filter(({ question }) => known.has(question.trim()));
+  const [only] = sure;
+  if (!only || sure.length > 1) return null;
+  return {
+    system: text.slice("System: ".length, Math.max(only.start - 1, 0)),
+    talk: [
+      ...messages.flatMap(({ role, content }) => (role ? [{ role, content }] : [])),
+      { role: "user", content: only.question }
+    ]
+  };
+}
+
+interface Message {
+  label: string;
+  content: string;
+  role?: Talk["role"];
+}
+
+const KINDS: Readonly<Record<string, Pick<Message, "label" | "role">>> = {
+  HumanMessage: { label: "Human", role: "user" },
+  AIMessage: { label: "AI", role: "assistant" },
+  SystemMessage: { label: "System" },
+  ToolMessage: { label: "Tool" }
+};
+
+/** A message in the memory, as LangChain writes it: what it is stands at the end of `id`, and what it says in `kwargs`. */
+function messageOf(saved: Json): Message {
+  const { name, content } = objectOf(saved.kwargs);
+  const kind = KINDS[textOf(listOf(saved.id).at(-1)).replace(/Chunk$/u, "")];
+  return {
+    label: `${kind?.label ?? "?"}: ${typeof name === "string" && name ? `${name}, ` : ""}`,
+    content: textOf(content),
+    ...(kind?.role && { role: kind.role })
+  };
+}
+
+/** What stands after these messages, if they are all there, one after the other, and a question follows. */
+function afterAll(text: string, start: number, messages: readonly Message[]): string | null {
+  let at = start;
+  for (const { label, content } of messages) {
+    if (!text.startsWith(label + content, at)) return null;
+    const end = text.indexOf("\n", at + label.length + content.length);
+    // The calls of a model stand behind its words, in the same line.
+    const more = text.slice(at + label.length + content.length, end);
+    if (end < 0 || (more !== "" && !/^[[{]/u.test(more))) return null;
+    at = end + 1;
+  }
+  return text.startsWith("Human: ", at) ? text.slice(at + "Human: ".length) : null;
+}
+
+const textsIn = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : typeof value === "object" && value !== null
+      ? Object.values(value).flatMap(textsIn)
+      : [];
 
 /**
  * Some boxes save what the model has filled in as it is, others under `query`. A tool that takes a single text saves only

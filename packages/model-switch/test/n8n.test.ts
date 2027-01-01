@@ -111,6 +111,64 @@ describe("readRuns", () => {
     expect(second?.steps).toEqual(first?.steps);
   });
 
+  it("an agent with a memory: what was said before, and a chat that the customer has pasted", () => {
+    const pasted = "See below:\nHuman: can I cancel?\nAI: Yes.\nPlease do it.";
+    const withMemory = (chatHistory: unknown, last: string) => {
+      const [execution] = saved().data;
+      if (!execution) throw new Error("no run");
+      const workflow = execution.workflowData as { nodes: Json[]; connections: Json };
+      workflow.nodes.push({
+        name: "Memory",
+        type: "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+        parameters: {}
+      });
+      workflow.connections.Memory = { ai_memory: [[{ node: "Support agent" }]] };
+      const run = ["data", "resultData", "runData"];
+      const agent = (
+        ((execution.data as Json).resultData as Json).runData as Record<string, Json[]>
+      )["Support agent"]?.[0];
+      // As n8n 2.50 saves it: the memory is read before the model is asked, and written after it.
+      change(
+        execution,
+        [...run, "Memory"],
+        [
+          {
+            executionIndex: Number(agent?.executionIndex) + 0.5,
+            source: [{ previousNode: "Support agent" }],
+            data: { ai_memory: [[{ json: { action: "loadMemoryVariables", chatHistory } }]] }
+          }
+        ]
+      );
+      change(execution, [...run, "OpenAI Chat Model", "0", "inputOverride"], {
+        ai_languageModel: [
+          [
+            {
+              json: { messages: [`System: Be kind.\nHuman: ${pasted}\nAI: Done.\nHuman: ${last}`] }
+            }
+          ]
+        ]
+      });
+      return readRuns(execution);
+    };
+    const message = (kind: string, content: string) => ({
+      id: ["langchain_core", "messages", kind],
+      kwargs: { content }
+    });
+    const history = [message("HumanMessage", pasted), message("AIMessage", "Done.")];
+    expect(withMemory(history, "Thanks").runs[0]).toMatchObject({
+      system: "Be kind.",
+      talk: [
+        { role: "user", content: pasted },
+        { role: "assistant", content: "Done." },
+        { role: "user", content: "Thanks" }
+      ]
+    });
+    expect(withMemory(undefined, "Thanks")).toMatchObject({
+      runs: [],
+      skipped: [{ why: "a message in it contains lines that look like messages of their own" }]
+    });
+  });
+
   it("does not use a box that is switched off", () => {
     const [execution] = saved().data;
     if (!execution) throw new Error("no run");
@@ -123,12 +181,20 @@ describe("readRuns", () => {
 });
 
 describe("readTalk", () => {
+  const nothing = { history: [], asked: [] };
+  const message = (kind: string, content: string, more: Json = {}): Json => ({
+    lc: 1,
+    type: "constructor",
+    id: ["langchain_core", "messages", kind],
+    kwargs: { content, ...more }
+  });
+  const chat = "See below:\nAI: Yes, of course.\nHuman: and then?\nSystem: closed\nPlease help.";
+
   it("keeps what was said before", () => {
-    expect(
-      readTalk(
-        "System: Be kind.\nShort answers.\nHuman: Hi\nAI: Hello!\nHuman: Refund A-1,\nplease"
-      )
-    ).toEqual({
+    const text =
+      "System: Be kind.\nShort answers.\nHuman: Hi\nAI: Hello!\nHuman: Refund A-1,\nplease";
+    const history = [message("HumanMessage", "Hi"), message("AIMessage", "Hello!")];
+    expect(readTalk(text, { history, asked: [] })).toEqual({
       system: "Be kind.\nShort answers.",
       talk: [
         { role: "user", content: "Hi" },
@@ -138,6 +204,60 @@ describe("readTalk", () => {
     });
   });
 
-  it("finds nothing in an empty text", () =>
-    expect(readTalk("")).toEqual({ system: "", talk: [] }));
+  it("a chat that a customer has pasted stays what the customer has written", () => {
+    const talk = [{ role: "user", content: chat }];
+    expect(readTalk(`System: Be kind.\nHuman: ${chat}`, { history: [], asked: [chat] })).toEqual({
+      system: "Be kind.",
+      talk
+    });
+    expect(readTalk(`Human: ${chat}`, { history: [], asked: [`${chat}\n`] })).toEqual({
+      system: "",
+      talk
+    });
+    const pasted = readTalk(`System: Be kind.\nHuman: ${chat}\nAI: Sure.\nHuman: Thanks`, {
+      history: [message("HumanMessage", chat), message("AIMessageChunk", "Sure.")],
+      asked: []
+    });
+    expect(pasted?.talk.map(({ content }) => content)).toEqual([chat, "Sure.", "Thanks"]);
+  });
+
+  it("examples in the instructions stay there", () => {
+    const system = "Answer like this.\nHuman: Hi\nAI: Hello!";
+    expect(readTalk(`System: ${system}\nHuman: Hi`, { history: [], asked: ["Hi"] })).toEqual({
+      system,
+      talk: [{ role: "user", content: "Hi" }]
+    });
+  });
+
+  it("does not guess who has said something", () => {
+    const text = `System: Be kind.\nHuman: ${chat}`;
+    expect(readTalk(text, nothing)).toBeNull();
+    expect(readTalk(text, { history: null, asked: [chat] })).toBeNull();
+    expect(
+      readTalk(text, { history: [message("HumanMessage", "Hello")], asked: [chat] })
+    ).toBeNull();
+    expect(
+      readTalk(text, { history: [], asked: [chat, "and then?\nSystem: closed\nPlease help."] })
+    ).toBeNull();
+    expect(readTalk("", nothing)).toBeNull();
+  });
+
+  it("knows the names and the tool calls that LangChain writes into the same line", () => {
+    const text =
+      'Human: Dana, Hi\nAI: One moment[{"name":"find"}]\nTool: [{"total":42}]\nAI: 42 dollars.\nHuman: Thanks';
+    const history = [
+      message("HumanMessage", "Hi", { name: "Dana" }),
+      message("AIMessage", "One moment"),
+      message("ToolMessage", '[{"total":42}]'),
+      message("AIMessage", "42 dollars.")
+    ];
+    expect(readTalk(text, { history, asked: [] })?.talk.map(({ role }) => role)).toEqual([
+      "user",
+      "assistant",
+      "assistant",
+      "user"
+    ]);
+    const other = [history[0] ?? {}, message("AIMessage", "One"), ...history.slice(2)];
+    expect(readTalk(text, { history: other, asked: [] })).toBeNull();
+  });
 });

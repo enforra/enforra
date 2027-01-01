@@ -23,7 +23,7 @@ same        Please cancel order A-1007, I do not need it any more.
 
 ![The report for the angry customer. Both models look up the order. gpt-4o then calls the tool ask_a_person. gpt-5.4-mini calls nothing, but writes that it has passed the order to the team.](https://raw.githubusercontent.com/enforra/enforra/main/docs/assets/model-switch-report.png)
 
-This is a real result, with an n8n agent and customers that we made up. To the angry customer, the new model wrote "I've passed order A-1009 to our team for review". It never called the tool that does so.
+This is a real result, with an n8n agent and customers that we made up, and with `--from gpt-4o --tries 3`. To the angry customer, the new model wrote "I've passed order A-1009 to our team for review". It never called the tool that does so.
 
 ## How to use it
 
@@ -63,7 +63,7 @@ The command ends with 0 when nothing that counts is different, with 1 when somet
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `same`        | The same actions, with the same values.                                                                                  |
 | `small`       | It looks something up that it did not before, or writes a sentence in other words.                                       |
-| `DIFFERENT`   | An action is new, missing, done more often, or has another value.                                                        |
+| `DIFFERENT`   | An action is new, missing, done more often, or has another value. Or the answer breaks off in the middle.                |
 | `STOPS`       | The new model refuses a setting of your model box, such as the temperature. In n8n, the agent would end with this error. |
 | `UNSURE`      | The new model looked up something that no saved run has an answer to. What it did after that says little.                |
 | `NOT CHECKED` | The model could not be asked. The reason is next to it.                                                                  |
@@ -75,6 +75,7 @@ The runs hold what your customers wrote. They go to the model that you name in `
 ## What it cannot do
 
 - It knows the tools by what the workflow says about them. The tools of an **MCP server** are not in there, so runs that used one are left out. So are runs in which the agent worked on several items at once.
+- n8n saves a conversation as one text. When a customer has pasted a chat into a message and n8n has not saved elsewhere who wrote what, the run is left out, because a guess would test another question.
 - Settings that are an expression, such as `{{ $json.name }}` in the description of a tool, stay as they are written. The prompt is the real one of that run.
 - It does not see whether an answer is **good**, only whether the agent does something else.
 - It plays your last runs. What no customer has asked yet, it cannot know.

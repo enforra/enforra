@@ -11,7 +11,7 @@ describe("play", () => {
       says("Refunded.")
     );
     const played = await play(connection, savedRun(), "new-model");
-    expect(played).toMatchObject({ answer: "Refunded.", isCutOff: false, refusals: [] });
+    expect(played).toMatchObject({ answer: "Refunded.", refusals: [] });
     expect(
       played.steps.map(({ tool, answer, isUnanswered }) => [tool, answer, isUnanswered])
     ).toEqual([
@@ -24,7 +24,7 @@ describe("play", () => {
   it("stops a model that never comes to an end", async () => {
     const { connection, asked } = fakeOpenAi(calls(["find_order", { order: "A-1" }]));
     expect(await play(connection, savedRun(), "new-model")).toMatchObject({
-      isCutOff: true,
+      cutOff: "does not come to an end",
       answer: ""
     });
     expect(asked).toHaveLength(12);

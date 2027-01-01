@@ -92,6 +92,23 @@ describe("startConversation, as chat", () => {
     expect(asked[2]?.body).not.toHaveProperty("max_tokens");
   });
 
+  it.each([
+    ["gpt-5.4-mini", "max_completion_tokens"],
+    ["o4-mini", "max_completion_tokens"],
+    ["gpt-5-chat-latest", "max_tokens"],
+    ["gpt-4o", "max_tokens"],
+    ["gpt-6-luna", "max_tokens"]
+  ])("names the limit of tokens for %s as n8n does: %s", async (model, name) => {
+    const { connection, asked } = fakeOpenAi(says("Hi"));
+    await startConversation(connection, opening({ model, settings: { max_tokens: 100 } })).next([]);
+    const { max_tokens, max_completion_tokens } = asked[0]?.body ?? {};
+    expect({ max_tokens, max_completion_tokens }).toEqual({
+      max_tokens: undefined,
+      max_completion_tokens: undefined,
+      [name]: 100
+    });
+  });
+
   it("a model that only takes tools when it does not think first", async () => {
     const message =
       "Function tools with reasoning_effort are not supported in /v1/chat/completions. Set reasoning_effort to 'none'.";
@@ -186,5 +203,47 @@ describe("startConversation, with the newer interface", () => {
       expect.objectContaining({ call_id: "c1" }),
       { type: "function_call_output", call_id: "c1", output: "[1]" }
     ]);
+  });
+});
+
+describe("an answer that is not complete", () => {
+  const next = (answer: unknown, usesResponses: boolean) =>
+    startConversation(
+      fakeOpenAi(Response.json(answer)).connection,
+      opening({ usesResponses })
+    ).next([]);
+  const half = { type: "message", content: [{ type: "output_text", text: "We ship" }] };
+
+  it.each([
+    ["length", "the limit of tokens is reached"],
+    ["content_filter", "the content filter stops it"],
+    ["stop", undefined],
+    ["tool_calls", undefined],
+    [null, undefined]
+  ])("chat ends with %j", async (finish_reason, brokenOff) => {
+    const turn = await next(
+      { choices: [{ finish_reason, message: { content: "We ship" } }] },
+      false
+    );
+    expect(turn).toMatchObject({ text: "We ship", calls: [] });
+    expect(turn.brokenOff).toBe(brokenOff);
+  });
+
+  it.each([
+    ["max_output_tokens", "the limit of tokens is reached"],
+    ["content_filter", "the content filter stops it"],
+    ["something new", "the model stops early"]
+  ])("the newer interface is incomplete because of %j", async (reason, brokenOff) => {
+    const answer = { status: "incomplete", incomplete_details: { reason }, output: [half] };
+    expect(await next(answer, true)).toMatchObject({ text: "We ship", brokenOff });
+    expect((await next({ status: "completed", output: [half] }, true)).brokenOff).toBeUndefined();
+  });
+
+  it("a failed answer and an empty one are errors", async () => {
+    const failed = { status: "failed", error: { message: "The server had an error" }, output: [] };
+    await expect(next(failed, true)).rejects.toThrow("The server had an error");
+    await expect(next({ status: "cancelled", output: [] }, true)).rejects.toThrow("no answer");
+    await expect(next({}, true)).rejects.toThrow("no answer");
+    await expect(next({ choices: [] }, false)).rejects.toThrow("no answer");
   });
 });
