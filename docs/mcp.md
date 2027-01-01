@@ -98,6 +98,25 @@ const refundCustomer = wrapMcpTool(enforra, {
 });
 ```
 
+### Who is calling
+
+The MCP SDK knows more about a call than its arguments, such as who is signed in. `context` and `execute` get it as their second argument, so a rule can look at it:
+
+```typescript
+import { guardMcpTool } from "@enforra/mcp";
+import { createEnforraClient } from "@enforra/sdk-node";
+import type { ServerContext } from "@modelcontextprotocol/server";
+
+const enforra = await createEnforraClient({ policyPath: "./policy.yaml" });
+
+const refundCustomer = guardMcpTool(enforra, {
+  agent: "support-agent",
+  tool: "refund_customer",
+  context: (_args, call: ServerContext) => ({ scopes: call.http?.authInfo?.scopes ?? [] }),
+  execute: async ({ amount }: { amount: number }) => `$${amount.toFixed(2)} refunded`
+});
+```
+
 ## Real-world MCP examples
 
 Start with the [server and client made with the official MCP SDK](../examples/integrations/mcp-node/README.md).

@@ -45,7 +45,8 @@ const requiredFields: ReadonlyMap<unknown, readonly string[]> = new Map([
  */
 export interface GuardMcpToolOptions<
   TArgs extends Record<string, unknown> = Record<string, unknown>,
-  TResult = unknown
+  TResult = unknown,
+  TContext = unknown
 > {
   /**
    * The name/ID of the agent invoking the tool.
@@ -58,14 +59,15 @@ export interface GuardMcpToolOptions<
   tool: string;
 
   /**
-   * Static context object, or a function resolving context from the tool arguments.
+   * Static context object, or a function resolving context from the tool arguments and from what the MCP SDK knows
+   * about the call, such as who is signed in.
    */
-  context?: JsonObject | ((args: TArgs) => JsonObject);
+  context?: JsonObject | ((args: TArgs, call: TContext) => JsonObject);
 
   /**
    * The actual tool execution handler to guard.
    */
-  execute: (args: TArgs) => Promise<TResult> | TResult;
+  execute: (args: TArgs, call: TContext) => Promise<TResult> | TResult;
 }
 
 /**
@@ -139,15 +141,16 @@ export type GuardMcpToolResult<TResult = unknown> = {
  */
 export function guardMcpTool<
   TArgs extends Record<string, unknown> = Record<string, unknown>,
-  TResult = unknown
+  TResult = unknown,
+  TContext = unknown
 >(
   enforra: EnforraClient,
-  options: GuardMcpToolOptions<TArgs, TResult>
-): (args: TArgs) => Promise<GuardMcpToolResult<TResult>> {
-  return async (args: TArgs): Promise<GuardMcpToolResult<TResult>> => {
-    // Resolve context if it's a function
+  options: GuardMcpToolOptions<TArgs, TResult, TContext>
+): (args: TArgs | TContext, call?: TContext) => Promise<GuardMcpToolResult<TResult>> {
+  return async (...given): Promise<GuardMcpToolResult<TResult>> => {
+    const [args, ...call] = (isCallContext(given[0]) ? [{}, given[0]] : given) as [TArgs, TContext];
     const resolvedContext =
-      typeof options.context === "function" ? options.context(args) : options.context;
+      typeof options.context === "function" ? options.context(args, ...call) : options.context;
 
     const enforceResult = await enforra.enforceToolCall({
       agent: options.agent,
@@ -155,7 +158,7 @@ export function guardMcpTool<
       args,
       context: resolvedContext,
       execute: async () => {
-        return await options.execute(args);
+        return await options.execute(args, ...call);
       }
     });
 
@@ -199,7 +202,8 @@ export function guardMcpTool<
  */
 export interface WrapMcpToolOptions<
   TArgs extends Record<string, unknown> = Record<string, unknown>,
-  TResult = unknown
+  TResult = unknown,
+  TContext = unknown
 > {
   /**
    * The name of the tool being executed (e.g. 'github.create_issue').
@@ -213,14 +217,15 @@ export interface WrapMcpToolOptions<
   agent?: string;
 
   /**
-   * Static context object, or a function resolving context from the tool arguments.
+   * Static context object, or a function resolving context from the tool arguments and from what the MCP SDK knows
+   * about the call, such as who is signed in.
    */
-  context?: JsonObject | ((args: TArgs) => JsonObject);
+  context?: JsonObject | ((args: TArgs, call: TContext) => JsonObject);
 
   /**
    * The actual tool handler function.
    */
-  handler: (args: TArgs) => Promise<TResult> | TResult;
+  handler: (args: TArgs, call: TContext) => Promise<TResult> | TResult;
 }
 
 /**
@@ -248,59 +253,30 @@ export type WrappedMcpToolResult<TResult = unknown> = McpCallToolResult &
  */
 export function wrapMcpTool<
   TArgs extends Record<string, unknown> = Record<string, unknown>,
-  TResult = unknown
+  TResult = unknown,
+  TContext = unknown
 >(
   enforra: EnforraClient,
-  options: WrapMcpToolOptions<TArgs, TResult>
-): (args: TArgs) => Promise<WrappedMcpToolResult<TResult>> {
-  return async (args: TArgs): Promise<WrappedMcpToolResult<TResult>> => {
-    const agent = options.agent ?? enforra.agent ?? "mcp-agent";
-    const resolvedContext =
-      typeof options.context === "function" ? options.context(args) : options.context;
+  options: WrapMcpToolOptions<TArgs, TResult, TContext>
+): (args: TArgs | TContext, call?: TContext) => Promise<WrappedMcpToolResult<TResult>> {
+  return guardMcpTool(enforra, {
+    agent: options.agent ?? enforra.agent ?? "mcp-agent",
+    tool: options.toolName,
+    context: options.context,
+    execute: options.handler
+  });
+}
 
-    const enforceResult = await enforra.enforceToolCall({
-      agent,
-      tool: options.toolName,
-      args,
-      context: resolvedContext,
-      execute: async () => {
-        return await options.handler(args);
-      }
-    });
-
-    // 1. Handle block decision
-    if (enforceResult.decision === "block") {
-      const errorMsg = `Blocked by policy: ${enforceResult.reason}`;
-      return {
-        isError: true,
-        content: [{ type: "text", text: errorMsg }],
-        ok: false,
-        decision: "block",
-        executed: false,
-        reason: enforceResult.reason,
-        error: errorMsg
-      };
-    }
-
-    // 2. Handle require_approval decision
-    if (enforceResult.decision === "require_approval") {
-      const errorMsg = `Requires approval: ${enforceResult.reason}`;
-      return {
-        isError: true,
-        content: [{ type: "text", text: errorMsg }],
-        ok: false,
-        decision: "require_approval",
-        executed: false,
-        reason: enforceResult.reason,
-        error: errorMsg
-      };
-    }
-
-    // 3. Handle allow or log_only decision
-    return enforceResult.ok
-      ? createSuccessfulResult(enforceResult.decision, enforceResult.reason, enforceResult.data)
-      : createFailedResult(enforceResult);
-  };
+/**
+ * The official SDK gives a tool without an inputSchema no arguments, only the context of the call. Such a context has an
+ * AbortSignal, in version 1 as well as in version 2. Arguments come from JSON, so nobody can send one.
+ */
+function isCallContext(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    (value["signal"] instanceof AbortSignal ||
+      (isRecord(value["mcpReq"]) && value["mcpReq"]["signal"] instanceof AbortSignal))
+  );
 }
 
 type FailedCall<TResult> = Extract<EnforceToolCallResult<TResult>, { ok: false }>;
