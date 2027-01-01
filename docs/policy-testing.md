@@ -71,7 +71,10 @@ PASS  small refund is allowed
 
 Summary:
 1 passed, 0 failed
+Rules without a case: block-large-refunds
 ```
+
+The summary lists any rules that never decided a case, in policy file order. This hint does not change the exit code. A failed case still counts toward coverage for the rule that actually decided it. When every rule has decided a case, the summary omits the hint.
 
 Failing output:
 
@@ -90,17 +93,19 @@ FAIL  small refund is allowed
 
 Summary:
 0 passed, 1 failed
+Rules without a case: block-large-refunds
 ```
 
 ### JSON Output (`--json`)
 
-If you run the CLI with the `--json` flag, it outputs a clean, parseable JSON report:
+With `--json`, the report always includes `untestedPolicyIds`. The array is empty when every rule has decided a case.
 
 ```json
 {
   "total": 1,
   "passed": 0,
   "failed": 1,
+  "untestedPolicyIds": ["block-large-refunds"],
   "cases": [
     {
       "name": "small refund is allowed",

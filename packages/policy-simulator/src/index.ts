@@ -45,6 +45,7 @@ export interface PolicyTestResult {
 export interface PolicyTestRunResult {
   passed: boolean;
   results: PolicyTestResult[];
+  untestedPolicyIds: string[];
 }
 
 export interface RunPolicyTestsOptions {
@@ -111,9 +112,13 @@ export function runPolicyTests(
   options: RunPolicyTestsOptions = {}
 ): PolicyTestRunResult {
   const results = casesFile.cases.map((testCase) => runPolicyTest(policyFile, testCase, options));
+  const reached = new Set(results.map((result) => result.actualMatchedPolicyId));
   return {
     passed: results.every((result) => result.passed),
-    results
+    results,
+    untestedPolicyIds: policyFile.policies
+      .map((policy) => policy.id)
+      .filter((id) => !reached.has(id))
   };
 }
 
@@ -189,6 +194,9 @@ export function formatPolicyTestRun(result: PolicyTestRunResult): string {
   const failedCount = result.results.length - passedCount;
   lines.push("Summary:");
   lines.push(`${passedCount} passed, ${failedCount} failed`);
+  if (result.untestedPolicyIds.length > 0) {
+    lines.push(`Rules without a case: ${result.untestedPolicyIds.join(", ")}`);
+  }
 
   return lines.join("\n");
 }
@@ -215,6 +223,7 @@ export function formatPolicyTestRunJson(result: PolicyTestRunResult): string {
       total: result.results.length,
       passed: passedCount,
       failed: failedCount,
+      untestedPolicyIds: result.untestedPolicyIds,
       cases
     },
     null,

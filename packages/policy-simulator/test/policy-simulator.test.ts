@@ -65,6 +65,43 @@ describe("policy simulator", () => {
     expect(result.results[0]?.passed).toBe(true);
   });
 
+  it("reports uncovered rules without failing a passing run", () => {
+    const result = runPolicyTests(policyFile, singleCase({ decision: "allow" }));
+
+    expect(result.passed).toBe(true);
+    expect(result.untestedPolicyIds).toEqual(["approve-email"]);
+    expect(formatPolicyTestRun(result)).toContain(
+      "1 passed, 0 failed\nRules without a case: approve-email"
+    );
+    expect(JSON.parse(formatPolicyTestRunJson(result)).untestedPolicyIds).toEqual([
+      "approve-email"
+    ]);
+  });
+
+  it("omits the hint and returns an empty list when every rule decides a case", () => {
+    const cases = singleCase({ decision: "allow" });
+    cases.cases.push({
+      name: "external email needs approval",
+      input: { agent: "test-agent", tool: "email.send", args: { recipient: "a@external.example" } },
+      expect: { decision: "require_approval" }
+    });
+    const result = runPolicyTests(policyFile, cases);
+
+    expect(result.passed).toBe(true);
+    expect(formatPolicyTestRun(result)).not.toContain("Rules without a case:");
+    expect(JSON.parse(formatPolicyTestRunJson(result)).untestedPolicyIds).toEqual([]);
+  });
+
+  it("credits the actual rule even when a failed case expected a different rule", () => {
+    const result = runPolicyTests(
+      policyFile,
+      singleCase({ decision: "allow", matchedPolicyId: "approve-email" })
+    );
+
+    expect(result.passed).toBe(false);
+    expect(result.untestedPolicyIds).toEqual(["approve-email"]);
+  });
+
   it("fails when the decision is wrong", () => {
     const result = runPolicyTests(policyFile, singleCase({ decision: "block" }));
 
@@ -216,6 +253,7 @@ cases:
     });
     const outputDefault = formatPolicyTestRun(resultDefault);
     expect(outputDefault).toContain("matched policy: default");
+    expect(outputDefault).toContain("Rules without a case: allow-search, approve-email");
   });
 
   it("redacts sensitive keys in args on failure", () => {
