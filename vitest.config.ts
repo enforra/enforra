@@ -13,6 +13,9 @@ export default defineConfig({
       "@enforra/sdk-node": fileURLToPath(
         new URL("./packages/sdk-node/src/index.ts", import.meta.url)
       ),
+      "@enforra/policy-simulator": fileURLToPath(
+        new URL("./packages/policy-simulator/src/index.ts", import.meta.url)
+      ),
       "@enforra/drift-core": fileURLToPath(
         new URL("./packages/drift-core/src/index.ts", import.meta.url)
       ),
