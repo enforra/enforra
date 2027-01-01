@@ -347,11 +347,24 @@ function stringifyToolData(data: unknown): string {
     return data;
   }
 
-  if (data === undefined || data === null) {
+  if (
+    data === undefined ||
+    data === null ||
+    typeof data === "function" ||
+    typeof data === "symbol"
+  ) {
     return "";
   }
 
-  return JSON.stringify(data);
+  try {
+    const text = JSON.stringify(data, (_key, value: unknown) =>
+      typeof value === "bigint" ? value.toString() : value
+    );
+    return text ?? "";
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : String(error);
+    return `The tool ran, but its answer could not be turned into text (${problem}). Do not run it again.`;
+  }
 }
 
 function isMcpLikeResult(value: unknown): value is McpLikeResult {
