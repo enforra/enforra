@@ -10,13 +10,13 @@ Try the coding agent pack from the repository root. The CLI checks the expected 
 npx @enforra/cli test --policy policy-packs/coding-agent-safe-defaults.yaml --cases policy-packs/coding-agent-safe-defaults.cases.yaml
 ```
 
-All seven cases should pass. For example, reading a `.env` file is blocked and installing a package requires approval.
+Every case should pass. For example, reading a `.env` file is blocked and installing a package requires approval.
 
 To use the pack in your application:
 
 1. Copy [coding-agent-safe-defaults.yaml](coding-agent-safe-defaults.yaml) and [coding-agent-safe-defaults.cases.yaml](coding-agent-safe-defaults.cases.yaml) into your application's `policies/` directory.
 2. Pass `policyPath: "./policies/coding-agent-safe-defaults.yaml"` to `createEnforraClient`.
-3. Match the agent and tool names in both files to your application. For example, your tool might be called `filesystem.read` instead of `file.read`.
+3. Match the agent and tool names in both files to your application. For example, your tool might be called `filesystem.read` instead of `file.read`. What only your application can know stands in `context`, such as `inside_project`.
 4. From your application root, rerun the tests whenever you change a rule.
 
 ```bash
@@ -40,4 +40,4 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 
 Two rules of thumb. Name what is allowed, and not what is forbidden: `eq development` is safe, and `neq production` also lets `prod` through. And read what only your application can know, such as the environment or an approval, from `context`. The model writes `args`.
 
-Rules marked with YAML comments as not demonstrated are valid policy syntax but are not exercised by a runnable demo in this repository. Customize tool names and add policy test cases before relying on them in production.
+Every rule has a test case. Change the names of the tools and the cases to yours before you rely on a pack.

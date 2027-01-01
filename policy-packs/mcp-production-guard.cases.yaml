@@ -1,5 +1,36 @@
 version: 1
 cases:
+  - name: reading through a known server is written down
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+      args:
+        path: /workspace/notes.txt
+      context:
+        approved: true
+    expect:
+      decision: log_only
+      matchedPolicyId: log-reads-of-known-servers
+
+  - name: reading through an unknown server is blocked
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+      args:
+        path: /workspace/notes.txt
+    expect:
+      decision: block
+
+  - name: the model cannot approve itself
+    input:
+      agent: mcp-agent
+      tool: mcp.filesystem.read
+      args:
+        path: /workspace/notes.txt
+        approved: true
+    expect:
+      decision: block
+
   - name: a shell in production is blocked
     input:
       agent: mcp-agent
@@ -28,7 +59,7 @@ cases:
       agent: mcp-agent
       tool: mcp.filesystem.write
       args:
-        path: /tmp/a.txt
+        path: /workspace/notes.txt
     expect:
       decision: require_approval
       matchedPolicyId: require-approval-filesystem-write
@@ -38,7 +69,7 @@ cases:
       agent: mcp-agent
       tool: mcp.filesystem.delete
       args:
-        path: /tmp/a.txt
+        path: /workspace/notes.txt
     expect:
       decision: block
       matchedPolicyId: block-mcp-filesystem-delete
@@ -48,7 +79,7 @@ cases:
       agent: mcp-agent
       tool: filesystem.delete
       args:
-        path: /tmp/a.txt
+        path: /workspace/notes.txt
     expect:
       decision: block
       matchedPolicyId: block-filesystem-delete

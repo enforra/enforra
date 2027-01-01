@@ -10,14 +10,98 @@ cases:
       decision: block
       matchedPolicyId: block-env-read
 
-  - name: other files cannot be read either until you allow them
+  - name: the one for production cannot be read either
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.env.production
+    expect:
+      decision: block
+      matchedPolicyId: block-env-read
+
+  - name: a private key cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/private_key.txt
+    expect:
+      decision: block
+      matchedPolicyId: block-private-key-read
+
+  - name: a certificate with its key cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/server.pem
+    expect:
+      decision: block
+      matchedPolicyId: block-private-key-read
+
+  - name: sign-in data of a cloud cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.aws/config
+    expect:
+      decision: block
+      matchedPolicyId: block-credentials-read
+
+  - name: a file of the project can be read
     input:
       agent: coding-agent
       tool: file.read
       args:
         path: /workspace/src/app.ts
+      context:
+        inside_project: true
+    expect:
+      decision: log_only
+      matchedPolicyId: log-workspace-read
+
+  - name: a secret of the project cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.env
+      context:
+        inside_project: true
     expect:
       decision: block
+      matchedPolicyId: block-env-read
+
+  - name: a file outside of the project cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /tmp/workspace/config.json
+    expect:
+      decision: block
+
+  - name: the model cannot say so itself
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /etc/passwd
+        inside_project: true
+    expect:
+      decision: block
+
+  - name: searching is written down
+    input:
+      agent: coding-agent
+      tool: repo.search
+      args:
+        query: TODO
+    expect:
+      decision: log_only
+      matchedPolicyId: log-repository-search
 
   - name: installing a package needs a person
     input:
@@ -41,32 +125,43 @@ cases:
       decision: block
       matchedPolicyId: block-production-shell
 
-  - name: searching is written down
+  - name: a shell anywhere else needs a person
     input:
       agent: coding-agent
-      tool: repo.search
+      tool: shell.run
       args:
-        query: TODO
+        command: ls
+      context:
+        environment: development
     expect:
-      decision: log_only
-      matchedPolicyId: log-repository-search
+      decision: require_approval
+      matchedPolicyId: require-approval-shell
 
-  - name: a private key cannot be read
+  - name: pushing code needs a person
     input:
       agent: coding-agent
-      tool: file.read
+      tool: git.push
       args:
-        path: /workspace/private_key.pem
+        branch: main
     expect:
-      decision: block
-      matchedPolicyId: block-private-key-read
+      decision: require_approval
+      matchedPolicyId: require-approval-git-push
 
   - name: deleting a file is blocked
     input:
       agent: coding-agent
       tool: file.delete
       args:
-        path: /workspace/tmp.txt
+        path: /workspace/src/app.ts
     expect:
       decision: block
       matchedPolicyId: block-file-delete
+
+  - name: a tool that no rule names is blocked
+    input:
+      agent: coding-agent
+      tool: email.send
+      args:
+        to: ana@example.com
+    expect:
+      decision: block

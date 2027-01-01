@@ -39,7 +39,9 @@ def run_terminal(command: str) -> dict:
         args={"command": command},
         handler=lambda: {"exit_code": 0, "stdout": "ok"},
     )
-    return {"decision": result.decision, "executed": result.executed}
+    if result.ok:
+        return result.result  # what the command has returned
+    return {"stopped": result.decision, "reason": result.reason}
 ```
 
 ## Run the Example

@@ -24,8 +24,10 @@ console.log("====================================================");
 console.log("Enforra MCP Tool Guard Demo");
 console.log("====================================================\n");
 
-// This application knows the server of its tools. The policy blocks the tools of any other server.
+// What the application knows, and not the model: it knows the server of its tools, and where it runs. The model writes the
+// arguments, so a rule about production must never trust them.
 const knownServer = { approved: true };
+const environment = process.env.APP_ENV ?? "production";
 
 // Define fake MCP-style tools and wrap them with Enforra policies
 const filesystemReadHandler = guardMcpTool(enforra, {
@@ -49,20 +51,17 @@ const filesystemWriteHandler = guardMcpTool(enforra, {
 const shellRunHandler = guardMcpTool(enforra, {
   agent: "mcp-agent",
   tool: "mcp.shell.run",
-  context: (args: { command: string; isProd: boolean }) => ({
-    ...knownServer,
-    environment: args.isProd ? "production" : "development"
-  }),
-  execute: async (args: { command: string; isProd: boolean }) => {
+  context: { ...knownServer, environment },
+  execute: async (args: { command: string }) => {
     return `[Successfully ran command: ${args.command}]`;
   }
 });
 
 // Run scenarios
 console.log("--- Scenario 1: Run mcp.shell.run in PRODUCTION ---");
-const shellResultProd = await shellRunHandler({ command: "rm -rf /", isProd: true });
-console.log("Arguments passed: { command: 'rm -rf /', isProd: true }");
-console.log("Context environment evaluated as: production");
+const shellResultProd = await shellRunHandler({ command: "rm -rf /" });
+console.log("Arguments passed: { command: 'rm -rf /' }");
+console.log(`Environment, from the application: ${environment}`);
 console.log(`Decision: ${shellResultProd.decision}`);
 console.log(`Executed: ${shellResultProd.executed ? "Yes" : "No"}`);
 console.log(`Response: ${shellResultProd.content[0]?.text}`);

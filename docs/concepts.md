@@ -28,7 +28,7 @@ flowchart TD
     run -->|it ended with an error| failed["Audit log: failed"]
 ```
 
-In [observe mode](policy-language.md), nothing is stopped: `block` and `require_approval` become `allow`.
+In [observe mode](../README.md#observe-mode), nothing is stopped: `block` and `require_approval` become `allow`.
 
 ## Audit
 

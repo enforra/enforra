@@ -29,7 +29,7 @@ npm install @enforra/sdk-node
        decision: require_approval
    ```
 
-2. Ask Enforra before every tool call. `execute` only runs when the policy says `allow` or `log_only`:
+2. Ask Enforra before every tool call. `execute` only runs when the policy says `allow` or `log_only`. Save this as `index.mjs` and start it with `node index.mjs`:
 
    ```ts
    import { createEnforraClient } from "@enforra/sdk-node";

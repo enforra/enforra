@@ -218,16 +218,16 @@ importers:
   packages/cli:
     dependencies:
       "@enforra/drift-core":
-        specifier: ^0.2.1
+        specifier: ^0.2.2
         version: link:../drift-core
       "@enforra/local-audit":
-        specifier: ^0.3.0
+        specifier: ^0.3.1
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.4.0
+        specifier: ^0.4.1
         version: link:../policy-core
       "@enforra/policy-simulator":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../policy-simulator
     devDependencies:
       tsup:
@@ -258,7 +258,7 @@ importers:
   packages/local-audit:
     dependencies:
       "@enforra/policy-core":
-        specifier: ^0.4.0
+        specifier: ^0.4.1
         version: link:../policy-core
     devDependencies:
       tsup:
@@ -271,14 +271,14 @@ importers:
   packages/mcp:
     dependencies:
       "@enforra/sdk-node":
-        specifier: ^0.4.1
+        specifier: ^0.4.2
         version: link:../sdk-node
     devDependencies:
       "@enforra/local-audit":
-        specifier: ^0.3.0
+        specifier: ^0.3.1
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.4.0
+        specifier: ^0.4.1
         version: link:../policy-core
       tsup:
         specifier: ^8.5.0
@@ -306,7 +306,7 @@ importers:
   packages/policy-simulator:
     dependencies:
       "@enforra/policy-core":
-        specifier: ^0.4.0
+        specifier: ^0.4.1
         version: link:../policy-core
       yaml:
         specifier: ^2.9.1
@@ -325,10 +325,10 @@ importers:
   packages/sdk-node:
     dependencies:
       "@enforra/local-audit":
-        specifier: ^0.3.0
+        specifier: ^0.3.1
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.4.0
+        specifier: ^0.4.1
         version: link:../policy-core
     devDependencies:
       tsup:

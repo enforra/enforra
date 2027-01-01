@@ -10,9 +10,9 @@ We are actively looking for feedback from developers building production AI agen
 
 ## Community
 
-Want to talk directly with the team or explore becoming a design partner? Join our Slack community.
+Questions, ideas, and what you have built: [GitHub Discussions](https://github.com/enforra/enforra/discussions). We read and answer everything there.
 
-Slack: https://join.slack.com/t/enforra/shared_invite/zt-3xs2z71z5-9Cf_dqTbYRe3Z1WBiFvRRA
+Would you like to talk directly with the team, or become a design partner? Write to hello@enforra.com.
 
 ## Security-sensitive feedback
 

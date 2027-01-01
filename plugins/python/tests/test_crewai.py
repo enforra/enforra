@@ -17,7 +17,6 @@ import time
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
 
 os.environ.update(CREWAI_DISABLE_TELEMETRY="true", CREWAI_TRACING_ENABLED="false", OTEL_SDK_DISABLED="true")
 os.environ["CREWAI_STORAGE_DIR"] = tempfile.mkdtemp()  # and not the one of your own crews
@@ -33,6 +32,7 @@ from crewai.hooks import (
 )
 from crewai.llms.base_llm import BaseLLM
 from crewai.tools import tool
+from pydantic import BaseModel
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")  # CrewAI's own
 

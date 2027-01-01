@@ -11,7 +11,7 @@ When an agent invokes tools such as shell execution or filesystem access through
 - `agent` (`mcp-agent`)
 - `tool` (`mcp.shell.run`, `mcp.filesystem.read`, `mcp.filesystem.write`, and tools you register)
 - `args.path`, `args.command`
-- `context.environment` (demo derives this from `isProd` in handler args)
+- `context.environment`, which the application sets. The model writes the arguments, so a rule about production must never trust them
 - `context.approved`: whether your application knows the MCP server. It is not in `args`, because the model writes them. Every rule that lets a tool run asks for it, so a call without it is blocked
 
 ## Policy behavior

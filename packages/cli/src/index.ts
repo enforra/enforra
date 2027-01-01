@@ -66,6 +66,8 @@ interface ReportFilters {
 
 const defaultPolicyPath = "policies/enforra.yaml";
 const defaultCasesPath = "policies/enforra.cases.yaml";
+/** What verifyAuditLog says about a log that was written without a hash chain. */
+const withoutHashChain = "audit log does not contain integrity metadata";
 const defaultAuditPath = ".enforra/audit.jsonl";
 const sdkPackage = "@enforra/sdk-node";
 
@@ -278,6 +280,14 @@ async function runAuditVerify(
     stdout.log(`Audit verification: valid
 Events checked: ${result.eventsChecked}`);
     return 0;
+  }
+
+  if (result.firstInvalidLine === 1 && result.reason === withoutHashChain) {
+    stdout.log(`Audit verification: not possible
+This log has no hash chain, so nobody can say whether it was changed. That is the default, and nothing is wrong with it.
+For a log that can be checked, create the client with auditIntegrity: "hash_chain" and a new file:
+https://github.com/enforra/enforra/blob/main/docs/audit-integrity.md`);
+    return 1;
   }
 
   stdout.log(`Audit verification: invalid
