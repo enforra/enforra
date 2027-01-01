@@ -192,7 +192,7 @@ def test_it_is_told_again_for_another_key_and_in_another_month(enforra, monkeypa
     Guard("a").run("issue_refund", {}, Tool())
     Guard("a", api_key="another-key").run("issue_refund", {}, Tool())
     assert warnings_about_the_month(caplog) == 2
-    monkeypatch.setattr(guard_module.time, "strftime", lambda *_: "2027-01")
+    monkeypatch.setattr(guard_module.time, "strftime", lambda *_: "another month")
     Guard("a").run("issue_refund", {}, Tool())
     assert warnings_about_the_month(caplog) == 3
 
