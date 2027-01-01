@@ -188,7 +188,8 @@ export function createClient(
           ok: false,
           decision: evaluation.decision,
           matchedPolicyId: evaluation.matchedPolicyId,
-          reason: evaluation.reason,
+          // The error itself stays in `error`: its message can name a folder of the server.
+          reason: `${evaluation.reason}, but the tool did not run, because the audit log could not be written`,
           executed: false,
           auditFailed: true,
           error: normalizeError(error)

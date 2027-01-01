@@ -54,6 +54,7 @@ def test_a_stopped_tool_stays_stopped_when_the_log_fails(tmp_path: Path, tool: s
 
     assert (result.status, result.executed, result.ok, result.audit_failed) == (status, False, False, True)
     assert (result.error, ran) == ("disk full", [])
+    assert result.reason == f"matched policy {tool}"
 
 
 def test_a_tool_does_not_run_when_nobody_can_write_down_that_it_was_allowed(tmp_path: Path) -> None:
@@ -63,6 +64,12 @@ def test_a_tool_does_not_run_when_nobody_can_write_down_that_it_was_allowed(tmp_
 
     assert (result.status, result.executed, result.ok, result.audit_failed) == ("failed", False, False, True)
     assert ran == []
+    assert result.reason == (
+        "no matching policy; default decision allow, but the tool did not run, "
+        "because the audit log could not be written"
+    )
+    assert "disk full" not in result.reason
+    assert result.error == "disk full"
 
 
 def test_the_result_is_not_lost_when_the_log_fails_after_the_tool_ran(tmp_path: Path) -> None:
@@ -72,6 +79,7 @@ def test_the_result_is_not_lost_when_the_log_fails_after_the_tool_ran(tmp_path: 
 
     assert (result.result, result.executed, result.ok, result.audit_failed) == ("ref_1", True, False, True)
     assert result.error == "disk full"
+    assert result.reason == "no matching policy; default decision allow"
 
 
 def test_the_error_of_the_tool_stays_when_the_log_fails_as_well(tmp_path: Path) -> None:

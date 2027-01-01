@@ -176,7 +176,7 @@ print(result.ok, result.executed, result.status, result.error)  # False True fai
 
 A `KeyboardInterrupt` or another error that is no `Exception` is written to the log, and then raised again.
 
-**The audit log cannot be written.** `audit_failed` is `True`, `ok` is `False` and `error` has the message. For a tool that is allowed, the event is written before the handler runs. When that fails, the handler does not run: `status="failed"` and `executed=False`. When the event after the tool cannot be written, the tool has run all the same (`executed=True`), so do not run it again.
+**The audit log cannot be written.** `audit_failed` is `True`, `ok` is `False` and `error` has the message. For a tool that is allowed, the event is written before the handler runs. When that fails, the handler does not run: `status="failed"` and `executed=False`, and `reason` says so, for example `matched policy allow-small-refunds, but the tool did not run, because the audit log could not be written`. The message of the error itself stays in `error`, because it can name a folder of your server. When the event after the tool cannot be written, the tool has run all the same (`executed=True`), so do not run it again.
 
 **No agent is named.** When neither the client nor the call has an `agent`, `run_tool` raises a `ValueError`: `agent must be provided on the client or per run_tool call`. The policy is not evaluated, and the handler does not run.
 
