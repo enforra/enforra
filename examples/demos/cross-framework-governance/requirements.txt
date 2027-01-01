@@ -1,4 +1,4 @@
 enforra
-langchain-core
-langgraph
-openai-agents
+langchain-core>=1.9.8
+langgraph>=1.3.6
+openai-agents>=0.30.0
