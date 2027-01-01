@@ -373,7 +373,7 @@ function stringifyToolData(data: unknown): string {
     );
     return text ?? "";
   } catch (error) {
-    const problem = error instanceof Error ? error.message : String(error);
+    const problem = error instanceof Error ? error.message : "unknown error";
     return `The tool ran, but its answer could not be turned into text (${problem}). Do not run it again.`;
   }
 }

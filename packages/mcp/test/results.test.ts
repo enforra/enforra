@@ -131,6 +131,23 @@ describe.each(both)("the answer of a tool in %s", (_, wrap) => {
     expect(JSON.parse(JSON.stringify(ordinary))).toHaveProperty("data", { id: 7 });
   });
 
+  it("gives a text for an answer that writes itself as nothing, or throws something odd", async () => {
+    const nothing = { toJSON: () => undefined };
+    const odd = {
+      toJSON: () => {
+        throw Object.create(null);
+      }
+    };
+
+    expect((await wrap(9, () => nothing)({})).content).toEqual([{ type: "text", text: "" }]);
+    expect((await wrap(9, () => odd)({})).content).toEqual([
+      {
+        type: "text",
+        text: "The tool ran, but its answer could not be turned into text (unknown error). Do not run it again."
+      }
+    ]);
+  });
+
   it("gives an empty text for a function or a symbol", async () => {
     const fn = () => "value";
     const symbol = Symbol("value");
