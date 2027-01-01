@@ -14,22 +14,30 @@ from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.errors import GraphBubbleUp
 
 from .guard import Blocked, Guard, refuse_unchecked
+from .request import Conversation
+from .second_look import SecondLook
 
 __all__ = ["EnforraMiddleware"]
 
 
 class EnforraMiddleware(AgentMiddleware):
-    """Takes the settings of Guard, and `unchecked`: names of tools the model provider runs, which nobody can check."""
+    """Takes the settings of Guard, and `unchecked`: names of tools the model provider runs, which nobody can check.
 
-    def __init__(self, agent_key: str | None = None, *, unchecked: Iterable[str] = (), **settings: Any) -> None:
+    `second_look` can also be a chat model of LangChain: second_look=init_chat_model("gpt-5-mini").
+    """
+
+    def __init__(
+        self, agent_key: str | None = None, *, unchecked: Iterable[str] = (), second_look: Any = None, **settings: Any
+    ) -> None:
         super().__init__()
-        self.guard = Guard(agent_key, **settings)
+        ask = _asking(second_look) if hasattr(second_look, "invoke") else second_look
+        self.guard = Guard(agent_key, second_look=ask, **settings)
         self.unchecked = frozenset(unchecked)
 
     # Before the model is asked: learn which tools the agent has.
@@ -55,7 +63,9 @@ class EnforraMiddleware(AgentMiddleware):
                 return pause
 
         try:
-            result = self.guard.run(call["name"], call["args"], execute, failure=_failure)
+            result = self.guard.run(
+                call["name"], call["args"], execute, conversation=_conversation(request), failure=_failure
+            )
         except Blocked as blocked:
             return _refusal(call, blocked)
         if isinstance(result, GraphBubbleUp):
@@ -73,7 +83,9 @@ class EnforraMiddleware(AgentMiddleware):
                 return pause
 
         try:
-            result = await self.guard.arun(call["name"], call["args"], execute, failure=_failure)
+            result = await self.guard.arun(
+                call["name"], call["args"], execute, conversation=_conversation(request), failure=_failure
+            )
         except Blocked as blocked:
             return _refusal(call, blocked)
         if isinstance(result, GraphBubbleUp):
@@ -87,6 +99,24 @@ class EnforraMiddleware(AgentMiddleware):
             for tool in tools
             if isinstance(tool, BaseTool) and not self.guard.is_registered(tool.name)
         )
+
+
+def _conversation(request: Any) -> Conversation:
+    """What the user wrote and what the tools have answered, out of the messages of the agent."""
+    state = request.state if isinstance(request.state, dict) else {}
+    messages = state.get("messages") or []
+    return Conversation(
+        [message.text for message in messages if isinstance(message, HumanMessage)],
+        [(message.name or "", message.text) for message in messages if isinstance(message, ToolMessage)],
+    )
+
+
+def _asking(model: Any) -> SecondLook:
+    """Its answer is no part of the run, so nobody who streams the agent sees it."""
+    config = {"callbacks": [], "tags": ["nostream", "langsmith:nostream"]}
+    return lambda question: str(
+        model.invoke([("system", question.system), ("human", question.prompt)], config=config).text
+    )
 
 
 def _refusal(call: dict[str, Any], blocked: Blocked) -> ToolMessage:

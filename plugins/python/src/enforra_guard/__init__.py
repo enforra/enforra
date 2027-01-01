@@ -11,5 +11,16 @@ enforra_guard.crewai and enforra_guard.openai_agents. Each needs its framework o
 
 from .guard import VERSION as __version__
 from .guard import Blocked, Guard, NoDecision, Permit
+from .request import Conversation, request_facts
+from .second_look import SecondLookQuestion
 
-__all__ = ["Blocked", "Guard", "NoDecision", "Permit", "__version__"]
+__all__ = [
+    "Blocked",
+    "Conversation",
+    "Guard",
+    "NoDecision",
+    "Permit",
+    "SecondLookQuestion",
+    "__version__",
+    "request_facts",
+]

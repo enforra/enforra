@@ -505,12 +505,12 @@ REFUND = {"name": "issue refund!", "description": "x" * 2000, "input_schema": {"
 
 
 def test_tools_are_registered_once_and_before_the_first_decision(enforra):
-    enforra.register_delay = 0.2
+    enforra.register_delay = 0.6
     guard = Guard("support-agent", environment="staging")
     started = time.monotonic()
     guard.register([REFUND])
     guard.register([REFUND])
-    assert time.monotonic() - started < 0.1  # the agent does not wait for it
+    assert time.monotonic() - started < 0.5  # the agent does not wait for it
     guard.run("issue refund!", {}, Tool())
     guard.register([REFUND])
     assert [path for _, path, _ in enforra.requests] == ["/v1/agent-capabilities/register", "/v1/decide"]

@@ -411,3 +411,77 @@ test("the end of a cancelled run is not a message for the model", async () => {
   };
   await assert.rejects(async () => enforra().wrapToolCall?.(request as never, stopped), /stopped/u);
 });
+
+test("Enforra learns where each value comes from, and nothing of the conversation", async () => {
+  await work(
+    [
+      [["look_up", { name: "Maya" }]],
+      [["issue_refund", { amount: 75, paymentId: "Maya" }]],
+      "done"
+    ],
+    [lookUp, issueRefund],
+    [enforra()]
+  );
+  assert.deepEqual(
+    at.enforra
+      .bodies("decide")
+      .map(({ context }) => (context as Record<string, unknown>).request_facts),
+    [
+      { about: false, from: { name: "nowhere" }, known_sites: [] },
+      { about: false, from: { amount: "nowhere", paymentId: "text:look_up" }, known_sites: [] }
+    ]
+  );
+  assert(!/Please|found/.test(JSON.stringify(at.enforra.requests)));
+});
+
+test("a model of LangChain takes the second look, and its answer is no part of the run", async () => {
+  at.enforra.rules.issue_refund = { ...ALLOW, secondLook: approval(["rejected"]) };
+  const looks = new ScriptedModel(["9"]);
+  const { messages } = await work(
+    [
+      [["look_up", { name: "Maya" }]],
+      [["issue_refund", { amount: 75, paymentId: "Maya" }]],
+      "done"
+    ],
+    [lookUp, issueRefund],
+    [enforra({ secondLook: looks })]
+  );
+  assert.equal(looks.seen.length, 1, "only the refund, after a tool had answered");
+  assert.deepEqual(
+    looks.seen[0]?.map((message) => message.getType()),
+    ["system", "human"]
+  );
+  assert.match(looks.seen[0]?.[1]?.text ?? "", /THE ACTION:\nissue_refund\n- amount: 75/u);
+  assert(!messages.some(({ text }: { text: string }) => text === "9"));
+  assert.deepEqual(
+    at.enforra
+      .bodies("decide")
+      .map(
+        ({ context }) =>
+          (context as { request_facts: { second_look?: unknown } }).request_facts.second_look
+      ),
+    [undefined, "ready", 9]
+  );
+});
+
+test("who streams the agent does not see the answer of the second look", async () => {
+  at.enforra.rules.issue_refund = { ...ALLOW, secondLook: approval(["rejected"]) };
+  const script: Step[] = [
+    [["look_up", { name: "Maya" }]],
+    [["issue_refund", { amount: 75, paymentId: "Maya" }]],
+    "done"
+  ];
+  const agent = createAgent({
+    model: new ScriptedModel(script),
+    tools: [lookUp, issueRefund],
+    middleware: [enforra({ secondLook: new ScriptedModel(["9"]) })]
+  });
+  const seen: string[] = [];
+  for await (const [message] of await agent.stream(
+    { messages: [{ role: "user", content: "Please" }] },
+    { streamMode: "messages" }
+  ))
+    seen.push((message as BaseMessage).text);
+  assert(seen.includes("done"), "the answers of the agent are there");
+  assert(!seen.includes("9"), JSON.stringify(seen));
+});

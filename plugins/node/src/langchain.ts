@@ -11,9 +11,11 @@
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import {
   createMiddleware,
+  HumanMessage,
   ToolInvocationError,
   ToolMessage,
-  type AgentMiddleware
+  type AgentMiddleware,
+  type BaseMessage
 } from "langchain";
 import {
   Blocked,
@@ -23,8 +25,20 @@ import {
   type GuardOptions,
   type ToolDescription
 } from "./guard.js";
+import type { Conversation } from "./request.js";
+import type { SecondLook } from "./second-look.js";
 
-export type EnforraMiddlewareOptions = GuardOptions & {
+/** What this needs of a chat model of LangChain. */
+type ChatModel = {
+  invoke(
+    messages: [role: string, text: string][],
+    options: { signal: AbortSignal; callbacks: []; tags: string[] }
+  ): Promise<{ text: string }>;
+};
+
+export type EnforraMiddlewareOptions = Omit<GuardOptions, "secondLook"> & {
+  /** As for the Guard, or simply a chat model of LangChain: `secondLook: new ChatOpenAI({ model: 'gpt-5-mini' })`. */
+  secondLook?: SecondLook | ChatModel;
   /** Names of tools the model provider runs on its own servers. Nobody can check those. */
   unchecked?: readonly string[];
   /**
@@ -36,8 +50,15 @@ export type EnforraMiddlewareOptions = GuardOptions & {
 };
 
 export function enforraMiddleware(options: EnforraMiddlewareOptions = {}): AgentMiddleware {
-  const { unchecked, throwToolErrors, ...settings } = options;
-  const guard = new Guard(settings);
+  const { unchecked, throwToolErrors, secondLook, ...settings } = options;
+  const guard = new Guard(
+    secondLook === undefined
+      ? settings
+      : {
+          ...settings,
+          secondLook: typeof secondLook === "function" ? secondLook : asking(secondLook)
+        }
+  );
 
   function learn(tools: readonly unknown[]): void {
     refuseUnchecked(tools.filter((tool) => !isLocalTool(tool)).map(providerToolName), unchecked);
@@ -80,6 +101,7 @@ export function enforraMiddleware(options: EnforraMiddlewareOptions = {}): Agent
             }
           },
           {
+            conversation: conversationOf(request.state?.messages),
             signal: runtime.signal,
             failure: ({ result }) =>
               ToolMessage.isInstance(result) && result.status === "error" ? "ToolError" : undefined
@@ -98,6 +120,30 @@ export function enforraMiddleware(options: EnforraMiddlewareOptions = {}): Agent
       }
     }
   });
+}
+
+/** Its answer is no part of the run, so nobody who streams the agent sees it. */
+const asking =
+  (model: ChatModel): SecondLook =>
+  async ({ system, prompt }, { signal }) =>
+    (
+      await model.invoke(
+        [
+          ["system", system],
+          ["human", prompt]
+        ],
+        { signal, callbacks: [], tags: ["nostream", "langsmith:nostream"] }
+      )
+    ).text;
+
+/** What the user wrote and what the tools have answered, out of the messages of the agent. */
+function conversationOf(messages: readonly BaseMessage[] = []): Conversation {
+  return {
+    asked: messages.filter((message) => HumanMessage.isInstance(message)).map(({ text }) => text),
+    answers: messages
+      .filter((message) => ToolMessage.isInstance(message))
+      .map(({ name, text }) => ({ tool: name ?? "", text }))
+  };
 }
 
 /** Thrown when a tool pauses the whole graph, to ask the user something for example. That is not an error. */
