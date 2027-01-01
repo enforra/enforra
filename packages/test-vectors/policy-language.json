@@ -1296,5 +1296,314 @@
       }
     },
     "expect": "refused"
+  },
+  {
+    "name": "two rules fit, so the first one in the file decides",
+    "policy": "version: 1\npolicies:\n  - {id: first, match: {tool: t}, decision: block}\n  - {id: second, match: {tool: t}, decision: allow}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "first"
+    }
+  },
+  {
+    "name": "a rule with a priority comes before one without, although it stands below it",
+    "policy": "version: 1\npolicies:\n  - {id: without, match: {tool: t}, decision: allow}\n  - {id: with, match: {tool: t}, priority: 5, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "with"
+    }
+  },
+  {
+    "name": "priority 1 comes before priority 2, although it stands below it",
+    "policy": "version: 1\npolicies:\n  - {id: two, match: {tool: t}, priority: 2, decision: allow}\n  - {id: one, match: {tool: t}, priority: 1, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "one"
+    }
+  },
+  {
+    "name": "priority 2 comes before priority 10, as numbers and not as texts",
+    "policy": "version: 1\npolicies:\n  - {id: ten, match: {tool: t}, priority: 10, decision: allow}\n  - {id: two, match: {tool: t}, priority: 2, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "two"
+    }
+  },
+  {
+    "name": "with the same priority, the first one in the file decides",
+    "policy": "version: 1\npolicies:\n  - {id: first, match: {tool: t}, priority: 1, decision: block}\n  - {id: second, match: {tool: t}, priority: 1, decision: allow}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "first"
+    }
+  },
+  {
+    "name": "a rule with a priority that does not fit leaves the decision to the next one",
+    "policy": "version: 1\npolicies:\n  - {id: other, match: {tool: u}, priority: 1, decision: allow}\n  - {id: rule, match: {tool: t}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "all: every condition is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "EUR"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "all: one condition is not met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "USD"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "any: one condition is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {any: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 5,
+        "currency": "EUR"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "any: no condition is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {any: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 5,
+        "currency": "USD"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "all and any in one rule: both are met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}], any: [{field: args.urgent, operator: eq, value: true}, {field: args.manual, operator: eq, value: true}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "EUR",
+        "urgent": true
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "all and any in one rule: only all is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}], any: [{field: args.urgent, operator: eq, value: true}, {field: args.manual, operator: eq, value: true}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "EUR"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "all and any in one rule: only any is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}], any: [{field: args.urgent, operator: eq, value: true}, {field: args.manual, operator: eq, value: true}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "USD",
+        "urgent": true
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "no rule fits, and without defaults the call is blocked",
+    "policy": "version: 1\npolicies:\n  - {id: other, match: {tool: u}, decision: allow}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "mode: observe: block becomes allow",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: rule, match: {tool: t}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "mode: observe: require_approval becomes allow",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: rule, match: {tool: t}, decision: require_approval}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "mode: observe: log_only stays",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: rule, match: {tool: t}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "log_only",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "mode: observe: the call that no rule fits becomes allow too",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: other, match: {tool: u}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "observe_only: true: block becomes allow",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: rule, match: {tool: t}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "observe_only: true: require_approval becomes allow",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: rule, match: {tool: t}, decision: require_approval}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "observe_only: true: log_only stays",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: rule, match: {tool: t}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "log_only",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "observe_only: true: the call that no rule fits becomes allow too",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: other, match: {tool: u}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
   }
 ]
