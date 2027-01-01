@@ -21,13 +21,19 @@ describe("parseSince", () => {
     }
   );
 
-  it.each(["24", "1.5h", "-1d", "yesterday", "12/06/2026", "2026-02-31", "100000000000000000000d", ""])(
-    "refuses %j and names both forms",
-    (input) => {
-      expect(() => parseSince(input, now)).toThrow("--since must be a valid ISO date or timestamp");
-      expect(() => parseSince(input, now)).toThrow(/30m, 24h or 7d/);
-    }
-  );
+  it.each([
+    "24",
+    "1.5h",
+    "-1d",
+    "yesterday",
+    "12/06/2026",
+    "2026-02-31",
+    "100000000000000000000d",
+    ""
+  ])("refuses %j and names both forms", (input) => {
+    expect(() => parseSince(input, now)).toThrow("--since must be a valid ISO date or timestamp");
+    expect(() => parseSince(input, now)).toThrow(/30m, 24h or 7d/);
+  });
 });
 
 describe("parseIsoDate", () => {
