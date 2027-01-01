@@ -55,7 +55,7 @@ All arguments are keyword arguments. The client needs either `policy_path` or `p
 - `agent`: name of the agent. Optional. It is the agent for every call that names none itself.
 
 ```python
-client = EnforraClient(
+refunds_only = EnforraClient(
     policy={
         "version": 1,
         "policies": [
