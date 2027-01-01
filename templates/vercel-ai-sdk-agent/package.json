@@ -17,6 +17,6 @@
     "@enforra/cli": "^0.4.0",
     "@types/node": "^20.19.25",
     "tsx": "^4.23.18",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   }
 }
