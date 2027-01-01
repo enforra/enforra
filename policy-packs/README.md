@@ -4,10 +4,24 @@ These YAML files are copy-ready templates for common agent and MCP tool risks. T
 
 ## How to use
 
-1. Copy a pack into your application (for example `./policies/coding-agent.yaml`).
-2. Pass the path to `createEnforraClient({ policyPath: "..." })`.
-3. Copy the file with test cases as well (for example `coding-agent-safe-defaults.cases.yaml`), and run it whenever you change a rule: `npx @enforra/cli test --policy policies/coding-agent.yaml --cases policies/coding-agent.cases.yaml`.
-4. Ensure `match.tool` values match the tool names your application registers. Demos use different naming (`terminal.run` vs `shell.run`, `filesystem.read` vs `file.read`).
+Try the coding agent pack from the repository root. The CLI checks the expected decisions without running the tools.
+
+```bash
+npx @enforra/cli test --policy policy-packs/coding-agent-safe-defaults.yaml --cases policy-packs/coding-agent-safe-defaults.cases.yaml
+```
+
+All seven cases should pass. For example, reading a `.env` file is blocked and installing a package requires approval.
+
+To use the pack in your application:
+
+1. Copy [coding-agent-safe-defaults.yaml](coding-agent-safe-defaults.yaml) and [coding-agent-safe-defaults.cases.yaml](coding-agent-safe-defaults.cases.yaml) into your application's `policies/` directory.
+2. Pass `policyPath: "./policies/coding-agent-safe-defaults.yaml"` to `createEnforraClient`.
+3. Match the agent and tool names in both files to your application. For example, your tool might be called `filesystem.read` instead of `file.read`.
+4. From your application root, rerun the tests whenever you change a rule.
+
+```bash
+npx @enforra/cli test --policy policies/coding-agent-safe-defaults.yaml --cases policies/coding-agent-safe-defaults.cases.yaml
+```
 
 Runnable examples may load `policies/starter/*` or example-local policies instead of these packs directly. See [docs/examples.md](../docs/examples.md) for which file each demo uses.
 
