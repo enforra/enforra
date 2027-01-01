@@ -70,7 +70,7 @@ Written to `examples/integrations/vercel-ai-sdk-node/.enforra/audit.jsonl`.
 
 ## What Is Not Included
 
-- Model execution: the example calls the tools itself
+- A real model: a script takes its place, and `generateText` calls the tools
 - LLM provider API keys
 - Network calls
 

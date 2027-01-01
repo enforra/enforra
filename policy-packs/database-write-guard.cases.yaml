@@ -1,5 +1,61 @@
 version: 1
 cases:
+  - name: reading is allowed
+    input:
+      agent: any-agent
+      tool: db.read
+      args:
+        table: orders
+      context:
+        environment: production
+    expect:
+      decision: allow
+      matchedPolicyId: allow-read-only-query
+
+  - name: changing data in production needs a person
+    input:
+      agent: any-agent
+      tool: db.update
+      args:
+        table: orders
+      context:
+        environment: production
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-production-update
+
+  - name: changing data in development is written down
+    input:
+      agent: any-agent
+      tool: db.update
+      args:
+        table: orders
+      context:
+        environment: development
+    expect:
+      decision: log_only
+      matchedPolicyId: log-development-update
+
+  - name: another name for production does not help
+    input:
+      agent: any-agent
+      tool: db.update
+      args:
+        table: orders
+      context:
+        environment: prod
+    expect:
+      decision: block
+
+  - name: a missing environment does not help
+    input:
+      agent: any-agent
+      tool: db.update
+      args:
+        table: orders
+    expect:
+      decision: block
+
   - name: customers in production cannot be deleted
     input:
       agent: any-agent
@@ -28,6 +84,6 @@ cases:
       agent: any-agent
       tool: db.query
       args:
-        operation: select
+        sql: select 1
     expect:
       decision: block

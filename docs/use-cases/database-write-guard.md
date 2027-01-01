@@ -20,7 +20,7 @@ Runnable demo (`pnpm demo:db-enforra`):
 | ---------------- | --------------------------------------------- | -------- | ------------- |
 | `db.deleteTable` | `table: customers`, `environment: production` | `block`  | no            |
 
-The [policy pack](../../policy-packs/database-write-guard.yaml) includes commented rules for read-only queries, production updates, and non-production `log_only` writes. Those rules are valid syntax but are not run by any demo in this repository. Customize `match.tool` to your ORM or SQL tool names.
+The [policy pack](../../policy-packs/database-write-guard.yaml) goes further: reading is allowed, changing data needs a person in production and is only written down in development. Change `match.tool` to the names of your tools.
 
 ## Run the example
 

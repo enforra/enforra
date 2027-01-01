@@ -12,12 +12,13 @@ This roadmap covers the open source local runtime core.
 - [x] Published to npm (@enforra/sdk-node, @enforra/mcp, @enforra/cli) and PyPI (enforra)
 - [x] `init`, `report` and `drift` in the CLI
 - [x] Cross-framework demo: one policy file enforced identically across LangGraph, OpenAI Agents SDK, and Vercel AI SDK
+- [x] Policy packs for coding agents, support, MCP servers, databases, email, Slack, GitHub and payments, each with test cases for `npx @enforra/cli test`
+- [x] Observe mode: see what a policy would stop before it stops anything
 
 ## Near-term
 
 - [ ] More policy condition operators
-- [ ] Expanded policy pack library: payments, database writes, filesystem, email, Slack, GitHub, package installs
-- [ ] Policy packs ship with test cases so teams can run `npx @enforra/cli test` in CI against real scenarios
+- [ ] More policy packs: files, package installs, browsers, calendars, CRM and servers
 - [ ] Larger benchmark corpus and filesystem audit measurements
 
 ## Standard layer
@@ -28,7 +29,6 @@ The goal for this OSS core is to become the default way teams define, test, reus
 - [ ] Agent and tool inventory format: structured way to declare what tools an agent can call and what policies apply
 - [ ] Multi-agent traceability: chain view across agent handoffs for debugging and evidence
 - [ ] MCP tool catalog: policy boundaries and decision traces per MCP tool
-- [ ] Observe mode before enforce: run in log-only across a harness before switching to block
 
 ## Out of scope for this repository
 

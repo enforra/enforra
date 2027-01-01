@@ -91,3 +91,13 @@ cases:
         customerId: cus_123
     expect:
       decision: block
+
+  - name: looking up a customer is written down
+    input:
+      agent: support-agent
+      tool: crm.lookup
+      args:
+        customerId: cus_123
+    expect:
+      decision: log_only
+      matchedPolicyId: log-customer-read

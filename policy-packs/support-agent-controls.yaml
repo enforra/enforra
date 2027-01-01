@@ -1,18 +1,14 @@
-# Copy-ready support agent policy pack.
-# Uses only Enforra v1 policy syntax.
+# Policy pack for an agent in customer support.
 #
-# This pack is a starter template for the "Support Agent Safety" use case.
-# It is not loaded by the demo directly.
+# It may look up a customer and refund up to $50. A refund of up to $500 needs a person, and a larger one is blocked. An account
+# can only be deleted in development. Everything that no rule names is blocked.
 #
-# Related demo policy:
-# - policies/starter/support-agent.yaml
-# - examples/quickstart/support-refund-node/policies/observe-policy.yaml
-# - pnpm demo:support-refund
+# Change the name of the agent and the names of the tools to yours. `context.environment` comes from your application, never
+# from the model. The test cases are in support-agent-controls.cases.yaml.
 
 version: 1
 
 defaults:
-  # Unknown support actions are blocked by default.
   decision: block
 
 policies:
@@ -77,22 +73,9 @@ policies:
         value: development
     decision: allow
 
-  # The task calls for logging customer reads.
-  # No customer-read tool is demonstrated in the support refund example.
-  # Example only — customize to match your application's lookup tool.
-  #
-  # - id: log-customer-read
-  #   match:
-  #     agent: support-agent
-  #     tool: crm.lookup
-  #   decision: log_only
-
-  # The task calls for allowing low-risk lookups.
-  # No lookup tool is demonstrated in the starter support demo.
-  # Example only — customize to match your application's lookup tool.
-  #
-  # - id: allow-low-risk-lookup
-  #   match:
-  #     agent: support-agent
-  #     tool: crm.lookup
-  #   decision: allow
+  - id: log-customer-read
+    description: Allow looking up a customer, and write it down
+    match:
+      agent: support-agent
+      tool: crm.lookup
+    decision: log_only

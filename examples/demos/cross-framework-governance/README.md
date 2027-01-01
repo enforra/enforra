@@ -6,9 +6,9 @@ This demo showcases a single local-first Enforra policy file applied consistentl
 - **LangGraph** (Python)
 - **OpenAI Agents SDK** (Python)
 
-## What this Demo Proves
+## What this demo shows
 
-1. **Frameworks decide when to call tools:** The tools are defined within each framework using their own idiomatic syntax (`tool` function in Vercel AI SDK, `@tool` decorator in LangGraph, and `function_tool` in OpenAI Agents SDK).
+1. **The tools are written the way each framework wants them:** with `tool` in the Vercel AI SDK, with the `@tool` decorator in LangGraph, and with `function_tool` in the OpenAI Agents SDK. LangGraph and the OpenAI Agents SDK call them in their own runner, and for the Vercel AI SDK the demo calls `execute` itself. A script takes the place of the model, so no API key is needed.
 2. **Enforra applies policy before the tool callback runs:** Each tool wraps its actual implementation with Enforra client enforcement. If the policy rejects a tool call, the tool's core logic is blocked from executing.
 3. **The caller owns execution:** Enforra does not invoke the tools itself. Instead, it acts as a gatekeeper that decides whether to allow, block, log_only, or require approval, letting the framework/caller execute the allowed callback.
 4. **The decision is consistent across frameworks:** All three frameworks evaluate the same policy file and reach identical governance decisions for every scenario.

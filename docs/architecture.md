@@ -9,6 +9,12 @@ The customer application owns the agent, the tools, and the actual execution cal
 - `@enforra/policy-core`: loads, validates, and evaluates YAML policy files.
 - `@enforra/sdk-node`: wraps tool calls with policy evaluation and audit logging.
 - `@enforra/local-audit`: writes redacted local JSONL audit events.
+- `@enforra/mcp`: puts the same check around the tools of an MCP server.
+- `@enforra/cli`: starts a project, tests policies, reads the audit log and compares tools.
+- `@enforra/policy-simulator`: runs the test cases of a policy. The CLI uses it.
+- `@enforra/command-guard`: says what a shell command does, and how risky it is.
+- `@enforra/drift-core`: notices when the tools of an agent have changed.
+- `enforra` for Python: does what `@enforra/sdk-node` does, without Node.js.
 
 ## Execution Flow
 

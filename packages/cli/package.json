@@ -1,8 +1,20 @@
 {
   "name": "@enforra/cli",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Command line tools for local Enforra setup, policy testing, and audit verification.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "cli",
+    "testing",
+    "audit-log",
+    "mcp"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",
@@ -31,10 +43,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/local-audit": "^0.3.0",
-    "@enforra/policy-simulator": "^0.3.0",
-    "@enforra/drift-core": "^0.2.1",
-    "@enforra/policy-core": "^0.4.0"
+    "@enforra/local-audit": "^0.3.1",
+    "@enforra/policy-simulator": "^0.4.0",
+    "@enforra/drift-core": "^0.2.2",
+    "@enforra/policy-core": "^0.4.1"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

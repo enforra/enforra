@@ -1,8 +1,19 @@
 {
   "name": "@enforra/local-audit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local JSONL audit logging for Enforra.",
   "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "guardrails",
+    "policy",
+    "audit-log",
+    "redaction",
+    "tamper-evident"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enforra/enforra.git",
@@ -28,7 +39,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enforra/policy-core": "^0.4.0"
+    "@enforra/policy-core": "^0.4.1"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

@@ -1,5 +1,23 @@
 # Changelog
 
+## Packages — 2027-01-01, evening
+
+`@enforra/cli` 0.5.0, `@enforra/policy-simulator` 0.4.0, `@enforra/command-guard` 0.3.0, `@enforra/sdk-node` and `@enforra/mcp` 0.4.2, `@enforra/policy-core` 0.4.1, `@enforra/local-audit` 0.3.1, `@enforra/drift-core` 0.2.2, `enforra` for Python 0.2.2
+
+**Command Guard: update when a rule of yours asks before an agent reads secrets.** It knew `.env`, but it took `.env.production`, `.netrc`, `*.pem` and some others for ordinary files. Now they count as secrets, also behind `@`, `=` and `:`, as in `curl -d @.env.production`.
+
+- **command-guard:** Git commands that throw work away, such as `git reset --hard` and `git push --force`, have the signal `delete_operation` and a high risk (@Aishwari2). Programs called `constructor` and the like no longer confuse it.
+- **mcp:** a tool that returns a `BigInt`, as many databases do, no longer looks as if it had failed. The agent gets the same digits as text. When an answer cannot be written at all, the agent reads that the tool has run, and that it should not run it again (@Blessing-co).
+- **cli, `test`:** names the rules that no test case reaches (@ujjwali2s).
+- **cli, `audit verify`:** `--json` prints an answer that a program can read (@nawazish2). And a log without a hash chain is no longer called invalid: the text says that it cannot be checked.
+- **policy-core:** an argument such as `{"toString": 1}` no longer stops the check with an error.
+- **local-audit:** two large events that are written at the same time no longer mix, and the log stays in its folder when the program changes its own.
+- **sdk-node:** the type of a result says that a tool that has run was allowed.
+- **Python:** a policy file with broken YAML ends in a `ValueError` that names the file and the line. `Bearer` tokens are hidden from the log with every kind of space behind the word.
+- **Policy packs** for coding agents, databases, MCP servers and support allow the harmless things now, and every rule has a test case. The guide for them tests the files that it tells you to copy (@nawazish2).
+- **Guides:** a walk through the whole repository has found examples that did not compile or start, and they do now. The MCP demos no longer let the model say whether this is production.
+- Every package brings its license along, and says that it needs Node.js 20 or Python 3.10.
+
 ## Plugins 0.5.0 — 2027-01-01
 
 `enforra-guard` for Python and `@enforra/guard` for Node.js. The plugin for Claude Code and Codex stays at 0.3.1.

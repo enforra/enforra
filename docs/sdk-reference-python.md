@@ -12,6 +12,8 @@ from enforra import EnforraClient
 pip install enforra
 ```
 
+You need Python 3.10 or newer.
+
 The examples on this page use this policy. Save it as `policy.yaml`:
 
 ```yaml

@@ -148,10 +148,11 @@ async function main() {
   }
 
   console.log("\n" + "=".repeat(80));
-  console.log("🛡️  GOVERNANCE ANALYSIS & PROOFS");
+  console.log("🛡️  WHAT THIS SHOWS");
   console.log("=".repeat(80));
-  console.log("1. Frameworks decide when to call tools:");
-  console.log("   - Each framework's client invoked its respective tools based on internal logic.");
+  console.log("1. The tools are written the way each framework wants them:");
+  console.log("   - LangGraph and the OpenAI Agents SDK called them in their own runner.");
+  console.log("   - For the Vercel AI SDK, this demo called execute() itself. No model took part.");
   console.log("2. Enforra applies policy before the tool callback runs:");
   console.log("   - Safe file read executed the callback content: '// main application code'.");
   console.log("   - Forbidden .env file read was blocked before the callback could be executed.");
@@ -161,9 +162,7 @@ async function main() {
   );
   console.log("     and let the framework/host execute the allowed callback.");
   console.log("4. The decision is consistent across frameworks:");
-  console.log(
-    "   - Decisions matched 100% identically across JavaScript and Python implementations."
-  );
+  console.log("   - Every decision above was the same in all three, in JavaScript and in Python.");
   console.log("=".repeat(80) + "\n");
 }
 

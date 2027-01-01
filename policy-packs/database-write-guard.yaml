@@ -1,22 +1,48 @@
-# Copy-ready database write guard policy pack.
-# Uses only Enforra v1 policy syntax.
+# Policy pack for an agent that works with a database.
 #
-# This pack is a starter template for the "Database Write Guard" use case.
-# It is not loaded by the demo directly.
+# It may read. Changing data needs a person in production and is written down in development. Deleting a table of customers
+# is blocked in production, and everything that no rule names is blocked everywhere.
 #
-# Related demo:
-# - policies/starter/db-delete-video.yaml
-# - pnpm demo:db-enforra
+# Change the names of the tools to yours. `context.environment` comes from your application, never from the model. The test
+# cases are in database-write-guard.cases.yaml.
 
 version: 1
 
 defaults:
-  # Unknown database tools are blocked by default.
   decision: block
 
 policies:
+  # Give this tool a database user that can only read. A rule sees the name of the tool, and not what a piece of SQL does.
+  - id: allow-read-only-query
+    description: Allow queries through the tool that can only read
+    match:
+      tool: db.read
+    decision: allow
+
+  - id: require-approval-production-update
+    description: Ask a person before changing data in production
+    match:
+      tool: db.update
+    conditions:
+      - field: context.environment
+        operator: eq
+        value: production
+    decision: require_approval
+
+  # This names the environment where changes are fine, and not the one where they are not. With "neq production", they would
+  # also be fine in "prod", "live" or "Production".
+  - id: log-development-update
+    description: Allow changing data in development, and write it down
+    match:
+      tool: db.update
+    conditions:
+      - field: context.environment
+        operator: eq
+        value: development
+    decision: log_only
+
   - id: block-production-customer-delete
-    description: Block deleting customer data in production
+    description: Block deleting the customers in production
     match:
       tool: db.deleteTable
     conditions:
@@ -28,42 +54,3 @@ policies:
           operator: eq
           value: production
     decision: block
-
-  # The task calls for allowing read-only queries.
-  # No read-only database tool is demonstrated in the current repo.
-  # Example only — customize to match your application's tool names.
-  #
-  # - id: allow-read-only-query
-  #   match:
-  #     tool: db.query
-  #   conditions:
-  #     - field: args.operation
-  #       operator: eq
-  #       value: select
-  #   decision: allow
-
-  # The task calls for approval on production updates.
-  # No production update tool is demonstrated in the current repo.
-  # Example only — customize to match your application's tool names.
-  #
-  # - id: require-approval-production-update
-  #   match:
-  #     tool: db.update
-  #   conditions:
-  #     - field: context.environment
-  #       operator: eq
-  #       value: production
-  #   decision: require_approval
-
-  # The task calls for logging non-production writes where appropriate.
-  # No non-production write tool is demonstrated in the current repo.
-  # Example only — customize to match your application's tool names.
-  #
-  # - id: log-non-production-write
-  #   match:
-  #     tool: db.update
-  #   conditions:
-  #     - field: context.environment
-  #       operator: neq
-  #       value: production
-  #   decision: log_only

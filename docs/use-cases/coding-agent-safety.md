@@ -33,7 +33,7 @@ Primary demo (`pnpm demo:mcp-coding`):
 
 Secondary demo (`pnpm demo:openai-style`) uses `enforceToolCall` with `repo.search` → `allow`, `email.send` to external recipient → `require_approval`, `customer.export` in production → `block`.
 
-The [policy pack](../../policy-packs/coding-agent-safe-defaults.yaml) uses `shell.run`, `file.read`, and `package.install` tool names. Your handlers must use the same names in `match.tool` for rules to apply.
+The [policy pack](../../policy-packs/coding-agent-safe-defaults.yaml) goes further: reading files of the project is allowed, files with secrets are blocked, and a shell command, a new package and a push need a person. It names its tools `file.read`, `shell.run`, `package.install` and `git.push`. Change `match.tool` to the names of your tools.
 
 ## Run the example
 

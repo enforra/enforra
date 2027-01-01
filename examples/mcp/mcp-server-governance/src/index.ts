@@ -50,16 +50,17 @@ const exportDataEnforce = guardMcpTool(enforraEnforce, {
   }
 });
 
-const deleteRowsEnforce = guardMcpTool(enforraEnforce, {
-  agent,
-  tool: "database.delete_rows",
-  context: (args: { table: string; isProd?: boolean }) => ({
-    environment: args.isProd === false ? "development" : "production"
-  }),
-  execute: async () => {
-    return { deletedCount: 15 };
-  }
-});
+// The application knows which database a tool is connected to, so it makes one tool for each. The model writes the arguments,
+// and could call production anything it likes.
+const deleteRowsIn = (environment: "production" | "development") =>
+  guardMcpTool(enforraEnforce, {
+    agent,
+    tool: "database.delete_rows",
+    context: { environment },
+    execute: async (args: { table: string }) => {
+      return { table: args.table, deletedCount: 15 };
+    }
+  });
 
 console.log("====================================================");
 console.log("Enforra MCP Server Governance - Enforce Mode");
@@ -95,7 +96,7 @@ console.log(`Response: ${exportRes.content[0]?.text}\n`);
 
 // Scenario 4: database delete blocked in production
 console.log("--- Scenario 4: Delete Rows in Prod (Blocked) ---");
-const deleteProdRes = await deleteRowsEnforce({ table: "customers", isProd: true });
+const deleteProdRes = await deleteRowsIn("production")({ table: "customers" });
 console.log(`Table: customers (production environment)`);
 console.log(`Decision: ${deleteProdRes.decision}`);
 console.log(`Executed: ${deleteProdRes.executed ? "Yes" : "No"}`);
@@ -103,7 +104,7 @@ console.log(`Response: ${deleteProdRes.content[0]?.text}\n`);
 
 // Scenario 4b: database delete allowed in development
 console.log("--- Scenario 4b: Delete Rows in Dev (Allowed) ---");
-const deleteDevRes = await deleteRowsEnforce({ table: "customers", isProd: false });
+const deleteDevRes = await deleteRowsIn("development")({ table: "customers" });
 console.log(`Table: customers (development environment)`);
 console.log(`Decision: ${deleteDevRes.decision}`);
 console.log(`Executed: ${deleteDevRes.executed ? "Yes" : "No"}`);
@@ -124,16 +125,14 @@ const enforraObserve = await createEnforraClient({
 const deleteRowsObserve = guardMcpTool(enforraObserve, {
   agent,
   tool: "database.delete_rows",
-  context: (args: { table: string; isProd?: boolean }) => ({
-    environment: args.isProd === false ? "development" : "production"
-  }),
-  execute: async () => {
-    return { deletedCount: 15 };
+  context: { environment: "production" },
+  execute: async (args: { table: string }) => {
+    return { table: args.table, deletedCount: 15 };
   }
 });
 
 console.log("--- Scenario 5: Delete Rows in Prod under Observe Mode (Shadow Executed) ---");
-const deleteObsRes = await deleteRowsObserve({ table: "customers", isProd: true });
+const deleteObsRes = await deleteRowsObserve({ table: "customers" });
 console.log(`Table: customers (production environment)`);
 console.log(`Decision: ${deleteObsRes.decision}`);
 console.log(

@@ -13,6 +13,14 @@ client = EnforraClient(
     agent="langgraph-agent"
 )
 
+def answer(call) -> dict:
+    """What the agent reads: what the tool has returned, or why it did not run."""
+    if call.ok:
+        return call.result
+    if call.executed:
+        return {"error": f"The tool ran into an error. Do not repeat it: {call.error}"}
+    return {"stopped": call.decision, "reason": call.reason}
+
 # 2. Define tools using LangChain @tool decorator, guarded by Enforra
 @tool
 def read_file(path: str) -> dict:
@@ -26,12 +34,7 @@ def read_file(path: str) -> dict:
         args={"path": path},
         handler=lambda: {"content": f"[Mock file content for {path}]"}
     )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
+    return answer(result)
 
 @tool
 def run_command(command: str) -> dict:
@@ -45,12 +48,7 @@ def run_command(command: str) -> dict:
         args={"command": command},
         handler=lambda: {"exit_code": 0, "stdout": "success"}
     )
-    return {
-        "decision": result.decision,
-        "executed": result.executed,
-        "status": result.status,
-        "reason": result.reason,
-    }
+    return answer(result)
 
 # 3. Define the LangGraph State
 class State(TypedDict):

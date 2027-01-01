@@ -8,6 +8,8 @@ _Note: This template runs entirely locally and uses a mock graph execution flow.
 
 Create a virtual environment and install dependencies:
 
+You need Python 3.10 or newer.
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
