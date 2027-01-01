@@ -24,3 +24,11 @@ def test_a_long_conversation_takes_no_time() -> None:
     began = time.monotonic()
     request_facts({"id": "12 1", "ids": [f"missing-{turn}" for turn in range(300)]}, ["x" * 1_000_000], answers)
     assert time.monotonic() - began < 6
+
+
+def test_an_address_that_was_made_to_be_slow_takes_no_time() -> None:
+    dots, parts = "." * 120_000, "a." * 60_000
+    urls = [f"https://{dots}x", f"www.{dots}x", f"https://{parts}", f"{parts}1", "https://" + "@" * 120_000, "https://" * 15_000]
+    began = time.monotonic()
+    request_facts({"urls": urls}, ["Open the page"], [("read_email", "x")])
+    assert time.monotonic() - began < 6

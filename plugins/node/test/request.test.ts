@@ -36,3 +36,20 @@ test("a long conversation takes no time", () => {
   );
   assert.ok(performance.now() - began < 3_000, `${performance.now() - began} ms`);
 });
+
+test("an address that was made to be slow takes no time", () => {
+  const urls = [
+    `https://${".".repeat(120_000)}x`,
+    `www.${".".repeat(120_000)}x`,
+    `https://${"a.".repeat(60_000)}`,
+    `${"a.".repeat(60_000)}1`,
+    `https://${"@".repeat(120_000)}`,
+    "https://".repeat(15_000)
+  ];
+  const began = performance.now();
+  requestFacts(
+    { urls },
+    { asked: ["Open the page"], answers: [{ tool: "read_email", text: "x" }] }
+  );
+  assert.ok(performance.now() - began < 3_000, `${performance.now() - began} ms`);
+});

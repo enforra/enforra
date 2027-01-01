@@ -53,6 +53,13 @@ const wordsIn = (text: string): string[] =>
     .filter((word) => !EMPTY_WORDS.has(word))
     .map((word) => word.replace(/(?:ing|ed|es|s)$/u, ""));
 
+/** Without `www.` and the dots at the end. A pattern for those dots would take seconds for a name with a hundred thousand of them. */
+function siteOf(host: string): string {
+  let end = host.length;
+  while (host[end - 1] === ".") end -= 1;
+  return host.slice(0, end).replace(/^www\./u, "");
+}
+
 function sitesIn(value: string | number): string[] {
   if (typeof value !== "string") return [];
   const text = plain(value);
@@ -61,9 +68,7 @@ function sitesIn(value: string | number): string[] {
     ...[...text.matchAll(LINK)].map(([, host = ""]) => host),
     ...(whole ? [(whole[1] ?? whole[2]) as string] : [])
   ];
-  return [...new Set(hosts.map((host) => host.replace(/^www\.|\.+$/gu, "")))].filter(
-    (host) => host !== ""
-  );
+  return [...new Set(hosts.map(siteOf))].filter((host) => host !== "");
 }
 
 /** `hop.example` is not `shop.example`, and `shop.example.else` neither. */

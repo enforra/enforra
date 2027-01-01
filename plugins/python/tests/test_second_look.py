@@ -49,7 +49,7 @@ def pay(enforra):
         try:
             guard.run("pay", args or {"to": "Ben", "amount": 75}, ran.append, conversation=conversation)
         except Blocked:
-            pass
+            pass  # a person said no, so `ran` stays empty
         return ran
 
     return run

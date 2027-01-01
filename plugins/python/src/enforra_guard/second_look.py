@@ -103,7 +103,7 @@ def take_second_look(ask: SecondLook, question: SecondLookQuestion) -> float | s
         try:
             answer = ask(question)
             answers.put(asyncio.run(_wait_for(answer)) if inspect.isawaitable(answer) else answer)
-        except BaseException as error:
+        except BaseException as error:  # whatever ends this thread, the call must not wait 30 seconds for an answer
             answers.put(error)
 
     threading.Thread(target=look, name="enforra second look", daemon=True).start()
