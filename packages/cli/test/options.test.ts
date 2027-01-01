@@ -6,6 +6,30 @@ import { runCli } from "../src/index.js";
 
 describe("options", () => {
   it.each([
+    [["test", "--polcy", "a.yaml"], "Unsupported option for test: --polcy. Did you mean --policy?"],
+    [["init", "--froce"], "Unsupported option for init: --froce. Did you mean --force?"],
+    [
+      ["test", "--policy=a.yaml"],
+      "Unsupported option for test: --policy. Use a space instead of '=' after --policy."
+    ],
+    [
+      ["test", "--unknown"],
+      "Unsupported option for test: --unknown. It takes --policy, --cases, --trace, --json."
+    ],
+    [["doctor", "--fix"], "Unsupported option for doctor: --fix. It takes none."],
+    [
+      ["init", "--force=true"],
+      "Unsupported option for init: --force. --force does not take a value."
+    ],
+    [
+      ["audit", "verify", "--audit"],
+      "Unsupported option for audit verify: --audit. Use --path for audit verification."
+    ]
+  ])("explains invalid options for %j without running the command", async (args, message) => {
+    expect(await run(args)).toEqual({ exitCode: 1, lines: "", errors: message });
+  });
+
+  it.each([
     ["init", "somewhere"],
     ["test", "--policy", "a.yaml", "--cases", "a.cases.yaml", "b.cases.yaml"],
     ["report", "logs/archive.jsonl"],

@@ -1,3 +1,5 @@
+import { suggest } from "./suggest.js";
+
 export interface ParsedOptions {
   values: Map<string, string>;
   flags: Set<string>;
@@ -42,10 +44,18 @@ export function parseOptions(args: string[], spec: OptionSpec): ParsedOptions {
     }
 
     if (arg.startsWith("-")) {
-      const suggestion = spec.suggestions?.[arg];
-      throw new Error(
-        `Unsupported option for ${spec.commandName}: ${arg}${suggestion === undefined ? "" : `. ${suggestion}`}`
-      );
+      const name = arg.split("=", 1)[0]!;
+      const error = `Unsupported option for ${spec.commandName}: ${name}.`;
+      const hint = spec.suggestions?.[name];
+      if (hint) throw new Error(`${error} ${hint}`);
+      if (allowedValues.has(name)) {
+        throw new Error(`${error} Use a space instead of '=' after ${name}.`);
+      }
+      if (allowedFlags.has(name)) {
+        throw new Error(`${error} ${name} does not take a value.`);
+      }
+      const match = suggest(name, [...allowedValues, ...allowedFlags]);
+      throw new Error(`${error} ${match ? `Did you mean ${match}?` : knownOptions(spec)}`);
     }
 
     throw new Error(`Unexpected argument for ${spec.commandName}: ${arg}. ${knownOptions(spec)}`);

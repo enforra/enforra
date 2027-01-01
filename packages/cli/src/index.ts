@@ -13,6 +13,7 @@ import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
 import { parseSince, parseUntil } from "./since.js";
+import { suggest } from "./suggest.js";
 import {
   countBy,
   oneEventPerCall,
@@ -74,7 +75,7 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
   const cwd = io.cwd ?? process.cwd();
 
   try {
-    if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
+    if (args.length === 0 || args[0] === "help" || args.includes("--help") || args.includes("-h")) {
       stdout.log(helpText());
       return 0;
     }
@@ -84,7 +85,7 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
       return 0;
     }
 
-    const [command, subcommand] = args;
+    const [command = "", subcommand] = args;
 
     if (command === "init") {
       return await runInit(args.slice(1), cwd, stdout);
@@ -115,14 +116,31 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
       return await runDoctor(cwd, stdout);
     }
 
-    stderr.error(`Unknown command: ${args.join(" ")}`);
-    stderr.error("");
-    stderr.error(helpText());
+    stderr.error(unknownCommand(command, subcommand));
+    stderr.error('Run "npx @enforra/cli --help" to see all commands.');
     return 1;
   } catch (error) {
     stderr.error(describeError(error));
     return 1;
   }
+}
+
+const subcommands = new Map([
+  ["audit", ["verify"]],
+  ["drift", ["baseline", "check"]]
+]);
+
+function unknownCommand(command: string, subcommand = ""): string {
+  const children = subcommands.get(command);
+  if (children && (!subcommand || subcommand.startsWith("-"))) {
+    const commands = children.map((child) => `${command} ${child}`);
+    return `Unknown command: ${command}. Available commands: ${commands.join(", ")}.`;
+  }
+  const prefix = children ? `${command} ` : "";
+  const word = children ? subcommand : command;
+  const choices = children ?? ["init", "test", "report", "doctor", "help", ...subcommands.keys()];
+  const match = suggest(word, choices);
+  return `Unknown command: ${prefix}${word}.` + (match ? ` Did you mean ${prefix}${match}?` : "");
 }
 
 /** The version from the package.json of the CLI, found from `src` and from `dist` alike. */

@@ -29,7 +29,7 @@ npx @enforra/cli drift check --tools tools.json
 npx @enforra/cli doctor
 ```
 
-`--help` lists the options. A command refuses every word and every option that it does not know, so it never says "passed" about another file than the one you named.
+`help` and `--help` list the commands and options. A typo such as `reprot` suggests `report` on stderr and exits with status 1. The CLI never runs the suggested command automatically. Separate an option from its value with a space, as in `test --policy a.yaml`.
 
 `init` creates:
 
