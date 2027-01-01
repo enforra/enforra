@@ -127,7 +127,8 @@ export function extractSensitiveArgs(schema: Record<string, unknown> | undefined
   const propNames = Object.keys(properties as Record<string, unknown>);
   return propNames
     .filter((name) => {
-      const lower = name.toLowerCase();
+      // "author" contains "auth" but is not a secret; "authorize"/"authorisation" still count.
+      const lower = name.toLowerCase().replace(/author(?!iz|is)/g, "");
       return sensitivePatterns.some((pattern) => lower.includes(pattern));
     })
     .sort();
