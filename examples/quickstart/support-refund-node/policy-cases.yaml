@@ -35,3 +35,27 @@ cases:
     expect:
       decision: block
       matchedPolicyId: block-large-refunds
+
+  - name: account deletion in production is blocked
+    input:
+      agent: support-agent
+      tool: account.delete
+      args:
+        accountId: acc_123
+      context:
+        environment: production
+    expect:
+      decision: block
+      matchedPolicyId: block-account-deletion-production
+
+  - name: external email requires approval
+    input:
+      agent: support-agent
+      tool: email.send
+      args:
+        recipient: customer@external.org
+      context:
+        environment: production
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-external-email

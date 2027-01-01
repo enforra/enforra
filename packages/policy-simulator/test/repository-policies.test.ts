@@ -47,6 +47,14 @@ describe("policies in this repository", () => {
     ).toEqual([]);
   });
 
+  it.each(pairs)("$name reaches every rule", async ({ policy, cases }) => {
+    const { results } = await runPolicyTestsFromFiles(policy, cases);
+    const reached = results.map(({ actualMatchedPolicyId }) => actualMatchedPolicyId);
+    const { policies } = parsePolicyYaml(readFileSync(policy, "utf8"));
+
+    expect(policies.map(({ id }) => id).filter((id) => !reached.includes(id))).toEqual([]);
+  });
+
   it("all have test cases, and all test cases have a policy", () => {
     const tested = new Set(pairs.map(({ policy }) => policy));
 
