@@ -767,6 +767,25 @@ policies:
     expect(result.matchedPolicyId).toBeUndefined();
   });
 
+  it.each([
+    ["an object with a field toString", JSON.parse('{"toString":1}')],
+    ["an object without a prototype", Object.assign(Object.create(null), { value: 5 })],
+    ["ten thousand lists in each other", JSON.parse("[".repeat(10_000) + "]".repeat(10_000))]
+  ])("decides about %s, which cannot be turned into a text", (_name, amount) => {
+    const call = { agent: "support-agent", tool: "stripe.refund", args: { amount } };
+    const policyFile = parsePolicyYaml(`
+version: 1
+policies:
+  - id: allow-small-refunds
+    match: { tool: stripe.refund }
+    conditions: [{ field: args.amount, operator: lte, value: 50 }]
+    decision: allow
+`);
+
+    expect(evaluatePolicy(policyFile, call).decision).toBe("block");
+    expect(evaluatePolicyWithTrace(policyFile, call).decision).toBe("block");
+  });
+
   it("loads and evaluates a custom YAML policy file from any path", async () => {
     const dir = await mkdtemp(join(tmpdir(), "enforra-policy-"));
     const policyPath = join(dir, "custom-policy.yaml");

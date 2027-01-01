@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from enforra.policy import evaluate_policy, parse_policy_yaml
+from enforra.policy import evaluate_policy, load_policy_file, parse_policy_yaml
 
 
 def policy_for(match: str) -> str:
@@ -49,3 +51,23 @@ def test_blocks_only_the_tools_that_a_rule_names(
     )
 
     assert result.decision == expected_decision
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        ("version: 1\npolicies:\n  - id: a\n    match: {tool: x\n    decision: allow\n", 5),
+        ("version: 1\npolicies:\n\t- id: a\n", 3),
+        ("version: 1\n---\nversion: 1\n", 2),
+        ("version: 1\npolicies:\n  - {id: a, match: {tool: *}, decision: block}\n", 3),
+    ],
+)
+def test_broken_yaml_is_a_value_error_with_the_file_and_the_line(
+    tmp_path: Path, source: str, line: int
+) -> None:
+    path = tmp_path / "policy.yaml"
+    path.write_text(source, encoding="utf-8")
+
+    with pytest.raises(ValueError) as problem:
+        load_policy_file(path)
+    assert str(problem.value).startswith(f"{path}: policy file, line {line}: ")

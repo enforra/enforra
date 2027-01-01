@@ -122,7 +122,7 @@ The package converts inputs into a stable set of string signals:
 - `network_download` (e.g. downloading files via `curl`, `wget`, `npm install`, `git clone`)
 - `download_and_execute` (e.g. piping downloads straight to a shell `curl | sh`)
 - `file_read` / `file_write` / `file_delete` (e.g. standard file I/O utilities, and `>` for a line that writes into a file)
-- `sensitive_path_access` (e.g. accessing `.env`, `~/.ssh/id_rsa`, `/etc/passwd`)
+- `sensitive_path_access` (e.g. accessing `.env`, `.env.production`, `~/.netrc`, `~/.ssh/id_rsa`, `/etc/passwd`)
 - `secret_read` (e.g. reading credentials, reading `.env`, running `env`)
 - `environment_read` (e.g. running `env` or `printenv`)
 - `external_transfer` (e.g. `curl -X POST`, `git push`, `nc`)

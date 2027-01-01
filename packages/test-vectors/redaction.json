@@ -91,6 +91,7 @@
     ],
     ["-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY----- and more", "[REDACTED] and more"],
     ["the bearer of this letter", "the bearer of this letter"],
+    ["Copied from a page: Bearer\u00a0abcdefghijklmnop1234", "Copied from a page: [REDACTED]"],
     ["your password: please change it", "your password: please change it"],
     [
       "task-1234 and risk-assessment-for-the-new-office",
