@@ -432,7 +432,7 @@ This repository includes:
 - policy loading, validation, and evaluation
 - Node SDK wrapper for agent tool calls
 - Python SDK wrapper for agent tool calls (`pip install enforra`)
-- tool drift check with `npx @enforra/cli drift check`, to spot tools that changed since you approved them
+- tool drift check with `npx @enforra/cli drift check --tools tools.json`, to spot tools that changed since you approved them ([how it works](docs/tool-drift.md))
 - local JSONL audit logging with redaction
 - local audit summaries with `npx @enforra/cli report`
 - optional hash-chain integrity for local audit logs
