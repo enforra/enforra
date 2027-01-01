@@ -130,7 +130,9 @@ describe("endpoints", () => {
       drift({ name: "files.read" }, { name: "files.read", endpoint });
     }
 
-    expect(process.cpuUsage(started).user).toBeLessThan(2_000_000);
+    // About a second is usual, and a slow computer needs two or three.
+    // A pattern that looks at the same text again and again needs minutes.
+    expect(process.cpuUsage(started).user).toBeLessThan(15_000_000);
   });
 });
 

@@ -129,7 +129,7 @@ The package converts inputs into a stable set of string signals:
 - `source_control_read` / `source_control_write` (e.g. reading or pushing source repositories)
 - `infra_tool` (e.g. managing infrastructure via `kubectl`, `terraform`, `aws`, `docker`)
 - `deployment` (e.g. deploying via mapped deployment pipelines)
-- `write_operation` / `delete_operation` (e.g. state mutation, deletion, or destructive ops)
+- `write_operation` / `delete_operation` (e.g. state mutation, deletion, or destructive ops such as `git reset --hard`)
 - `privilege_change` (e.g. running `sudo`, modifying permissions with `chmod 777`)
 - `unknown_command` (e.g. command not recognized by any default detector, or a subcommand of `git` that is not in the catalog)
 

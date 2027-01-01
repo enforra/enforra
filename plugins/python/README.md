@@ -102,7 +102,7 @@ The fingerprint shows whether two texts are the same.
 - the name of the tool and of the agent, and the names, descriptions and parameters of its tools
 - what you pass as `context`
 - the name of an MCP server. When that is its address: without a password, without what stands behind `?`, and with a fingerprint in place of a key in its path
-- with LangChain: for each short value, whether it comes from the user, from a tool (which one, and whether it is a field of its own there or stands inside of a text) or from neither, and whether the call shares a word with the request. That is worked out on your computer, and no text of the conversation is sent
+- with LangChain, and everywhere with `second_look`: for each short value, whether it comes from the user, from something that the agent has read (its name, such as `read_email`, and whether the value stands in a text or is a field of its own in plain data) or from neither. Also whether the call shares a word with the request, and whether a text names the tool. That is worked out on your computer, and no text of the conversation is sent
 - with `second_look`: a number from 0 to 10, and no word of what your model has read
 - for an approved call: whether it worked, and the type of the error if it did not
 
@@ -213,26 +213,48 @@ from langchain.chat_models import init_chat_model
 EnforraMiddleware("support-agent", second_look=init_chat_model("gpt-5-mini"))
 ```
 
-- It runs where your agent runs, with your model and your key. What your agent has read goes to that model only. Enforra gets one number from 0 to 10, and nothing else.
-- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text.
-- It does not see what is in `hide`, wherever that stands in the texts.
+- It runs where your agent runs, with your model and your key. What your agent has read goes to that model only. Enforra gets one number from 0 to 10 and [where each value comes from](#what-is-sent-to-enforra-and-what-is-not), and no text.
+- Enforra only asks for it in projects with Auto-Approval, when the action would run without a question, and when a text may have given the order. A call that only reads is looked at when it opens a web address out of a text, or when a text names the tool itself, such as `export_customers`. Names of one word, such as `search`, stand in many texts and do not count.
+- What is in `hide` in this call is cut out of everything that your model gets, wherever it stands. A value that was only hidden in an earlier call can still stand in what a tool has answered since.
 - From 9 on, a person is asked. The same happens when your model gives no number, or no answer within 30 seconds.
 - It can only add a question. Nothing that your rules stop can run because of it.
 - It takes as long as your model takes, usually a second or two, and about 2,000 tokens. A small model is enough.
 - It is a model, so it can be wrong. Keep rules for everything that must never happen.
 
-Without LangChain, give `second_look` a function that asks any model, and pass the conversation with each call:
+With the OpenAI Agents SDK and CrewAI, give `protect` a function that asks any model. It gets a question with `.system` and `.prompt`, and returns the answer of your model as a text:
+
+```python
+def look(question):
+    return ask_your_model(question.system, question.prompt)
+
+protect(agent, "support-agent", second_look=look)  # OpenAI Agents SDK
+protect("support-crew", second_look=look)          # CrewAI
+```
+
+**Agents that start other agents.** An agent that works as a tool, or inside of one, is judged by what your user wrote, and not by what the other agent told it. Give both of them a `second_look`. If the first one has none, nobody knows what your user wrote, and a person is asked more often. If the first one is not protected at all, nothing shows that it is there, and its words are taken for those of your user.
+
+- A tool that starts an agent in a thread of its own has to hand over its context: `pool.submit(contextvars.copy_context().run, work, order)`. `asyncio.to_thread` does that by itself. Without it, nothing shows that another agent is there.
+- A worker that does the work of all your customers needs the context together with the work. Put `contextvars.copy_context()` into the queue as well, and let the worker call `context.run(work)`, or `await context.run(asyncio.create_task, work())`. A worker stays in the context of the tool that has started it. So without this, the agent of one customer can be judged by what another one wrote, and your model gets to see those words. Once that tool has ended, nobody knows whose work it is, and a person is asked more often.
+
+**CrewAI.** What your user wrote is the description of the task, and what a person answers when a task has `human_input=True`. Everything else that stands in the prompt is something that the agent has read: results of other tasks, memories, knowledge, and the inputs of `kickoff()`, such as an email. Only an input with one of these names is a wish of your user: `request`, `question`, `query`, `prompt`, `task`, `topic`, `goal`, `objective`, `ask`, `instructions` and `requirements`, also with `user_` in front, and `user_input` and `user_message`. So do not hand over an email, or what another crew has written, under such a name. If you have hooks of your own that change arguments or results, register them before `protect`. With `planning=True` and without inputs, use crewai 1.15.38 or newer: before that, nobody can tell the task from the plan, and a person is asked more often.
+
+**What it cannot hear.** Your model is told when something cannot be shown, such as a screenshot, or a page that the web search of the model provider has found. But it gets no look, or not everything, in these cases:
+
+- Texts that your own code puts into the message of your user or into a task, as in `f"Answer this email: {email}"`. They count as the words of your user. Let a tool return the email, or in CrewAI hand it over as an input of `kickoff()`.
+- Texts that your own code puts into the instructions, such as documents that you have searched for (`@dynamic_prompt` in LangChain). Your model does not get them, and when the agent has read nothing else, there is no look. Let a tool return them as well.
+- Pictures and files that your user hands over.
+- OpenAI Agents SDK: earlier turns of a chat that OpenAI keeps (`conversation_id` or `previous_response_id`). With a session of the SDK, they are there. A clone of an agent that has hooks of its own needs its own `protect`. And a call that has waited for the approval of the SDK itself gets no look after `RunState.from_json`. A person has just allowed it.
+- CrewAI: an agent without a task, as with `Agent.kickoff()`.
+
+In your own code, pass the same function, and the conversation with each call:
 
 ```python
 from enforra_guard import Conversation, Guard
 
-# The function gets a question with .system and .prompt, and returns the answer of your model as a text.
 guard = Guard("support-agent", second_look=lambda question: ask_your_model(question.system, question.prompt))
 conversation = Conversation(asked=["Please answer the email of Ana."], answers=[("read_email", email)])
 guard.run("send_email", args, lambda args: send_email(**args), conversation=conversation)
 ```
-
-With CrewAI and the OpenAI Agents SDK, it has no effect yet: the package does not see the conversation there.
 
 ## Settings
 
