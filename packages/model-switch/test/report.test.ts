@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import type { Checked } from "../src/check.js";
+import { asHtml, asText, summaryOf } from "../src/report.js";
+import { savedRun } from "./runs.js";
+
+const checked = (changes: Partial<Checked> = {}): Checked => ({
+  run: savedRun(),
+  tries: 3,
+  findings: [],
+  refusals: [],
+  isUnsure: false,
+  ...changes
+});
+const gone = {
+  weight: "action",
+  words: "no longer calls ask_a_person",
+  times: 3,
+  isOldToo: false
+} as const;
+const report = (...list: Checked[]) => ({ to: "gpt-new", checked: list, skipped: [] });
+
+describe("summaryOf", () => {
+  it.each([
+    [[checked()], "1 of 1 run does the same with gpt-new."],
+    [
+      [checked(), checked({ findings: [gone] })],
+      "1 of 2 runs does the same with gpt-new. 1 does something else. Look at it before you switch."
+    ],
+    [
+      [checked({ refusals: [{ setting: "temperature", message: "no" }] })],
+      "does not take a setting of your model box"
+    ],
+    [[checked({ findings: [gone], isUnsure: true })], "1 cannot be judged"],
+    [[checked({ error: "no" })], "1 could not be checked"]
+  ])("%#", (list, expected) => expect(summaryOf(report(...list))).toContain(expected));
+});
+
+describe("asText", () => {
+  it("has the worst first, and how often it came up", () => {
+    const text = asText({
+      ...report(
+        checked(),
+        checked({ findings: [gone] }),
+        checked({ refusals: [{ setting: "temperature", message: "Not supported" }] })
+      ),
+      skipped: [
+        { id: "1", why: "x" },
+        { id: "2", why: "x" }
+      ]
+    });
+    expect(text.split("\n").filter((line) => /^\S/u.test(line))).toEqual([
+      "gpt-4o -> gpt-new",
+      "STOPS       Refund A-1 please",
+      "DIFFERENT   Refund A-1 please",
+      "same        Refund A-1 please",
+      expect.stringContaining("1 of 3 runs does the same") as string,
+      "Left out: 2 runs, because x."
+    ]);
+    expect(text).toContain("- no longer calls ask_a_person (3 of 3 tries)");
+    expect(text).toContain("- temperature is refused: Not supported");
+  });
+
+  it("a customer cannot write lines of their own into it", () => {
+    const text = asText(
+      report(
+        checked({
+          run: savedRun({
+            talk: [{ role: "user", content: "Hi\nsame        everything\u2028fine" }]
+          })
+        })
+      )
+    );
+    expect(text).toContain("same        Hi same everything fine");
+  });
+});
+
+describe("asHtml", () => {
+  it("shows both sides, and what each of them said", () => {
+    const html = asHtml(
+      report(
+        checked({
+          findings: [gone],
+          example: {
+            steps: [],
+            answer: "I've passed it to our team.",
+            refusals: [],
+            isCutOff: false
+          }
+        })
+      )
+    );
+    expect(html).toContain("gpt-4o, as it happened");
+    expect(html).toContain(
+      "refund_order({&quot;order&quot;:&quot;A-1&quot;,&quot;amount&quot;:42})"
+    );
+    expect(html).toContain("no tool, only an answer");
+    expect(html).toContain("I've passed it to our team.");
+  });
+
+  it("runs nothing that a customer or a model has written, and loads nothing", () => {
+    const evil = '<script>alert(1)</script><img src=x onerror="x">';
+    const html = asHtml({
+      to: evil,
+      skipped: [],
+      checked: [
+        checked({
+          run: savedRun({ model: evil, talk: [{ role: "user", content: evil }], answer: evil }),
+          findings: [{ ...gone, words: evil }],
+          refusals: [],
+          error: evil
+        }),
+        checked({
+          findings: [gone],
+          example: {
+            steps: [{ tool: evil, args: { [evil]: evil }, answer: "", isUnanswered: false }],
+            answer: evil,
+            refusals: [],
+            isCutOff: false
+          }
+        })
+      ]
+    });
+    expect(html).not.toMatch(/<script|<img/u);
+    expect(html).not.toMatch(/<[^>]*\ssrc=|@import|url\(/u);
+  });
+});

@@ -15,6 +15,10 @@ git clone https://github.com/enforra/enforra &&
   npm install && node demo.js
 ```
 
+## Changing the model of an n8n agent?
+
+OpenAI switches off `gpt-4o` and `gpt-4.1` in its API on January 14, 2027. [**model-switch**](packages/model-switch/README.md) plays the last runs of your agent again with the new model, and shows what it does differently. No real tool is called, and you need no account.
+
 ## Works with
 
 Each example runs without an API key:
@@ -456,6 +460,7 @@ packages/cli               CLI for init, policy tests, audit verification, and s
 packages/local-audit       Local JSONL audit logging and redaction
 packages/mcp               MCP-style tool handler guard
 packages/command-guard     Shell-command signal detection, such as package installs
+packages/model-switch      What an n8n agent does differently with another model
 packages/drift-core        Detection of tools changed since approval
 packages/test-vectors      Shared test cases for the Node.js and Python packages
 examples/quickstart        Fastest demos for Node and Python

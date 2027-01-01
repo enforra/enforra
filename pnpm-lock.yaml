@@ -287,6 +287,15 @@ importers:
         specifier: ^4.23.18
         version: 4.23.18
 
+  packages/model-switch:
+    devDependencies:
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(postcss@8.5.35)(tsx@4.23.18)(typescript@6.0.3)(yaml@2.9.1)
+      tsx:
+        specifier: ^4.23.18
+        version: 4.23.18
+
   packages/policy-core:
     dependencies:
       yaml:

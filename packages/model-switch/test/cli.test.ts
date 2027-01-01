@@ -1,0 +1,116 @@
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { run } from "../src/cli.js";
+import { fakeOpenAi, says } from "./fake-openai.js";
+
+const SAVED = fileURLToPath(new URL("./fixtures/support-agent.json", import.meta.url));
+const KEYS = { OPENAI_API_KEY: "sk-made-up", N8N_API_KEY: "made-up" };
+
+describe("model-switch", () => {
+  let folder: string;
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), "model-switch-"));
+  });
+  afterEach(() => rm(folder, { recursive: true, force: true }));
+
+  async function start(args: string[], load?: typeof fetch, env: Record<string, string> = KEYS) {
+    const [out, said]: [string[], string[]] = [[], []];
+    const code = await run(args, {
+      env,
+      out: (text) => out.push(text),
+      say: (text) => said.push(text),
+      ...(load && { fetch: load })
+    });
+    return { code, out: out.join("\n"), said: said.join("\n") };
+  }
+
+  it("explains itself", async () => {
+    for (const args of [[], ["help"], ["--help"]])
+      expect(await start(args)).toMatchObject({
+        code: 0,
+        out: expect.stringContaining("npx @enforra/model-switch check") as string
+      });
+    expect((await start(["chek"])).code).toBe(2);
+  });
+
+  it("saves runs for nobody else to read, and checks them", async () => {
+    const [runs, page] = [join(folder, "runs.json"), join(folder, "report.html")];
+    const n8n: typeof fetch = async () => new Response(await readFile(SAVED));
+    const saved = await start(["save", "--n8n", "https://n8n.example", "--out", runs], n8n);
+    expect(saved).toMatchObject({
+      code: 0,
+      out: expect.stringContaining("Saved 3 runs of Support agent") as string
+    });
+    if (process.platform !== "win32") expect((await stat(runs)).mode & 0o077).toBe(0);
+
+    const { connection } = fakeOpenAi(says("I've passed it to our team."));
+    const result = await start(
+      ["check", runs, "--to", "gpt-new", "--tries", "1", "--report", page],
+      connection.fetch
+    );
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('no longer calls ask_a_person (order: "A-1009")');
+    expect(result.said).toContain("No real tool is called");
+    expect(await readFile(page, "utf8")).toContain("passed it to our team");
+  });
+
+  it("ends with 0 when nothing that counts is different", async () => {
+    const { connection } = fakeOpenAi(says("Hello!"));
+    const [runs, page] = [join(folder, "runs.json"), join(folder, "report.html")];
+    const { data } = JSON.parse(await readFile(SAVED, "utf8")) as { data: unknown[] };
+    await writeFile(
+      runs,
+      JSON.stringify(data.filter((one) => JSON.stringify(one).includes("both of my")))
+    );
+    expect(
+      (await start(["check", runs, "--to", "gpt-new", "--report", page], connection.fetch)).code
+    ).toBe(0);
+  });
+
+  it.each([
+    [["save"], "--n8n"],
+    [["save", "--n8n", "n8n.example"], "begins with https://"],
+    [["save", "--n8n", "https://n8n.example", "--limit", "0"], "--limit needs a number"],
+    [["check"], "which file"],
+    [["check", SAVED], "--to gpt-6-luna"],
+    [["check", "missing.json", "--to", "x"], "There is no file missing.json"],
+    [["check", fileURLToPath(import.meta.url), "--to", "x"], "is no JSON"],
+    [["check", SAVED, "--to", "x", "--tries", "many"], "--tries needs a number"],
+    [["check", SAVED, "--too", "x"], "--too"]
+  ])("%j says what is missing", async (args, expected) => {
+    expect(await start(args)).toMatchObject({
+      code: 2,
+      said: expect.stringContaining(expected) as string
+    });
+  });
+
+  it("asks for the key that is missing", async () => {
+    expect((await start(["save", "--n8n", "https://n8n.example"], undefined, {})).said).toContain(
+      "N8N_API_KEY"
+    );
+    expect(
+      (await start(["check", SAVED, "--to", "x"], undefined, { OPENAI_API_KEY: " " })).said
+    ).toContain("OPENAI_API_KEY");
+  });
+
+  it("says why no run can be used", async () => {
+    const empty: typeof fetch = () =>
+      Promise.resolve(Response.json({ data: [{ id: 1, data: {} }] }));
+    expect((await start(["save", "--n8n", "https://n8n.example"], empty)).said).toContain(
+      "n8n has saved no data of this run"
+    );
+    const none: typeof fetch = () => Promise.resolve(Response.json({ data: [] }));
+    expect((await start(["save", "--n8n", "https://n8n.example"], none)).said).toContain(
+      "Is there an AI Agent"
+    );
+    const file = join(folder, "other.json");
+    await writeFile(file, "{}");
+    expect(await start(["check", file, "--to", "x"])).toMatchObject({
+      code: 2,
+      said: expect.stringContaining("can be used") as string
+    });
+  });
+});

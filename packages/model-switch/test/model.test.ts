@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { ModelError, startConversation, type Opening } from "../src/model.js";
+import { calls, fakeOpenAi, refuses, says } from "./fake-openai.js";
+import { savedRun } from "./runs.js";
+
+const opening = (changes: Partial<Opening> = {}): Opening => ({
+  ...savedRun(),
+  model: "new-model",
+  ...changes
+});
+
+describe("startConversation, as chat", () => {
+  it("sends what the agent had, and the answers of the tools in the next turn", async () => {
+    const { connection, asked } = fakeOpenAi(
+      calls(["find_order", { order: "A-1" }]),
+      says("Found it.")
+    );
+    const conversation = startConversation(
+      connection,
+      opening({ settings: { temperature: 0.2, json: true } })
+    );
+
+    expect(await conversation.next([])).toEqual({
+      text: "",
+      calls: [{ id: "call_0", tool: "find_order", args: { order: "A-1" } }]
+    });
+    expect(await conversation.next([{ id: "call_0", answer: "[1]" }])).toEqual({
+      text: "Found it.",
+      calls: []
+    });
+
+    expect(asked.map(({ url }) => url)).toEqual(
+      Array(2).fill("https://models.example/v1/chat/completions")
+    );
+    expect(asked[0]?.headers.get("authorization")).toBe("Bearer sk-made-up");
+    expect(asked[0]?.body).toMatchObject({
+      model: "new-model",
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: "You help customers." },
+        { role: "user", content: "Refund A-1 please" }
+      ]
+    });
+    expect((asked[0]?.body.tools as unknown[])[0]).toMatchObject({
+      type: "function",
+      function: { name: "find_order" }
+    });
+    expect((asked[1]?.body.messages as unknown[]).slice(2)).toMatchObject([
+      { role: "assistant", tool_calls: [{ id: "call_0" }] },
+      { role: "tool", tool_call_id: "call_0", content: "[1]" }
+    ]);
+  });
+
+  it("leaves out what the agent does not have", async () => {
+    const { connection, asked } = fakeOpenAi(says("Hi"));
+    await startConversation(connection, opening({ system: "", tools: [] })).next([]);
+    expect(asked[0]?.body).toEqual({
+      model: "new-model",
+      messages: [{ role: "user", content: "Refund A-1 please" }]
+    });
+  });
+
+  it("goes on without a setting that the new model refuses, and says so", async () => {
+    const { connection, asked } = fakeOpenAi(
+      refuses("Unsupported value: 'temperature'", "temperature"),
+      refuses("Use 'max_completion_tokens' and not 'max_tokens'", "max_tokens"),
+      says("Hi")
+    );
+    const conversation = startConversation(
+      connection,
+      opening({ settings: { temperature: 0.2, max_tokens: 100 } })
+    );
+    expect((await conversation.next([])).text).toBe("Hi");
+    expect(conversation.refusals.map(({ setting }) => setting)).toEqual([
+      "temperature",
+      "max_tokens"
+    ]);
+    expect(asked[2]?.body).toMatchObject({ max_completion_tokens: 100 });
+    expect(asked[2]?.body).not.toHaveProperty("temperature");
+    expect(asked[2]?.body).not.toHaveProperty("max_tokens");
+  });
+
+  it("a model that only takes tools when it does not think first", async () => {
+    const message =
+      "Function tools with reasoning_effort are not supported in /v1/chat/completions. Set reasoning_effort to 'none'.";
+    const { connection, asked } = fakeOpenAi(refuses(message, "reasoning_effort"), says("Hi"));
+    const conversation = startConversation(connection, opening());
+    await conversation.next([]);
+    expect(conversation.refusals).toEqual([{ setting: "reasoning_effort", message }]);
+    expect(asked[1]?.body.reasoning_effort).toBe("none");
+  });
+
+  it.each([
+    [refuses("The model `new-model` does not exist", null, 404), "does not exist"],
+    [refuses("Invalid key", null, 401), "Invalid key"],
+    [refuses("Something else is wrong"), "Something else is wrong"],
+    [new Response("<html>", { status: 400 }), "no JSON"]
+  ])("ends with what the model says", async (answer, expected) => {
+    const { connection } = fakeOpenAi(answer);
+    await expect(startConversation(connection, opening()).next([])).rejects.toThrow(expected);
+  });
+
+  it("tries again when there is too much to do, as long as it is told to wait", async () => {
+    const busy = new Response("{}", { status: 429, headers: { "retry-after": "3" } });
+    const { connection, waited } = fakeOpenAi(
+      busy,
+      new Response("{}", { status: 503 }),
+      new Error("connection lost"),
+      says("Hi")
+    );
+    expect((await startConversation(connection, opening()).next([])).text).toBe("Hi");
+    expect(waited).toEqual([3000, 4000, 8000]);
+  });
+
+  it("gives up after four times, and never shows the key", async () => {
+    const lost = fakeOpenAi(new Error("bad header sk-made-up"));
+    await expect(startConversation(lost.connection, opening()).next([])).rejects.toThrow(
+      "No answer from models.example: bad header [your key]"
+    );
+    expect(lost.asked).toHaveLength(4);
+    const wrong = fakeOpenAi(refuses("Incorrect API key provided: sk-made-up", null, 401));
+    await expect(startConversation(wrong.connection, opening()).next([])).rejects.toThrow(
+      new ModelError("Incorrect API key provided: [your key]")
+    );
+  });
+
+  it("keeps arguments that are no JSON, so that somebody can see them", async () => {
+    const { connection } = fakeOpenAi(
+      calls(["refund_order", '{"amount": 4'], ["refund_order", "[1]"], ["refund_order", ""])
+    );
+    expect(
+      (await startConversation(connection, opening()).next([])).calls.map(({ args }) => args)
+    ).toEqual([{ "(not readable)": '{"amount": 4' }, { input: [1] }, {}]);
+  });
+});
+
+describe("startConversation, with the newer interface", () => {
+  it("sends everything along and stores nothing there", async () => {
+    const thought = { type: "reasoning", id: "r1", encrypted_content: "abc" };
+    const first = Response.json({
+      output: [
+        thought,
+        { type: "function_call", call_id: "c1", name: "find_order", arguments: '{"order":"A-1"}' }
+      ]
+    });
+    const last = Response.json({
+      output: [{ type: "message", content: [{ type: "output_text", text: "Done" }] }]
+    });
+    const { connection, asked } = fakeOpenAi(first, last);
+    const conversation = startConversation(
+      connection,
+      opening({
+        usesResponses: true,
+        settings: { max_tokens: 50, reasoning_effort: "low", top_p: 1, json: true }
+      })
+    );
+
+    expect((await conversation.next([])).calls).toEqual([
+      { id: "c1", tool: "find_order", args: { order: "A-1" } }
+    ]);
+    expect((await conversation.next([{ id: "c1", answer: "[1]" }])).text).toBe("Done");
+
+    expect(asked[0]?.url).toBe("https://models.example/v1/responses");
+    expect(asked[0]?.body).toMatchObject({
+      store: false,
+      instructions: "You help customers.",
+      max_output_tokens: 50,
+      top_p: 1,
+      reasoning: { effort: "low" },
+      text: { format: { type: "json_object" } }
+    });
+    expect((asked[1]?.body.input as unknown[]).slice(1)).toEqual([
+      thought,
+      expect.objectContaining({ call_id: "c1" }),
+      { type: "function_call_output", call_id: "c1", output: "[1]" }
+    ]);
+  });
+});
