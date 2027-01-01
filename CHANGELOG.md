@@ -1,5 +1,12 @@
 # Changelog
 
+## model-switch 0.1.1 — 2027-01-02
+
+`@enforra/model-switch` 0.1.1
+
+- **Version 3 of n8n's agent box,** which every new workflow gets, saves its steps in another order. 0.1.0 missed most of the tool calls of such an agent, so please use 0.1.1 for it. Tried with n8n 3.7 and 2.50, also in a loop and with a memory.
+- **Earlier tool calls in the memory** go along to the new model, as n8n does it.
+
 ## model-switch 0.1.0 — 2027-01-01, night
 
 `@enforra/model-switch` 0.1.0, a new package

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ModelError, startConversation, type Opening } from "../src/model.js";
+import type { Json } from "../src/values.js";
 import { calls, fakeOpenAi, refuses, says } from "./fake-openai.js";
 import { savedRun } from "./runs.js";
 
@@ -202,6 +203,42 @@ describe("startConversation, with the newer interface", () => {
       thought,
       expect.objectContaining({ call_id: "c1" }),
       { type: "function_call_output", call_id: "c1", output: "[1]" }
+    ]);
+  });
+});
+
+describe("earlier tool calls in the memory", () => {
+  const talk = [
+    { role: "assistant" as const, content: "", calls: [{ id: "a", tool: "find", args: { n: 1 } }] },
+    { role: "tool" as const, content: "[1]", id: "a" },
+    { role: "user" as const, content: "Thanks" }
+  ];
+  const sent = async (usesResponses: boolean): Promise<Json | undefined> => {
+    const answer = { output: [], choices: [{ message: { content: "Hi" } }] };
+    const { connection, asked } = fakeOpenAi(Response.json(answer));
+    await startConversation(connection, opening({ talk, system: "", usesResponses })).next([]);
+    return asked[0]?.body;
+  };
+
+  it("go along as chat", async () => {
+    expect((await sent(false))?.messages).toEqual([
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          { id: "a", type: "function", function: { name: "find", arguments: '{"n":1}' } }
+        ]
+      },
+      { role: "tool", tool_call_id: "a", content: "[1]" },
+      { role: "user", content: "Thanks" }
+    ]);
+  });
+
+  it("go along with the newer interface", async () => {
+    expect((await sent(true))?.input).toEqual([
+      { type: "function_call", call_id: "a", name: "find", arguments: '{"n":1}' },
+      { type: "function_call_output", call_id: "a", output: "[1]" },
+      { role: "user", content: "Thanks" }
     ]);
   });
 });
