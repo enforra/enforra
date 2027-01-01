@@ -155,6 +155,7 @@ describe("sdk-node", () => {
       blocked: true,
       auditFailed: true
     });
+    expect(result.reason).toBe("no matching policy; default decision block");
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error?.message).toBe("audit write failed");
@@ -293,6 +294,7 @@ describe("sdk-node", () => {
       auditFailed: true,
       data: { refundId: "ref_123", status: "created" }
     });
+    expect(result.reason).toBe("matched policy allow-small-refunds");
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error?.message).toBe("audit write failed");
@@ -331,8 +333,14 @@ describe("sdk-node", () => {
       ok: false,
       decision: "allow",
       executed: false,
-      auditFailed: true
+      auditFailed: true,
+      reason:
+        "matched policy allow-small-refunds, but the tool did not run, because the audit log could not be written"
     });
+    expect(result.reason).not.toContain("audit write failed");
+    if (!result.ok) {
+      expect(result.error?.message).toBe("audit write failed");
+    }
   });
 
   it("loads a custom YAML policy path without requiring starter policies", async () => {

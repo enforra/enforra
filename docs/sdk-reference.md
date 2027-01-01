@@ -165,6 +165,7 @@ Behavior:
 - callback is not executed
 - result includes `auditFailed: true`
 - result includes the audit error
+- `reason` says so, for example `matched policy allow-small-refunds, but the tool did not run, because the audit log could not be written`; the message of the error itself stays in `error`, because it can name a folder of your server
 
 ## Audit Failure After Execution
 

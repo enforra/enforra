@@ -95,6 +95,7 @@ class EnforraClient:
             executed: bool,
             value: T | None = None,
             error: str | None = None,
+            reason: str | None = None,
         ) -> ToolExecutionResult[T]:
             if error is None and audit_problem is not None:
                 error = _message_of(audit_problem)
@@ -102,7 +103,7 @@ class EnforraClient:
                 ok=executed and error is None,
                 decision=evaluation.decision,
                 status=status,
-                reason=evaluation.reason,
+                reason=evaluation.reason if reason is None else reason,
                 tool_name=tool_name,
                 agent=resolved_agent,
                 executed=executed,
@@ -123,7 +124,16 @@ class EnforraClient:
 
         # Without this event, nobody could see later that the tool was allowed. So then it does not run.
         if problem := record("decision_logged", evaluation.evaluated_at):
-            return finish("failed", problem, executed=False)
+            # The error itself stays in `error`: its message can name a folder of the server.
+            return finish(
+                "failed",
+                problem,
+                executed=False,
+                reason=(
+                    f"{evaluation.reason}, but the tool did not run, "
+                    "because the audit log could not be written"
+                ),
+            )
 
         try:
             value = handler()
