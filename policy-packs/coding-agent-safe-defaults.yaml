@@ -3,8 +3,8 @@
 # It may search the repository and read files, except files that usually hold secrets. Installing a package, running a
 # command and pushing code need a person. Deleting a file is blocked, and so is everything that no rule names.
 #
-# Change the name of the agent and the names of the tools to yours. `context.environment` comes from your application,
-# never from the model. The test cases are in coding-agent-safe-defaults.cases.yaml.
+# Change the name of the agent and the names of the tools to yours. `context` comes from your application, never from the
+# model. The test cases are in coding-agent-safe-defaults.cases.yaml.
 
 version: 1
 
@@ -71,20 +71,17 @@ policies:
           value: ".netrc"
     decision: block
 
-  # Only files below /workspace/. Change this to the folder of your project.
+  # Your application says with `context.inside_project` whether the file belongs to the project. It has to follow links and
+  # `..` first, and then compare the folders. A rule only compares texts, and "/tmp/workspace/" looks like "/workspace/".
   - id: log-workspace-read
     description: Allow reading the other files of the project, and write it down
     match:
       agent: coding-agent
       tool: file.read
     conditions:
-      all:
-        - field: args.path
-          operator: contains
-          value: "/workspace/"
-        - field: args.path
-          operator: not_contains
-          value: ".."
+      - field: context.inside_project
+        operator: eq
+        value: true
     decision: log_only
 
   - id: log-repository-search

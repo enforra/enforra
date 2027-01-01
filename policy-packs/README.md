@@ -16,7 +16,7 @@ To use the pack in your application:
 
 1. Copy [coding-agent-safe-defaults.yaml](coding-agent-safe-defaults.yaml) and [coding-agent-safe-defaults.cases.yaml](coding-agent-safe-defaults.cases.yaml) into your application's `policies/` directory.
 2. Pass `policyPath: "./policies/coding-agent-safe-defaults.yaml"` to `createEnforraClient`.
-3. Match the agent and tool names in both files to your application. For example, your tool might be called `filesystem.read` instead of `file.read`, and your project might not be in `/workspace/`.
+3. Match the agent and tool names in both files to your application. For example, your tool might be called `filesystem.read` instead of `file.read`. What only your application can know stands in `context`, such as `inside_project`.
 4. From your application root, rerun the tests whenever you change a rule.
 
 ```bash

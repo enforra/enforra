@@ -56,25 +56,40 @@ cases:
       tool: file.read
       args:
         path: /workspace/src/app.ts
+      context:
+        inside_project: true
     expect:
       decision: log_only
       matchedPolicyId: log-workspace-read
+
+  - name: a secret of the project cannot be read
+    input:
+      agent: coding-agent
+      tool: file.read
+      args:
+        path: /workspace/.env
+      context:
+        inside_project: true
+    expect:
+      decision: block
+      matchedPolicyId: block-env-read
 
   - name: a file outside of the project cannot be read
     input:
       agent: coding-agent
       tool: file.read
       args:
-        path: /etc/passwd
+        path: /tmp/workspace/config.json
     expect:
       decision: block
 
-  - name: a way out of the project does not help
+  - name: the model cannot say so itself
     input:
       agent: coding-agent
       tool: file.read
       args:
-        path: /workspace/../etc/passwd
+        path: /etc/passwd
+        inside_project: true
     expect:
       decision: block
 
