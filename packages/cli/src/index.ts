@@ -8,6 +8,7 @@ import {
 } from "@enforra/policy-simulator";
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
+import { formatEventsCsv } from "./csv.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
@@ -27,7 +28,7 @@ export interface CliIo {
   cwd?: string;
 }
 
-type ReportFormat = "text" | "json" | "markdown";
+type ReportFormat = "text" | "json" | "markdown" | "csv";
 
 interface SafeAuditEvent extends CallEvent {
   timestamp?: string;
@@ -142,7 +143,7 @@ Commands:
   test             Run policy tests
                      --policy <file>, --cases <file>, --trace, --json
   report           Summarize local JSONL audit logs
-                     --audit <file>, --format text|json|markdown, --agent <name>, --tool <name>,
+                     --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
                      --until <ISO date|30m|24h|7d>
   audit verify     Verify hash-chain audit log integrity
@@ -299,6 +300,11 @@ async function runReport(
     return 0;
   }
 
+  if (format === "csv") {
+    stdout.log(formatEventsCsv(report.events));
+    return 0;
+  }
+
   if (format === "markdown") {
     stdout.log(formatAuditReportMarkdown(report));
     return 0;
@@ -309,11 +315,11 @@ async function runReport(
 }
 
 function parseReportFormat(format: string): ReportFormat {
-  if (format === "text" || format === "json" || format === "markdown") {
+  if (format === "text" || format === "json" || format === "markdown" || format === "csv") {
     return format;
   }
 
-  throw new Error("--format must be one of: text, json, markdown");
+  throw new Error("--format must be one of: text, json, markdown, csv");
 }
 
 function parseReportFilters(options: ParsedOptions): ReportFilters {

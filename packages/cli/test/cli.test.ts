@@ -630,6 +630,45 @@ policies:
     expect(output.errors.join("\n")).toContain("--until must be a valid ISO date");
   });
 
+  it("report --format csv writes a header and one line for each event, with the filters", async () => {
+    const dir = await createTempDir();
+    const auditPath = join(dir, ".enforra/audit.jsonl");
+    await writeAuditLog(auditPath, [
+      auditEvent({
+        tool: "a,b",
+        agent: 'say "hi"',
+        reason: "line\nbreak",
+        matchedPolicyId: undefined
+      }),
+      auditEvent({ tool: "=1+1", agent: "other", decision: "block", status: "blocked" }),
+      auditEvent({ tool: "@x", agent: "coding-agent", timestamp: undefined })
+    ]);
+    const run = async (...args: string[]): Promise<string> => {
+      const output = createOutput();
+      const exitCode = await runCli(["report", "--format", "csv", ...args], {
+        cwd: dir,
+        stdout: output.stdout
+      });
+      expect(exitCode).toBe(0);
+      return output.lines.join("\n");
+    };
+
+    const all = await run();
+    expect(all.split("\r\n")[0]).toBe(
+      "timestamp,agent,tool,decision,observedDecision,matchedPolicyId,status,reason"
+    );
+    expect(all).toContain(
+      '2026-06-12T10:30:00.000Z,"say ""hi""","a,b",allow,,,decision_logged,"line\nbreak"'
+    );
+    expect(all).toContain(",other,'=1+1,block,,allow-filesystem-read,blocked,");
+    expect(all).toContain(",coding-agent,'@x,");
+    const blocked = await run("--decision", "block");
+    expect(blocked.split("\r\n")).toHaveLength(2);
+    expect(blocked).toContain(",other,'=1+1,block,");
+    expect(await run("--agent", "other")).toBe(blocked);
+    expect((await run("--since", "2026-06-12")).split("\r\n")).toHaveLength(3);
+  });
+
   it("report outputs valid JSON with safe event fields", async () => {
     const output = createOutput();
 
