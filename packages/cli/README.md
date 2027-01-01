@@ -46,11 +46,14 @@ npx @enforra/cli test --trace
 npx @enforra/cli test --json
 ```
 
-`audit verify` defaults to:
+`audit verify` checks `.enforra/audit.jsonl` by default. Use `--path` to select another log and `--json` to print one JSON object to stdout.
 
-```text
-.enforra/audit.jsonl
+```bash
+npx @enforra/cli audit verify --json
+npx @enforra/cli audit verify --path logs/audit.jsonl --json
 ```
+
+The exit code is 0 for a valid log and 1 for an invalid or missing log. See [audit integrity](../../docs/audit-integrity.md) for the result fields.
 
 `report` reads local JSONL audit logs and prints text, JSON, or markdown summaries:
 

@@ -335,6 +335,79 @@ policies:
     expect(output.lines.join("\n")).toContain("First invalid line: 1");
   });
 
+  it("audit verify --json reports a valid log", async () => {
+    const cwd = await createTempDir();
+    const logger = createLocalAuditLogger(join(cwd, ".enforra/audit.jsonl"), {
+      integrity: "hash_chain"
+    });
+    await logger.append({
+      agent: "ops-agent",
+      tool: "db.deleteTable",
+      decision: "block",
+      status: "blocked",
+      args: {}
+    });
+    const output = createOutput();
+
+    expect(await runCli(["audit", "verify", "--json"], { cwd, ...output })).toBe(0);
+    expect(JSON.parse(output.lines.join("\n"))).toEqual({ valid: true, eventsChecked: 1 });
+    expect(output.errors).toEqual([]);
+  });
+
+  it("audit verify --json identifies the first changed event at a custom path", async () => {
+    const cwd = await createTempDir();
+    const path = join(cwd, "custom.jsonl");
+    const logger = createLocalAuditLogger(path, { integrity: "hash_chain" });
+    for (const tool of ["db.read", "db.deleteTable"]) {
+      await logger.append({
+        agent: "ops-agent",
+        tool,
+        decision: "block",
+        status: "blocked",
+        args: {}
+      });
+    }
+    const log = await readFile(path, "utf8");
+    await writeFile(path, log.replace("db.deleteTable", "db.update"));
+    const output = createOutput();
+
+    expect(await runCli(["audit", "verify", "--json", "--path", path], { cwd, ...output })).toBe(1);
+    expect(JSON.parse(output.lines.join("\n"))).toEqual({
+      valid: false,
+      eventsChecked: 1,
+      firstInvalidLine: 2,
+      reason: "audit event hash mismatch"
+    });
+    expect(output.errors).toEqual([]);
+  });
+
+  it("audit verify --json reports a missing log on stdout", async () => {
+    const cwd = await createTempDir();
+    const output = createOutput();
+
+    expect(
+      await runCli(["audit", "verify", "--path", "missing.jsonl", "--json"], { cwd, ...output })
+    ).toBe(1);
+    expect(JSON.parse(output.lines.join("\n"))).toEqual({
+      valid: false,
+      eventsChecked: 0,
+      reason: "Audit log not found"
+    });
+    expect(output.errors).toEqual([]);
+  });
+
+  it("audit verify keeps missing log instructions on stderr without --json", async () => {
+    const cwd = await createTempDir();
+    const output = createOutput();
+
+    expect(await runCli(["audit", "verify"], { cwd, ...output })).toBe(1);
+    expect(output.lines).toEqual([]);
+    expect(output.errors).toEqual([
+      `Audit log not found: ${join(cwd, ".enforra/audit.jsonl")}`,
+      "Run an Enforra-protected tool call first, then try again."
+    ]);
+  });
+
   it("audit verify rejects report-only --audit option", async () => {
     const dir = await createTempDir();
     const output = createOutput();
