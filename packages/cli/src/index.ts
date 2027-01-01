@@ -9,7 +9,7 @@ import {
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { formatEventsCsv } from "./csv.js";
-import { formatJUnit } from "./junit.js";
+import { JUnitReport } from "./junit.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
@@ -165,7 +165,8 @@ Commands:
   test             Run policy tests
                      --policy <file>, --cases <file>, --trace, --json
                      --junit <file> writes a JUnit XML report
-                     --folder <dir> alone tests YAML files in that folder only (no subfolders)
+                     --folder <dir> tests YAML files in that folder only (no subfolders)
+                     May be combined with --junit only
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
@@ -235,15 +236,15 @@ async function runTest(
     flags: ["--trace", "--json"],
     values: ["--policy", "--cases", "--folder", "--junit"]
   });
+  const junit = options.values.get("--junit");
+  const report = junit === undefined ? undefined : new JUnitReport(resolveCliPath(cwd, junit));
   const folder = options.values.get("--folder");
   if (folder !== undefined) {
     if (!folder) throw new Error("--folder requires a directory");
-    if (options.values.size > 1 || options.flags.size > 0) {
-      throw new Error(
-        "--folder cannot be combined with --policy, --cases, --junit, --trace or --json."
-      );
+    if (options.values.has("--policy") || options.values.has("--cases") || options.flags.size > 0) {
+      throw new Error("--folder cannot be combined with --policy, --cases, --trace or --json.");
     }
-    return runTestFolder(resolveCliPath(cwd, folder), stdout);
+    return runTestFolder(resolveCliPath(cwd, folder), stdout, report);
   }
 
   const policyPath = resolveCliPath(cwd, options.values.get("--policy") ?? defaultPolicyPath);
@@ -266,18 +267,8 @@ async function runTest(
     }
   }
 
-  const junit = options.values.get("--junit");
-  if (junit !== undefined) {
-    const reportPath = resolveCliPath(cwd, junit);
-    if (await pathExists(reportPath)) {
-      const report = await stat(reportPath);
-      const inputs = await Promise.all([stat(policyPath), stat(casesPath)]);
-      if (inputs.some((input) => input.dev === report.dev && input.ino === report.ino)) {
-        throw new Error("--junit must not overwrite the policy or cases file.");
-      }
-    }
-    await writeFile(reportPath, formatJUnit(result), "utf8");
-  }
+  report?.addSuite("Enforra policy tests", result);
+  await report?.write([policyPath, casesPath]);
 
   return result.passed ? 0 : 1;
 }

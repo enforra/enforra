@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { runPolicyTestsFromFiles } from "@enforra/policy-simulator";
 import { describeError } from "./errors.js";
+import type { JUnitReport } from "./junit.js";
 import { printable } from "./printable.js";
 
 interface Group {
@@ -26,35 +27,50 @@ async function findGroups(folder: string): Promise<Map<string, Group>> {
 
 export async function runTestFolder(
   folder: string,
-  stdout: Pick<typeof console, "log">
+  stdout: Pick<typeof console, "log">,
+  report?: JUnitReport
 ): Promise<number> {
   const groups = await findGroups(folder);
+  const inputs: string[] = [];
+  function fail(name: string, reason: string): void {
+    stdout.log(`FAIL  ${printable(name)}: ${reason}`);
+    report?.addFailure(name, reason);
+  }
+
   let total = 0;
   let passed = 0;
   let orphans = 0;
 
   for (const [, { policies, cases }] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    if (report) {
+      for (const name of [...policies, ...cases]) inputs.push(join(folder, name));
+    }
     total += policies.length;
     if (policies.length === 0) {
-      for (const name of cases) stdout.log(`FAIL  ${printable(name)}: no matching policy`);
+      for (const name of cases) fail(name, "no matching policy");
       orphans += cases.length;
       continue;
     }
     if (cases.length === 0) {
-      for (const name of policies) stdout.log(`FAIL  ${printable(name)}: no test cases`);
+      for (const name of policies) fail(name, "no test cases");
       continue;
     }
     if (policies.length > 1 || cases.length > 1) {
       const names = [...policies, ...cases].sort().map(printable).join(", ");
-      stdout.log(`FAIL  ambiguous policy and test cases: ${names}`);
+      const reason = `ambiguous policy and test cases: ${names}`;
+      stdout.log(`FAIL  ${reason}`);
+      for (const name of policies) report?.addFailure(name, reason);
       continue;
     }
-    if (await testPair(folder, policies[0]!, cases[0]!, stdout)) passed++;
+    if (await testPair(folder, policies[0]!, cases[0]!, stdout, report)) passed++;
   }
 
-  if (total === 0) stdout.log(`No policies found in ${printable(folder)}`);
-  else stdout.log(`\n${passed} of ${total} ${total === 1 ? "policy" : "policies"} passed`);
+  if (total === 0) {
+    stdout.log(`No policies found in ${printable(folder)}`);
+    if (!orphans) report?.addFailure("Enforra policy tests", "No policies found in folder");
+  } else stdout.log(`\n${passed} of ${total} ${total === 1 ? "policy" : "policies"} passed`);
   if (orphans) stdout.log(`Unmatched case files: ${orphans}`);
+  await report?.write(inputs);
   return total > 0 && passed === total && orphans === 0 ? 0 : 1;
 }
 
@@ -62,11 +78,13 @@ async function testPair(
   folder: string,
   policy: string,
   cases: string,
-  stdout: Pick<typeof console, "log">
+  stdout: Pick<typeof console, "log">,
+  report?: JUnitReport
 ): Promise<boolean> {
   const name = printable(policy);
   try {
     const run = await runPolicyTestsFromFiles(join(folder, policy), join(folder, cases));
+    report?.addSuite(policy, run);
     const count = run.results.length;
     stdout.log(
       `${run.passed ? "PASS" : "FAIL"}  ${name}: ${count} ${count === 1 ? "case" : "cases"}`
@@ -79,6 +97,8 @@ async function testPair(
     return run.passed;
   } catch (error) {
     stdout.log(`FAIL  ${name}: ${printable(describeError(error))}`);
+    // Parser errors can include source lines. Keep those out of shared reports.
+    report?.addFailure(policy, `Could not load ${policy} or ${cases}`);
     return false;
   }
 }
