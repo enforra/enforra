@@ -7,7 +7,10 @@ import {
 import { wordsAfterOptions } from "../parts.js";
 import type { CommandDetector, CommandSignal } from "../types.js";
 
-/** Return only the option tokens before `--`, skipping values of options that take one. */
+/**
+ * Return only the option tokens before `--`, without the values of options that take one. Such a value can stand in the
+ * next word, as in `-fde -n`, or in the same one, as in `-fden`.
+ */
 function optionTokens(args: readonly string[], optionsWithValue: readonly string[] = []): string[] {
   const options: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
@@ -15,11 +18,18 @@ function optionTokens(args: readonly string[], optionsWithValue: readonly string
     if (arg === "--") {
       break;
     }
-    if (optionsWithValue.includes(arg)) {
+    const letters = /^-[a-zA-Z]+/.exec(arg)?.[0] ?? "";
+    const at = [...letters].findIndex((letter) => optionsWithValue.includes(`-${letter}`));
+    if (at > 0) {
+      if (at > 1) {
+        options.push(arg.slice(0, at));
+      }
+      if (at === arg.length - 1) {
+        i += 1;
+      }
+    } else if (optionsWithValue.includes(arg)) {
       i += 1;
-      continue;
-    }
-    if (arg.startsWith("-") && arg !== "-") {
+    } else if (arg.startsWith("-") && arg !== "-") {
       options.push(arg);
     }
   }
@@ -73,15 +83,13 @@ function isDestructiveGitCommand(subcommand: string, args: readonly string[]): b
       if (hasFlag(options, "--dry-run", "n")) {
         return false;
       }
-      const sepIndex = args.indexOf("--");
-      const positional = sepIndex === -1 ? args : args.slice(0, sepIndex);
       return (
         hasFlag(options, "--force", "f") ||
         options.some((arg) => arg.startsWith("--force-with-lease")) ||
         hasFlag(options, "--delete", "d") ||
         hasFlag(options, "--mirror") ||
         hasFlag(options, "--prune") ||
-        positional.some((arg) => (arg.startsWith("+") || arg.startsWith(":")) && arg.length > 1)
+        args.some((arg) => (arg.startsWith("+") || arg.startsWith(":")) && arg.length > 1)
       );
     }
 

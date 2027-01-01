@@ -38,6 +38,10 @@ describe("git detector - destructive commands (#168)", () => {
     "git stash clear",
     "git clean -f -- -n",
     "git clean -f -e -n",
+    "git clean -fde -n",
+    "git clean -fden",
+    "git push -f -o -n origin main",
+    "git push origin -- +main",
     "git clean -f -n --no-dry-run",
     "git restore -- -S",
     "git checkout -- file.txt"
@@ -78,6 +82,7 @@ describe("git detector - destructive commands (#168)", () => {
     'git commit -m "never use --force"',
     "git push --force --dry-run origin main",
     "git push -f -n origin main",
+    "git push -o ci.skip origin main",
     "git restore --staged --worktree --no-worktree src/index.ts",
     "git checkout main --"
   ];
