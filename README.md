@@ -431,10 +431,14 @@ This repository includes:
 
 - policy loading, validation, and evaluation
 - Node SDK wrapper for agent tool calls
+- Python SDK wrapper for agent tool calls (`pip install enforra`)
+- tool drift check with `npx @enforra/cli drift check --tools tools.json`, to spot tools that changed since you approved them ([how it works](docs/tool-drift.md))
 - local JSONL audit logging with redaction
 - local audit summaries with `npx @enforra/cli report`
 - optional hash-chain integrity for local audit logs
 - starter policy examples
+- policy packs with ready-made rules to copy
+- starter project templates to copy
 - runnable support, OpenAI-style, MCP-style, MCP tool guard, approval evidence, audit integrity, database guard, and benchmark demos
 - tests for policy evaluation, audit redaction, and SDK behavior
 - CI for build, test, and lint
@@ -445,18 +449,25 @@ This repository includes:
 packages/policy-core       Policy loading, validation, and evaluation
 packages/policy-simulator  Local policy simulation and case runner
 packages/sdk-node          Node SDK enforcement wrapper
+packages/sdk-python        Python SDK (`pip install enforra`)
 packages/cli               CLI for init, policy tests, audit verification, and setup checks
 packages/local-audit       Local JSONL audit logging and redaction
 packages/mcp               MCP-style tool handler guard
+packages/command-guard     Shell-command signal detection, such as package installs
+packages/drift-core        Detection of tools changed since approval
+packages/test-vectors      Shared test cases for the Node.js and Python packages
 examples/quickstart        Fastest demos for Node and Python
 examples/mcp               MCP tool guarding and handler policies
 examples/audit             Approval evidence and audit integrity demos
 examples/demos             Database safety and raw wrapper patterns
 examples/benchmarks        Policy evaluation benchmarks
 examples/integrations      LangGraph, Vercel AI SDK, OpenAI, etc.
-policies/starter
-docs
-packages/*/test
+plugins                    Plugins for Enforra Cloud, Claude Code, Python, Node.js, and Grok Bot
+policy-packs               Ready-made policy rules to copy
+templates                  Starter projects to copy
+policies/starter           Starter policy examples
+docs                       Project documentation
+packages/*/test            Package tests
 ```
 
 ## Docs
