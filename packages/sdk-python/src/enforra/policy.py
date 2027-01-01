@@ -500,7 +500,7 @@ def _optional_non_empty_string(value: Any, field_name: str) -> str | None:
 
 
 def _validate_decision(value: Any) -> None:
-    if value not in VALID_DECISIONS:
+    if not isinstance(value, str) or value not in VALID_DECISIONS:
         raise ValueError(f"decision must be one of {sorted(VALID_DECISIONS)}")
 
 

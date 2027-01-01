@@ -35,6 +35,18 @@ A failed case or a file that cannot load does not stop the other pairs from runn
 
 You can combine `--folder` with `--junit` only. For cases stored elsewhere, traces or JSON output, test one policy at a time with `--policy` and `--cases`.
 
+## Test a policy with Python
+
+The Python package has the command for one policy too, so you do not need Node.js:
+
+```bash
+python -m enforra test --policy policy-packs/payments-agent.yaml --cases policy-packs/payments-agent.cases.yaml
+```
+
+It reads the same files, prints the same results and uses the same exit codes: 0 when every case passes, 1 when a case fails or a file has a mistake. It has no `--folder`, `--junit`, `--json` or `--trace`.
+
+Version 0.4.0 on PyPI does not have the command yet. Until the next release, run it from a clone of this repository, after `python -m pip install -e packages/sdk-python`.
+
 ## Case File Format
 
 Policy case files are YAML.
