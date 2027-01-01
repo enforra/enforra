@@ -19,6 +19,10 @@ updates:
       # These need Node.js 22, and everything here still runs with Node.js 20.
       - dependency-name: "vitest"
         versions: [">=5"]
+      - dependency-name: "eslint"
+        versions: [">=10"]
+      - dependency-name: "@eslint/js"
+        versions: [">=10"]
       - dependency-name: "tsup"
         versions: [">=9"]
       - dependency-name: "ai"
