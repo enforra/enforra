@@ -5,7 +5,13 @@ import {
   PIPE_RUNTIMES,
   SHELL_EXECUTABLES
 } from "../defaults.js";
-import { isCommandOption, programName, substitutedCommand, wordsAfterOptions } from "../parts.js";
+import {
+  entryOf,
+  isCommandOption,
+  programName,
+  substitutedCommand,
+  wordsAfterOptions
+} from "../parts.js";
 import type { CommandDetector, CommandRisk, CommandSignal } from "../types.js";
 
 export const shellDetector: CommandDetector = (input) => {
@@ -63,7 +69,7 @@ function readsProgramFromInput(executable: string, argv: string[]): boolean {
     if (options.some(isCommandOption)) return false;
     if (options.some((word) => /^-[a-zA-Z]*s[a-zA-Z]*$/.test(word))) return true;
   }
-  if (options.some((word) => INLINE_PROGRAM_OPTIONS[executable]?.test(word))) {
+  if (options.some((word) => entryOf(INLINE_PROGRAM_OPTIONS, executable)?.test(word))) {
     return false;
   }
 

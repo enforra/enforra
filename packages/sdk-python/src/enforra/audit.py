@@ -33,7 +33,8 @@ class AuditEvent:
 
 class LocalAuditLogger:
     def __init__(self, path: str | Path = ".enforra/audit.jsonl") -> None:
-        self.path = Path(path)
+        # Once, and not for every event. An agent can change the folder of the program, and the log must not go with it.
+        self.path = Path(path).absolute()
 
     def append(self, event: AuditEvent) -> AuditEvent:
         self.path.parent.mkdir(parents=True, exist_ok=True)

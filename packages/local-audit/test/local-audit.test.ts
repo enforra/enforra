@@ -37,6 +37,34 @@ describe("local-audit", () => {
     });
   });
 
+  it("stays in its folder when the program goes to another one", async () => {
+    const before = process.cwd();
+    const [first = "", second = ""] = await Promise.all(
+      ["first-", "second-"].map((name) => mkdtemp(join(tmpdir(), `enforra-${name}`)))
+    );
+    const event = {
+      agent: "a",
+      tool: "t",
+      decision: "allow",
+      status: "executed",
+      args: {}
+    } as const;
+
+    try {
+      process.chdir(first);
+      const logger = createLocalAuditLogger("logs/audit.jsonl");
+      await logger.append(event);
+      process.chdir(second);
+      await logger.append(event);
+    } finally {
+      process.chdir(before);
+    }
+
+    expect(
+      (await readFile(join(first, "logs/audit.jsonl"), "utf8")).trim().split("\n")
+    ).toHaveLength(2);
+  });
+
   it("redacts nested secrets", () => {
     expect(
       redactPayload({
@@ -147,6 +175,27 @@ describe("local-audit", () => {
       customerId: "cus_123",
       metadata: { reason: "duplicate charge" }
     });
+  });
+
+  it("keeps every event whole when an agent writes large files at the same time", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "enforra-audit-")), "audit.jsonl");
+    const logger = createLocalAuditLogger(path);
+    const files = Array.from({ length: 10 }, (_, index) => String(index).repeat(600_000));
+
+    await Promise.all(
+      files.map((content) =>
+        logger.append({
+          agent: "coding-agent",
+          tool: "file.write",
+          decision: "allow",
+          status: "executed",
+          args: { content }
+        })
+      )
+    );
+
+    const events = (await readFile(path, "utf8")).trim().split("\n");
+    expect(events.map((line) => JSON.parse(line).argsRedacted.content).sort()).toEqual(files);
   });
 
   it("does not add integrity metadata by default", async () => {

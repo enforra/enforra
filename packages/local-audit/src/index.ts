@@ -80,9 +80,11 @@ export interface AuditVerificationResult {
 }
 
 export function createLocalAuditLogger(
-  path = ".enforra/audit.jsonl",
+  auditPath = ".enforra/audit.jsonl",
   options: LocalAuditLoggerOptions = {}
 ): LocalAuditLogger {
+  // Once, and not for every event. An agent can change the folder of the program, and the log must not go with it.
+  const path = resolve(auditPath);
   const integrity = options.integrity ?? "none";
 
   return {
@@ -108,13 +110,13 @@ export function createLocalAuditLogger(
         observe_mode: event.observe_mode
       };
 
-      if (integrity === "none") {
-        return writeEvent(path, auditEventBase);
-      }
-
-      // An event names the hash of the one before it. Two tool calls at the same time would both name the same one.
-      return oneAfterTheOther(resolve(path), async () =>
-        writeEvent(path, await addHashChainIntegrity(path, auditEventBase))
+      // Node.js writes an event of more than half a megabyte in several pieces, and two tool calls at the same time
+      // would mix them. In a hash chain, both would also name the same event before them.
+      return oneAfterTheOther(path, async () =>
+        writeEvent(
+          path,
+          integrity === "none" ? auditEventBase : await addHashChainIntegrity(path, auditEventBase)
+        )
       );
     }
   };

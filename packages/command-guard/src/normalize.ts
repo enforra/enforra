@@ -1,5 +1,5 @@
 import type { CommandPart } from "./parts.js";
-import { programName, wordsAfterOptions } from "./parts.js";
+import { entryOf, programName, wordsAfterOptions } from "./parts.js";
 import { OPTIONS_WITH_VALUE } from "./defaults.js";
 import type {
   CommandDetectorInput,
@@ -33,6 +33,6 @@ export function describePart(
 /** For programs whose options are known, the subcommand can stand behind them, as in `git -C web push`. */
 function findSubcommand(argv: readonly string[]): string {
   const [first = ""] =
-    OPTIONS_WITH_VALUE[programName(argv[0])] === undefined ? [] : wordsAfterOptions(argv);
+    entryOf(OPTIONS_WITH_VALUE, programName(argv[0])) === undefined ? [] : wordsAfterOptions(argv);
   return first === "" ? (argv[1] ?? "") : first;
 }

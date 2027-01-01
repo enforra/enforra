@@ -38,6 +38,11 @@ export function programName(word = ""): string {
   return (word.split(/[/\\]/).pop() ?? "").replace(/\.(?:exe|cmd|bat)$/i, "");
 }
 
+/** A program can have the name `constructor`. Every object has such a field, and it is no entry of a list. */
+export function entryOf<T>(list: Readonly<Record<string, T>>, program: string): T | undefined {
+  return Object.hasOwn(list, program) ? list[program] : undefined;
+}
+
 /** The command in `$(curl ...)` or `<(curl ...)`, whose output the shell puts in this place. */
 export function substitutedCommand(word: string): string | undefined {
   return /^(?:[$<]\(|`)\s*([^\s)`]+)/.exec(word)?.[1];
@@ -61,8 +66,8 @@ const SUBCOMMANDS: Readonly<Record<string, readonly string[]>> = {
 export function wordsAfterOptions(all: readonly string[]): string[] {
   const argv = withoutRedirections(all);
   const program = programName(argv[0]);
-  const optionsWithValue = OPTIONS_WITH_VALUE[program] ?? [];
-  const subcommands = SUBCOMMANDS[program] ?? [];
+  const optionsWithValue = entryOf(OPTIONS_WITH_VALUE, program) ?? [];
+  const subcommands = entryOf(SUBCOMMANDS, program) ?? [];
   /** The value of an option that is not in the list, as in `npm --fund false install`. */
   const last = argv.map((word) => subcommands.includes(word)).lastIndexOf(true);
   const isValue = (index: number): boolean =>
