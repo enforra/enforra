@@ -21,6 +21,20 @@ pnpm policy:test:approval-evidence
 
 The runner exits non-zero if any case fails.
 
+## Test a folder
+
+Keep each policy and its cases in the same folder. From the repository root, try the bundled policy packs:
+
+```bash
+npx @enforra/cli test --folder policy-packs
+```
+
+The CLI checks only the named folder. It skips subfolders and files other than `.yaml` and `.yml`. A policy named `email.yaml` needs one matching file such as `email.cases.yaml` or `email-cases.yml`. If both exist, the CLI reports the ambiguity so you can choose which to keep.
+
+A failed case or a file that cannot load does not stop the other pairs from running. The command exits with 1 if any pair fails, a file has no partner, a match is ambiguous, or the folder contains no policies. It exits with 0 only when every pair passes.
+
+Use `--folder` alone. For cases stored elsewhere, traces or JSON output, test one policy at a time with `--policy` and `--cases`.
+
 ## Case File Format
 
 Policy case files are YAML.
