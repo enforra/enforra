@@ -128,19 +128,27 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
     }
 
     if (command === "lint") {
-      const { values } = parseOptions(args.slice(1), { commandName: "lint", values: ["--policy"] });
+      const { values, flags } = parseOptions(args.slice(1), {
+        commandName: "lint",
+        values: ["--policy"],
+        flags: ["--json"]
+      });
       const path = values.get("--policy") ?? defaultPolicyPath;
       const findings = lintPolicy(await loadPolicyFile(resolveCliPath(cwd, path)));
-      stdout.log(`${printable(path)}:`);
-      for (const finding of findings) {
-        const id = printable(finding.id);
-        stdout.log(
-          finding.kind === "duplicate"
-            ? `  duplicate rule ID: ${id}`
-            : `  ${id} never decides because ${printable(finding.by)} comes first and covers all its calls`
-        );
+      if (flags.has("--json")) {
+        stdout.log(JSON.stringify({ file: path, findings }));
+      } else {
+        stdout.log(`${printable(path)}:`);
+        for (const finding of findings) {
+          const id = printable(finding.id);
+          stdout.log(
+            finding.kind === "duplicate"
+              ? `  duplicate rule ID: ${id}`
+              : `  ${id} never decides because ${printable(finding.by)} comes first and covers all its calls`
+          );
+        }
+        if (!findings.length) stdout.log("  No issues found.");
       }
-      if (!findings.length) stdout.log("  No issues found.");
       return findings.length ? 1 : 0;
     }
 
@@ -207,7 +215,7 @@ Commands:
                      --folder <dir> tests YAML files in that folder only (no subfolders)
                      May be combined with --junit only
   explain          Explain a policy decision without running the tool
-                     --agent <name> --tool <name> [--policy <file>] [--args <json>] [--context <json>]
+                     --agent <name> --tool <name> [--policy <file>] [--args <json>] [--context <json>] [--json]
   report           Summarize local JSONL audit logs
                      --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
@@ -222,7 +230,7 @@ Commands:
                      --tools <file>, --baseline <file>, --policy <file>, --risk-profile <file>,
                      --lint-rules <file>, --fail-on none|low|medium|high, --format text|json|markdown
   lint             Find duplicate IDs and unreachable rules in a policy
-                     --policy <file>
+                     --policy <file>, --json
   doctor           Check local setup`;
 }
 

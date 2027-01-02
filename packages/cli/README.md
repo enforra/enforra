@@ -44,8 +44,10 @@ policies/enforra.cases.yaml
 `lint` checks `policies/enforra.yaml` for duplicate rule IDs and rules that an earlier rule always covers. To check another file, run:
 
 ```bash
-npx @enforra/cli lint --policy policies/starter/support-agent.yaml
+npx @enforra/cli lint --policy policies/starter/support-agent.yaml --json
 ```
+
+With `--json`, `lint` prints one object with `file` and `findings`. Each finding has a `kind` (`duplicate` or `shadowed`) and a rule `id`. A shadowed rule also has `by`, the ID of the earlier rule that covers it.
 
 It exits with 0 if it finds no issues and 1 for a warning or a file error. See the [policy language guide](https://github.com/enforra/enforra/blob/main/docs/policy-language.md) for the limits of this check.
 
@@ -61,6 +63,16 @@ npx @enforra/cli test --junit report.xml
 `--junit <file>` writes one JUnit XML test case per policy case, including failures. It keeps the usual console output and works with `--json` and `--trace`.
 
 `explain` shows the decision and the rules tried for one call. It requires `--agent` and `--tool`. The policy defaults to `policies/enforra.yaml`. Pass JSON objects to `--args` and `--context` or omit them for empty objects. The command runs no tool, writes no audit log and exits with 0 even for a block. See the [decision trace guide](https://github.com/enforra/enforra/blob/main/docs/decision-trace.md) for an example.
+
+For a machine-readable explanation, run:
+
+```bash
+npx @enforra/cli explain --policy policies/starter/support-agent.yaml --agent support-agent --tool stripe.refund --args '{"amount":20}' --json
+```
+
+The object includes `decision`, `matchedPolicyId` (`null` for the default) and `policies` in evaluation order with their checks. In observe mode, `observedDecision` shows what enforcement would decide. Checks use the same redaction as the text output. Missing values are omitted and overflowing numbers appear as `"Infinity"` or `"-Infinity"`.
+
+Both commands keep errors on stderr. A lint finding still produces JSON on stdout and exits with 1.
 
 To test every policy directly in a folder, run:
 

@@ -32,6 +32,105 @@ describe("explain", () => {
     return { exitCode, text: lines.join("\n"), error: errors.join("\n") };
   }
 
+  it("returns a single JSON decision with the checks in evaluation order", async () => {
+    const result = await run(...refund, "--args", '{"amount":20}', "--json");
+    expect(result.exitCode).toBe(0);
+    expect(result.error).toBe("");
+    const report = JSON.parse(result.text);
+    expect(report.decision).toBe("allow");
+    expect(report.matchedPolicyId).toBe("allow-small-refunds");
+    expect(report).not.toHaveProperty("observedDecision");
+    expect(report.policies.map((rule: { policyId: string }) => rule.policyId)).toEqual([
+      "block-large-refunds",
+      "approve-medium-refunds",
+      "allow-small-refunds"
+    ]);
+    expect(report.policies[0].checks).toContainEqual(
+      expect.objectContaining({
+        field: "args.amount",
+        operator: "gt",
+        expectedValue: 500,
+        actualValue: 20,
+        passed: false
+      })
+    );
+    expect(report.policies[1].checks).toContainEqual(
+      expect.objectContaining({
+        field: "conditions.all",
+        actualValue: "1/2 passed"
+      })
+    );
+  });
+
+  it("redacts both sides of failed checks and omits raw reasons in observe mode", async () => {
+    await writeFile(
+      join(cwd, "demo.yaml"),
+      `version: 1
+mode: observe
+defaults: {decision: block}
+policies:
+  - id: protected
+    match: {tool: demo}
+    conditions:
+      - {field: args.api_key, operator: eq, value: expected-marker}
+      - {field: context.credentials.value, operator: eq, value: expected-marker}
+    decision: allow
+`
+    );
+    const result = await run(
+      "--json",
+      "--policy",
+      "demo.yaml",
+      "--agent",
+      "demo",
+      "--tool",
+      "demo",
+      "--args",
+      '{"api_key":"argument-marker"}',
+      "--context",
+      '{"credentials":{"value":"context-marker"}}'
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.text + result.error).not.toContain("-marker");
+    const report = JSON.parse(result.text);
+    expect(report).toMatchObject({
+      decision: "allow",
+      matchedPolicyId: null,
+      observedDecision: "block"
+    });
+    expect(report.policies[0].checks).toContainEqual(
+      expect.objectContaining({
+        field: "args.api_key",
+        actualValue: "[REDACTED]",
+        expectedValue: "[REDACTED]",
+        passed: false
+      })
+    );
+  });
+
+  it("keeps non-finite numbers distinct from null in JSON", async () => {
+    for (const [raw, expected] of [
+      ["1e400", "Infinity"],
+      ["[-1e400,null]", ["-Infinity", null]]
+    ] as const) {
+      const result = await run(...refund, "--json", "--args", `{"amount":${raw}}`);
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(result.text).policies[0].checks).toContainEqual(
+        expect.objectContaining({
+          field: "args.amount",
+          actualValue: expected
+        })
+      );
+    }
+  });
+
+  it("keeps malformed input errors off JSON stdout", async () => {
+    const result = await run(...refund, "--args", "broken", "--json");
+    expect(result.exitCode).toBe(1);
+    expect(result.text).toBe("");
+    expect(result.error).toContain("JSON object");
+  });
+
   it("shows checks in priority order and stops at the first match", async () => {
     const result = await run(...refund, "--args", '{"amount":20}');
     expect(result.exitCode).toBe(0);
@@ -151,7 +250,7 @@ policies:
 
   it("lists the command and both JSON options in help", async () => {
     const result = await run("--help");
-    expect(result.text).toMatch(/explain.*\n.*--args.*--context/);
+    expect(result.text).toMatch(/explain.*\n.*--args.*--context.*--json/);
   });
 
   it.each(["--agent", "--tool"])("requires %s", async (option) => {
