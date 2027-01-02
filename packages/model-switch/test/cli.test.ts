@@ -57,6 +57,58 @@ describe("model-switch", () => {
     expect(await readFile(page, "utf8")).toContain("passed it to our team");
   });
 
+  it.each([
+    { limit: [], count: 2 },
+    { limit: ["--limit", "1"], count: 1 }
+  ])("matches questions case-insensitively before applying $limit", async ({ limit, count }) => {
+    const { connection, asked } = fakeOpenAi(says("Hello!"));
+    const page = join(folder, "report.html");
+    const result = await start(
+      [
+        "check",
+        SAVED,
+        "--to",
+        "gpt-new",
+        "--only",
+        "oRdEr A-",
+        ...limit,
+        "--tries",
+        "1",
+        "--report",
+        page
+      ],
+      connection.fetch
+    );
+    expect(result.code).toBe(1);
+    expect(asked).toHaveLength(count);
+    expect(result.out).toContain("I am very angry");
+    expect(result.out).not.toContain("both of my orders");
+    expect(result.out.includes("broken zip")).toBe(count === 2);
+  });
+
+  it.each([false, true])(
+    "stops before calling the model when only the system prompt matches (key set: %s)",
+    async (withKey) => {
+      const { connection, asked } = fakeOpenAi();
+      const page = join(folder, "report.html");
+      const result = await start(
+        ["check", SAVED, "--to", "x", "--only", "Lakeside Outdoor", "--report", page],
+        connection.fetch,
+        withKey ? KEYS : {}
+      );
+      expect(result.code).toBe(2);
+      expect(result.said).toBe('None of 3 runs contains "Lakeside Outdoor".');
+      expect(asked).toHaveLength(0);
+      await expect(stat(page)).rejects.toMatchObject({ code: "ENOENT" });
+    }
+  );
+
+  it("rejects a blank filter rather than replaying every run", async () => {
+    const result = await start(["check", SAVED, "--to", "x", "--only", "   "], undefined, {});
+    expect(result.code).toBe(2);
+    expect(result.said).toContain("--only needs");
+  });
+
   it("ends with 0 when nothing that counts is different", async () => {
     const { connection } = fakeOpenAi(says("Hello!"));
     const [runs, page] = [join(folder, "runs.json"), join(folder, "report.html")];

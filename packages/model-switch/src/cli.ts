@@ -27,7 +27,8 @@ check  <file>               the saved runs
        --to <model>         the new model
        --from <model>       also ask the old one again, to see what varies anyway
        --tries <number>     how often to ask, because models do not always do the same. 3 if you leave it out
-       --limit <number>     only the first runs of the file
+       --only <words>       questions containing these words, ignoring case
+       --limit <number>     take the first runs after filtering
        --report <file>      report.html if you leave it out
        --base-url <url>     something that speaks like OpenAI, such as Azure
 
@@ -95,7 +96,15 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
-    options: { to: text, from: text, tries: text, limit: text, report: text, "base-url": text }
+    options: {
+      to: text,
+      from: text,
+      tries: text,
+      only: text,
+      limit: text,
+      report: text,
+      "base-url": text
+    }
   });
   const [file] = positionals;
   if (!file)
@@ -108,7 +117,14 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
     throw new Error(
       `No run in ${file} can be used. ${skipped[0] ? `For example, ${skipped[0].why}.` : "It does not look like saved runs of n8n."}`
     );
-  const runs = all.slice(0, numberOf(values.limit, "--limit", all.length));
+  const only = values.only?.trim().toLowerCase();
+  if (only === "") throw new Error("--only needs words to look for in the question.");
+  const matching = only
+    ? all.filter(({ talk }) => talk.at(-1)?.content.toLowerCase().includes(only))
+    : all;
+  if (matching.length === 0)
+    throw new Error(`None of ${all.length} runs contains ${JSON.stringify(values.only)}.`);
+  const runs = matching.slice(0, numberOf(values.limit, "--limit", matching.length));
   const tries = numberOf(values.tries, "--tries", 3);
   const baseUrl = addressOf(values["base-url"] ?? "https://api.openai.com/v1", "--base-url");
   const key = needed(
