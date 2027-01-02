@@ -1867,5 +1867,35 @@
       "decision": "allow",
       "matchedPolicyId": "rule"
     }
+  },
+  {
+    "name": "ends_with is never met by null",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": null
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with is never met by null",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": null
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
   }
 ]
