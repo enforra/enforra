@@ -32,6 +32,8 @@ export interface Connection {
 export class ModelError extends Error {}
 
 const TRIES = 4;
+/** So many settings no agent has. It ends a model that refuses whatever we send. */
+const MOST_REFUSALS = 12;
 const TIMEOUT_MS = 180_000;
 const sleep = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -91,8 +93,11 @@ export function startConversation(connection: Connection, opening: Opening): Con
           ...settings
         };
 
+  /** Refused while the model thinks first. Most newer models take a temperature when they do not. */
+  let leftOut: Json = {};
+
   async function ask(): Promise<Json> {
-    for (;;) {
+    for (let refused = 0; refused <= MOST_REFUSALS; refused += 1) {
       const { status, answer } = await send(
         connection,
         usesResponses ? "responses" : "chat/completions",
@@ -103,9 +108,21 @@ export function startConversation(connection: Connection, opening: Opening): Con
       const message = textOf(error.message) || `The model answered with status ${status}`;
       const setting = status === 400 ? settingIn(textOf(error.param), message, settings) : null;
       if (!setting) throw new ModelError(message);
-      refusals.push({ setting, message });
+      const before = settings;
       settings = without(settings, setting);
+      const thought = before.reasoning_effort !== "none";
+      if (thought && settings.reasoning_effort === "none") {
+        // It does not think first any more, so what it has refused until now gets another try.
+        settings = { ...settings, ...leftOut };
+        const others = refusals.filter((one) => !(one.setting in leftOut));
+        refusals.splice(0, refusals.length, ...others);
+        leftOut = {};
+      } else if (thought && !(renamed(setting) in settings)) {
+        leftOut = { ...leftOut, [setting]: before[setting] };
+      }
+      refusals.push({ setting, message });
     }
+    throw new ModelError("The model refuses every setting of this agent");
   }
 
   return {
@@ -193,9 +210,12 @@ function settingIn(param: string, message: string, settings: Json): string | nul
   return isAboutReasoning && settings.reasoning_effort !== "none" ? "reasoning_effort" : null;
 }
 
+const renamed = (setting: string): string =>
+  setting === "max_tokens" ? "max_completion_tokens" : setting;
+
 function without(settings: Json, setting: string): Json {
   const { [setting]: value, ...others } = settings;
-  if (setting === "max_tokens") return { ...others, max_completion_tokens: value };
+  if (setting === "max_tokens") return { ...others, [renamed(setting)]: value };
   // Some models take tools in this interface only when they do not think first.
   if (setting === "reasoning_effort" && value !== "none")
     return { ...others, reasoning_effort: "none" };
