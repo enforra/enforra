@@ -79,6 +79,7 @@ updates:
       - "/templates/*"
       - "/examples/integrations/mcp-node"
       - "/examples/integrations/vercel-ai-sdk-node"
+      - "/examples/integrations/langgraph-node"
       - "/examples/integrations/openai-agents-node"
     schedule:
       interval: "weekly"

@@ -26,6 +26,7 @@ Each example runs without an API key:
 | Framework         | Language | Example                                                                                        |
 | :---------------- | :------- | :--------------------------------------------------------------------------------------------- |
 | LangGraph         | Python   | [Guardrails for LangGraph tools](examples/integrations/langgraph-python/README.md)             |
+| LangGraph.js      | Node.js  | [Guardrails for LangGraph.js tools](examples/integrations/langgraph-node/README.md)            |
 | OpenAI Agents SDK | Python   | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-python/README.md) |
 | OpenAI Agents SDK | Node.js  | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-node/README.md)   |
 | CrewAI            | Python   | [Guardrails for CrewAI tools](examples/integrations/crewai-python/README.md)                   |

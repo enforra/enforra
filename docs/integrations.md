@@ -20,6 +20,7 @@ Each guide says how to add Enforra to your own code. Each example runs without a
 | Framework                         | Guide                                  | Example                                                            | Packages of the framework in it                                |
 | :-------------------------------- | :------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------------- |
 | **LangGraph** (Python)            | [Guide](integrations/langgraph.md)     | [Example](../examples/integrations/langgraph-python/README.md)     | `langgraph`, `langchain-core`                                  |
+| **LangGraph.js** (Node.js)        |                                        | [Example](../examples/integrations/langgraph-node/README.md)       | `@langchain/langgraph`, `@langchain/core`                      |
 | **OpenAI Agents SDK** (Python)    | [Guide](integrations/openai-agents.md) | [Example](../examples/integrations/openai-agents-python/README.md) | `openai-agents`                                                |
 | **OpenAI Agents SDK** (Node.js)   |                                        | [Example](../examples/integrations/openai-agents-node/README.md)   | `@openai/agents`                                               |
 | **CrewAI** (Python)               | [Guide](integrations/crewai.md)        | [Example](../examples/integrations/crewai-python/README.md)        | `crewai`                                                       |
