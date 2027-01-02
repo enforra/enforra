@@ -1,4 +1,4 @@
-import { appendFile, mkdir, open, readFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { Decision } from "@enforra/policy-core";
@@ -86,6 +86,16 @@ export function createLocalAuditLogger(
   // Once, and not for every event. An agent can change the folder of the program, and the log must not go with it.
   const path = resolve(auditPath);
   const integrity = options.integrity ?? "none";
+  // Until the first event is written, and after one that was not written whole, the file can end in the middle of a line.
+  let endsWithLineBreak = false;
+
+  async function addEvent(event: AuditEvent): Promise<AuditEvent> {
+    const before = endsWithLineBreak || !(await endsInTheMiddleOfALine(path)) ? "" : "\n";
+    endsWithLineBreak = false;
+    await writeEvent(path, event, before);
+    endsWithLineBreak = true;
+    return event;
+  }
 
   return {
     async append(event: AuditEventInput): Promise<AuditEvent> {
@@ -113,9 +123,7 @@ export function createLocalAuditLogger(
       // Node.js writes an event of more than half a megabyte in several pieces, and two tool calls at the same time
       // would mix them. In a hash chain, both would also name the same event before them.
       return oneAfterTheOther(path, () =>
-        integrity === "none"
-          ? writeEvent(path, auditEventBase)
-          : addToHashChain(path, auditEventBase)
+        integrity === "none" ? addEvent(auditEventBase) : addToHashChain(path, auditEventBase)
       );
     }
   };
@@ -225,6 +233,27 @@ export async function verifyAuditLog(path: string): Promise<AuditVerificationRes
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** True after a loss of power, for example. Reads only the last character, because a log can be very large. */
+async function endsInTheMiddleOfALine(path: string): Promise<boolean> {
+  try {
+    const info = await stat(path);
+    // A pipe or a device has no end to read, and opening it could wait forever.
+    if (!info.isFile() || info.size === 0) {
+      return false;
+    }
+    const file = await open(path, "r");
+    try {
+      const { bytesRead, buffer } = await file.read(Buffer.alloc(1), 0, 1, info.size - 1);
+      return bytesRead === 1 && buffer[0] !== NEWLINE;
+    } finally {
+      await file.close();
+    }
+  } catch {
+    // Not there yet, or a log that this program may only write to.
+    return false;
+  }
 }
 
 async function addToHashChain(path: string, event: AuditEvent): Promise<AuditEvent> {

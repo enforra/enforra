@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from .integrity import append_to_hash_chain
+from .integrity import append_to_hash_chain, lock_for
 from .policy import Decision
 from .redaction import REDACTED_VALUE, redact_error_message, redact_payload
 
@@ -41,15 +42,39 @@ class LocalAuditLogger:
         # Once, and not for every event. An agent can change the folder of the program, and the log must not go with it.
         self.path = Path(path).absolute()
         self.integrity = integrity
+        # Until the first event is written, and after one that was not written whole, the file can end in the middle of a
+        # line.
+        self._ends_with_a_line_break = False
 
     def append(self, event: AuditEvent) -> AuditEvent:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.integrity == "hash_chain":
             append_to_hash_chain(self.path, asdict(event))
             return event
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(asdict(event), separators=(",", ":")) + "\n")
+        line = json.dumps(asdict(event), separators=(",", ":")) + "\n"
+        # Threads can write at once, and only the first event may begin a new line.
+        with lock_for(self.path):
+            if not self._ends_with_a_line_break and _ends_in_the_middle_of_a_line(self.path):
+                line = "\n" + line
+            self._ends_with_a_line_break = False
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(line)
+            self._ends_with_a_line_break = True
         return event
+
+
+def _ends_in_the_middle_of_a_line(path: Path) -> bool:
+    """True after a loss of power, for example. Reads only the last character, because a log can be very large."""
+    try:
+        # A pipe or a device has no end to read, and opening it could wait forever.
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        with path.open("rb") as handle:
+            handle.seek(-1, os.SEEK_END)
+            return handle.read(1) != b"\n"
+    except OSError:
+        # A log that this program may only write to.
+        return False
 
 
 def build_audit_event(
