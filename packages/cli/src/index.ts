@@ -10,6 +10,7 @@ import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
 import { loadPolicyFile } from "@enforra/policy-core";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { formatEventsCsv } from "./csv.js";
+import { lintPolicy } from "./lint.js";
 import { JUnitReport } from "./junit.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
@@ -121,6 +122,23 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
       return await runDriftCheck(args.slice(2), { cwd, stdout, stderr });
     }
 
+    if (command === "lint") {
+      const { values } = parseOptions(args.slice(1), { commandName: "lint", values: ["--policy"] });
+      const path = values.get("--policy") ?? defaultPolicyPath;
+      const findings = lintPolicy(await loadPolicyFile(resolveCliPath(cwd, path)));
+      stdout.log(`${printable(path)}:`);
+      for (const finding of findings) {
+        const id = printable(finding.id);
+        stdout.log(
+          finding.kind === "duplicate"
+            ? `  duplicate rule ID: ${id}`
+            : `  ${id} never decides because ${printable(finding.by)} comes first and covers all its calls`
+        );
+      }
+      if (!findings.length) stdout.log("  No issues found.");
+      return findings.length ? 1 : 0;
+    }
+
     if (command === "doctor") {
       parseOptions(args.slice(1), { commandName: "doctor" });
       return await runDoctor(cwd, stdout);
@@ -154,6 +172,7 @@ function unknownCommand(command: string, subcommand = ""): string {
     "report",
     "replay",
     "doctor",
+    "lint",
     "help",
     ...subcommands.keys()
   ];
@@ -194,6 +213,8 @@ Commands:
   drift check      Detect tool definition drift from baseline
                      --tools <file>, --baseline <file>, --policy <file>, --risk-profile <file>,
                      --lint-rules <file>, --fail-on none|low|medium|high, --format text|json|markdown
+  lint             Find duplicate IDs and unreachable rules in a policy
+                     --policy <file>
   doctor           Check local setup`;
 }
 

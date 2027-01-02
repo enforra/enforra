@@ -251,6 +251,20 @@ policies:
 
 If `conditions` is omitted, the policy matches only on `match.agent` and/or `match.tool`. A policy with empty `match` and no `conditions` is rejected to avoid accidental global matches.
 
+## Find rules that never decide
+
+Run the linter before testing your policy:
+
+```bash
+npx @enforra/cli lint --policy policies/enforra.yaml
+```
+
+Suppose a rule asks for approval on refunds above 50. A later rule blocks refunds above 500 for the same agent and tool. Every refund above 500 already matches the approval rule, so the block never decides. Give the block a lower priority number or move it first if both rules have the same priority.
+
+The linter reports duplicate IDs and checks whether **one** earlier rule covers every call that would match a later one. It uses evaluation order, respects agent and tool restrictions, and compares flat conditions and `all` groups. An earlier rule can have fewer conditions or a less restrictive numeric bound.
+
+The check is conservative. It does not combine multiple rules or try to prove coverage from `any` alternatives. A clean result cannot guarantee every rule is reachable. Keep test cases for important decisions.
+
 ## Priority
 
 Policy priority is optional. Use it when a high-risk rule should be checked before broader rules, even if the broader rule appears earlier in the file.

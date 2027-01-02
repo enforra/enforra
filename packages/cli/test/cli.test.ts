@@ -11,7 +11,7 @@ const fixtureAuditPath = fileURLToPath(new URL("./fixtures/audit.jsonl", import.
 describe("cli", () => {
   it.each([
     [["reprot", "--audit", "private.jsonl"], "Unknown command: reprot. Did you mean report?"],
-    [["lint"], "Unknown command: lint."],
+    [["lnt"], "Unknown command: lnt. Did you mean lint?"],
     [["unrelated"], "Unknown command: unrelated."],
     [["drift", "chek"], "Unknown command: drift chek. Did you mean drift check?"],
     [["audit", "verfy"], "Unknown command: audit verfy. Did you mean audit verify?"],
@@ -27,6 +27,53 @@ describe("cli", () => {
     expect(await runCli(args, output)).toBe(1);
     expect(output.lines).toEqual([]);
     expect(output.errors).toEqual([message, 'Run "npx @enforra/cli --help" to see all commands.']);
+  });
+
+  it("lists lint in help and reports a missing policy on stderr", async () => {
+    const cwd = await createTempDir();
+    const output = createOutput();
+    await runCli(["--help"], { cwd, ...output });
+    expect(output.lines.join("\n")).toContain("lint ");
+    expect(await runCli(["lint", "--policy", "missing.yaml"], { cwd, ...output })).toBe(1);
+    expect(output.errors.join("\n")).toContain("missing.yaml");
+  });
+
+  it("lint checks the default policy and exits with 0 when clean", async () => {
+    const cwd = await createTempDir();
+    const output = createOutput();
+    await runCli(["init"], { cwd, ...output });
+    expect(await runCli(["lint"], { cwd, ...output })).toBe(0);
+    expect(output.lines).toContain("  No issues found.");
+  });
+
+  it("lint reports unreachable rules and duplicate IDs on separate lines", async () => {
+    const cwd = await createTempDir();
+    await writeFile(
+      join(cwd, "refund.yaml"),
+      `version: 1
+policies:
+  - id: approve-medium-refunds
+    match: { tool: stripe.refund }
+    conditions: [{field: args.amount, operator: gt, value: 50}]
+    decision: require_approval
+  - id: block-large-refunds
+    match: { tool: stripe.refund }
+    conditions: [{field: args.amount, operator: gt, value: 500}]
+    decision: block
+  - id: "duplicate\\nforged"
+    match: {tool: a}
+    decision: allow
+  - id: "duplicate\\nforged"
+    match: {tool: b}
+    decision: allow
+`
+    );
+    const output = createOutput();
+    expect(await runCli(["lint", "--policy", "refund.yaml"], { cwd, ...output })).toBe(1);
+    const text = output.lines.join("\n");
+    expect(text).toContain("block-large-refunds never decides because approve-medium-refunds");
+    expect(text).toContain("duplicate rule ID: duplicate\\u{a}forged");
+    expect(output.errors).toEqual([]);
   });
 
   it("treats help as --help", async () => {
