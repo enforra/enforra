@@ -143,6 +143,18 @@ cases:
 
 The command ends with 0 when all cases pass, and with 1 when a case fails or a file has a mistake. So it can stop a build in CI. [Policy testing](https://github.com/enforra/enforra/blob/main/docs/policy-testing.md) explains the file with the cases and the output.
 
+## Verify an Audit Log
+
+When the client writes a hash chain (`audit_integrity="hash_chain"`), check the log from the terminal without Node.js:
+
+```bash
+python -m enforra audit verify
+python -m enforra audit verify --path .enforra/audit.jsonl
+python -m enforra audit verify --json
+```
+
+The command exits with 0 when the log is whole and 1 otherwise. See [Audit integrity](https://github.com/enforra/enforra/blob/main/docs/audit-integrity.md).
+
 ## Supported Policy Fields
 
 - `version`

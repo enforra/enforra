@@ -4,9 +4,7 @@ packages/policy-simulator/src/index.ts does the same for the Node package, and b
 
 from __future__ import annotations
 
-import argparse
 import json
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -98,26 +96,10 @@ def format_results(policy_file: PolicyFile, results: Sequence[CaseResult]) -> st
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Returns 0 when all cases pass, and 1 when a case fails or a file has a mistake."""
-    parser = argparse.ArgumentParser(prog="python -m enforra", allow_abbrev=False)
-    commands = parser.add_subparsers(dest="command", required=True)
-    test = commands.add_parser("test", help="try a policy with a file of cases", allow_abbrev=False)
-    test.add_argument("--policy", required=True, metavar="PATH", help="the policy, in YAML")
-    test.add_argument("--cases", required=True, metavar="PATH", help="the cases, in YAML")
-    options = parser.parse_args(argv)
+    """Runs ``python -m enforra`` and returns 0 on success or 1 on failure."""
+    from .__main__ import main as cli_main
 
-    try:
-        policy_file = load_policy_file(options.policy)
-        results = run_cases(policy_file, load_cases_file(options.cases))
-    except OSError as error:
-        print(f"{error.filename}: {error.strerror}", file=sys.stderr)
-        return 1
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        return 1
-
-    print(format_results(policy_file, results))
-    return 1 if any(result.problems for result in results) else 0
+    return cli_main(argv)
 
 
 def _parse_case(raw: Any, where: str) -> PolicyCase:
