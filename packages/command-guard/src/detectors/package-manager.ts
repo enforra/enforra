@@ -14,14 +14,16 @@ export const packageManagerDetector: CommandDetector = (input) => {
   const { executable, subcommand, argv } = input;
 
   if (executable === "uvx") {
-    const words = wordsAfterOptions(argv);
-    const asksForText = argv.some((word) =>
-      ["--version", "-v", "-V", "--help", "-h"].includes(word)
-    );
-    if (words.length === 0 || (asksForText && !argv.includes("--"))) {
-      return null;
-    }
-    return buildPackageExecResult();
+    // `uvx --help` starts nothing. Behind the name of a package, `--help` belongs to the package, and that runs.
+    return wordsAfterOptions(argv).length > 0
+      ? buildPackageExecResult()
+      : {
+          tool: "package.exec",
+          category: "package_metadata",
+          signals: [],
+          suggestedRisk: "low",
+          matchedDetectors: ["package_manager"]
+        };
   }
 
   if (executable === "python" || executable === "python3") {
@@ -92,7 +94,8 @@ function isPythonModulePip(argv: string[]): boolean {
     if (!token || token === "--") {
       return false;
     }
-    if (token === "-m") {
+    // Python takes short options together, as in `python -Im pip`.
+    if (/^-[a-zA-Z]*m$/.test(token)) {
       return argv[i + 1] === "pip";
     }
     if (token.startsWith("-")) {

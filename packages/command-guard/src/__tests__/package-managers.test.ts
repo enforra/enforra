@@ -105,6 +105,40 @@ describe("ecosystem package managers", () => {
     }
   });
 
+  it.each([
+    "python -m pip -q install requests",
+    "python3 -m pip --no-cache-dir install requests",
+    "python -Im pip install requests",
+    "python -W ignore -m pip install requests",
+    "uv pip --directory web install requests"
+  ])("finds the install behind options: %s", (command) => {
+    const result = classifyCommand([command]);
+    expect(result.suggestedRisk).toBe("medium");
+    for (const signal of INSTALL_SIGNALS) {
+      expect(result.signals).toContain(signal);
+    }
+  });
+
+  it.each(["python app.py -m pip install", "python -- pip install -m x"])(
+    "leaves the arguments of a script alone: %s",
+    (command) => {
+      expect(classifyCommand([command]).signals).not.toContain("package_install");
+    }
+  );
+
+  it.each(["uvx --help", "uvx --version"])("%s starts no package", (command) => {
+    const result = classifyCommand([command]);
+    expect(result.signals).toEqual([]);
+    expect(result.suggestedRisk).toBe("low");
+  });
+
+  it.each(["uvx some-package --help", "uvx some-package -v", "uvx --from some-package tool -h"])(
+    "%s runs the package, whatever it is asked for",
+    (command) => {
+      expect(classifyCommand([command]).signals).toEqual(expect.arrayContaining(EXEC_SIGNALS));
+    }
+  );
+
   it("handles sudo prefix", () => {
     const result = classifyCommand(["sudo apt-get install curl"]);
     expect(result.suggestedRisk).toBe("high");
