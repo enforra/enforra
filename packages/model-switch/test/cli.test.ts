@@ -126,6 +126,23 @@ describe("model-switch", () => {
     }
   );
 
+  it("rejects a new HTML report reached through a directory alias before replay", async () => {
+    const { connection, asked } = fakeOpenAi(says("Hello!"));
+    const alias = join(folder, "alias");
+    const real = join(folder, "real");
+    await mkdir(real);
+    await symlink(real, alias, "junction");
+    const page = join(real, "report.html");
+    const result = await start(
+      ["check", SAVED, "--to", "x", "--report", page, "--json", join(alias, "report.html")],
+      connection.fetch
+    );
+    expect(asked).toHaveLength(0);
+    expect(result.code).toBe(2);
+    expect(result.said).toContain("--json needs a separate file");
+    expect(await readdir(real)).toEqual([]);
+  });
+
   it("reports a failed JSON replacement and cleans up the temporary file", async () => {
     const { connection } = fakeOpenAi(says("Hello!"));
     const json = join(folder, "existing");

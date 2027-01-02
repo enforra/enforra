@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { check, verdictOf } from "./check.js";
@@ -166,7 +166,12 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
   await writeFile(page, asHtml(report), { mode: 0o600 });
   // The answers have cost money, so they are on the screen before anything else can go wrong.
   io.out(`${asText(report)}\n\nThe whole report: ${page}`);
-  if (values.json !== undefined) await writeJson(values.json, asJson(report));
+  if (values.json !== undefined) {
+    // Case aliases may only be detectable once the report exists.
+    if (await isSameFile(page, values.json))
+      throw new Error("--json needs a separate file from the saved runs and HTML report.");
+    await writeJson(values.json, asJson(report));
+  }
   const verdicts = checked.map(verdictOf);
   if (verdicts.some((verdict) => !["same", "small", "unknown"].includes(verdict))) return 1;
   // A build must not take a key that has run out for a model that behaves differently, nor for one that does the same.
@@ -177,7 +182,10 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
 async function isSameFile(one: string, other: string): Promise<boolean> {
   if (!relative(one, other)) return true;
   const [a, b] = await Promise.all([one, other].map((file) => stat(file).catch(() => null)));
-  return Boolean(a && b && a.ino === b.ino && a.dev === b.dev);
+  if (a && b) return a.ino === b.ino && a.dev === b.dev;
+  // New outputs have no inode yet. Resolve directory links before comparing their names.
+  const target = (path: string) => join(realpathSync(dirname(path)), basename(path));
+  return !relative(target(one), target(other));
 }
 
 // Replace instead of truncating: writeFile's mode only applies to newly created files.
