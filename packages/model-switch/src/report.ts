@@ -68,6 +68,26 @@ const often = ({ times }: Finding, tries: number): string =>
 const alsoOld = ({ isOldToo }: Finding): string =>
   isOldToo ? ", and the old model does that too when asked again" : "";
 
+/** Keep file order. Provider messages can echo input and internal finding IDs contain tool arguments. */
+export function asJson({ to, checked, skipped }: Report): string {
+  return JSON.stringify({
+    to,
+    runs: checked.map((one) => ({
+      id: one.run.id,
+      workflow: one.run.workflow,
+      verdict: verdictOf(one),
+      findings: one.findings.map(({ words, weight, times, isOldToo }) => ({
+        words,
+        weight,
+        times,
+        isOldToo
+      })),
+      refusals: one.refusals.map(({ setting }) => ({ setting }))
+    })),
+    skipped: skipped.map(({ id, why }) => ({ id, why }))
+  });
+}
+
 /** No colors and no links: it also goes into the log of a build. Everything from a run is written in one line. */
 export function asText(report: Report): string {
   const lines = [`${oldModelOf(report)} -> ${report.to}`, ""];

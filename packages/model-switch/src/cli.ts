@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { check, verdictOf } from "./check.js";
 import { fetchRuns } from "./fetch-runs.js";
 import { readRuns } from "./n8n.js";
-import { asHtml, asText } from "./report.js";
+import { asHtml, asJson, asText } from "./report.js";
 
 const HELP = `model-switch: what does your n8n agent do differently with another model?
 
@@ -30,6 +31,7 @@ check  <file>               the saved runs
        --only <words>       questions containing these words, ignoring case
        --limit <number>     take the first runs after filtering
        --report <file>      report.html if you leave it out
+       --json <file>        also write a JSON summary in saved run order
        --base-url <url>     something that speaks like OpenAI, such as Azure
 
 The runs hold what your customers wrote. They go to the model that you name, and nowhere else.`;
@@ -103,6 +105,7 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
       only: text,
       limit: text,
       report: text,
+      json: text,
       "base-url": text
     }
   });
@@ -112,6 +115,12 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
       "Say which file has the saved runs: model-switch check runs.json --to gpt-6-luna"
     );
   if (!values.to) throw new Error("Say which model is the new one: --to gpt-6-luna");
+  const page = values.report ?? "report.html";
+  if (values.json !== undefined) {
+    if (!values.json.trim()) throw new Error("--json needs a file name.");
+    if (!relative(file, values.json) || !relative(page, values.json))
+      throw new Error("--json needs a separate file from the saved runs and HTML report.");
+  }
   const { runs: all, skipped } = readRuns(await readJson(file));
   if (all.length === 0)
     throw new Error(
@@ -142,10 +151,22 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
     onDone: (done, count) => io.say(`  ${done} of ${count}`)
   });
   const report = { to: values.to, checked, skipped, ...(values.from && { from: values.from }) };
-  const page = values.report ?? "report.html";
   await writeFile(page, asHtml(report), { mode: 0o600 });
+  if (values.json !== undefined) await writeJson(values.json, asJson(report));
   io.out(`${asText(report)}\n\nThe whole report: ${page}`);
   return checked.every((one) => ["same", "small"].includes(verdictOf(one))) ? 0 : 1;
+}
+
+// Replace instead of truncating: writeFile's mode only applies to newly created files.
+async function writeJson(file: string, text: string): Promise<void> {
+  const folder = await mkdtemp(join(dirname(file), ".model-switch-"));
+  try {
+    const temp = join(folder, "result.json");
+    await writeFile(temp, text, { mode: 0o600 });
+    await rename(temp, file);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }
 
 function needed({ env }: Io, name: string, hint: string): string {
