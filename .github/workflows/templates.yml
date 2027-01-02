@@ -50,6 +50,8 @@ jobs:
           - templates/vercel-ai-sdk-agent
           - examples/integrations/mcp-node
           - examples/integrations/vercel-ai-sdk-node
+          - examples/integrations/langgraph-node
+          - examples/integrations/openai-agents-node
 
     steps:
       - name: Checkout
@@ -97,6 +99,8 @@ jobs:
           - folder: examples/integrations/llamaindex-python
             program: example.py
           - folder: examples/integrations/openai-agents-python
+            program: example.py
+          - folder: examples/integrations/smolagents-python
             program: example.py
 
     steps:

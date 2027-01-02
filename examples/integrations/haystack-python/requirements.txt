@@ -1,2 +1,2 @@
 enforra
-haystack-ai>=3.3.0
+haystack-ai>=3.6.0

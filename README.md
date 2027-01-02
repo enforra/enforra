@@ -26,12 +26,15 @@ Each example runs without an API key:
 | Framework         | Language | Example                                                                                        |
 | :---------------- | :------- | :--------------------------------------------------------------------------------------------- |
 | LangGraph         | Python   | [Guardrails for LangGraph tools](examples/integrations/langgraph-python/README.md)             |
+| LangGraph.js      | Node.js  | [Guardrails for LangGraph.js tools](examples/integrations/langgraph-node/README.md)            |
 | OpenAI Agents SDK | Python   | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-python/README.md) |
+| OpenAI Agents SDK | Node.js  | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-node/README.md)   |
 | CrewAI            | Python   | [Guardrails for CrewAI tools](examples/integrations/crewai-python/README.md)                   |
 | LlamaIndex        | Python   | [Guardrails for LlamaIndex tools](examples/integrations/llamaindex-python/README.md)           |
 | Haystack          | Python   | [Guardrails for Haystack tools](examples/integrations/haystack-python/README.md)               |
 | Agno              | Python   | [Guardrails for Agno tools](examples/integrations/agno-python/README.md)                       |
 | Google ADK        | Python   | [Guardrails for Google ADK tools](examples/integrations/google-adk-python/README.md)           |
+| smolagents        | Python   | [Guardrails for smolagents tools](examples/integrations/smolagents-python/README.md)           |
 | MCP               | Node.js  | [Guardrails for MCP tools](examples/integrations/mcp-node/README.md)                           |
 | Vercel AI SDK     | Node.js  | [Guardrails for Vercel AI SDK tools](examples/integrations/vercel-ai-sdk-node/README.md)       |
 | AutoGen           | Python   | [Guardrails for AutoGen tools](examples/integrations/autogen-python/README.md), only a pattern |
