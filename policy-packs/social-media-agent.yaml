@@ -1,0 +1,45 @@
+# The agent writes drafts, and a person decides what the public gets to see.
+# Tool names are examples. Change them to the names your application registers.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-comment-read
+    description: Reading comments is allowed and logged
+    match:
+      agent: social-media-agent
+      tool: social.read_comments
+    decision: log_only
+
+  - id: allow-draft
+    description: The agent may write as many drafts as it likes
+    match:
+      agent: social-media-agent
+      tool: social.create_draft
+    decision: allow
+
+  # A post reaches everybody at once, and a screenshot of it stays.
+  - id: approve-publish
+    description: A person checks every post before it goes out
+    match:
+      agent: social-media-agent
+      tool: social.publish
+    decision: require_approval
+
+  # A reply is public as well.
+  - id: approve-reply
+    description: A person checks every reply
+    match:
+      agent: social-media-agent
+      tool: social.reply
+    decision: require_approval
+
+  # The default blocks this, too. With a rule of its own, the log shows its name.
+  - id: block-post-deletion
+    description: The agent never deletes a post
+    match:
+      agent: social-media-agent
+      tool: social.delete_post
+    decision: block
