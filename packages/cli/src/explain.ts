@@ -3,7 +3,8 @@ import { redactPayload } from "@enforra/local-audit";
 import {
   evaluatePolicyWithTrace,
   loadPolicyFile,
-  type PolicyCheckTrace
+  type PolicyCheckTrace,
+  type PolicyEvaluationResultWithTrace
 } from "@enforra/policy-core";
 import { parseOptions } from "./options.js";
 import { printable } from "./printable.js";
@@ -22,8 +23,8 @@ function readObject(option: "--args" | "--context", value?: string): Record<stri
   throw new Error(`${option} requires a JSON object, for example ${option} '${example}'`);
 }
 
-function showValue(field: string, value: unknown): string {
-  if (value === undefined) return "missing";
+function safeValue(field: string, value: unknown): unknown {
+  if (value === undefined) return undefined;
   // Preserve the path so a sensitive parent such as args.credentials hides its children too.
   const keys = field.split(".");
   const nested = keys.reduceRight<unknown>((child, key) => ({ [key]: child }), value);
@@ -32,12 +33,45 @@ function showValue(field: string, value: unknown): string {
     if (typeof safe !== "object" || safe === null) break;
     safe = (safe as Record<string, unknown>)[key];
   }
-  // JSON.stringify would show an overflowing JSON number such as 1e400 as null.
-  if (typeof safe === "number" && !Number.isFinite(safe)) return String(safe);
-  return printable(
-    JSON.stringify(safe, (_key, item: unknown) =>
-      typeof item === "number" && !Number.isFinite(item) ? String(item) : item
-    )
+  return safe;
+}
+
+// JSON.stringify would otherwise change overflowing numbers such as 1e400 to null.
+function preserveNumber(_key: string, value: unknown): unknown {
+  return typeof value === "number" && !Number.isFinite(value) ? String(value) : value;
+}
+
+function showValue(field: string, value: unknown): string {
+  const safe = safeValue(field, value);
+  if (safe === undefined) return "missing";
+  if (typeof safe === "number") return String(safe);
+  return printable(JSON.stringify(safe, preserveNumber));
+}
+
+function explainJson(result: PolicyEvaluationResultWithTrace): string {
+  // Raw reasons can repeat unredacted values. Only include structured checks.
+  const policies = result.trace.policies.map(({ policyId, priority, matched, checks }) => ({
+    policyId,
+    priority,
+    matched,
+    checks: checks.map(({ type, field, operator, group, passed, expectedValue, actualValue }) => ({
+      type,
+      field,
+      operator,
+      group,
+      passed,
+      expectedValue: safeValue(field, expectedValue),
+      actualValue: safeValue(field, actualValue)
+    }))
+  }));
+  return JSON.stringify(
+    {
+      decision: result.decision,
+      matchedPolicyId: result.matchedPolicyId ?? null,
+      observedDecision: result.enforcementMode === "observe" ? result.observedDecision : undefined,
+      policies
+    },
+    preserveNumber
   );
 }
 
@@ -55,7 +89,8 @@ export async function runExplain(
   defaultPolicyPath: string,
   stdout: Pick<typeof console, "log">
 ): Promise<number> {
-  const { values } = parseOptions(args, {
+  const { values, flags } = parseOptions(args, {
+    flags: ["--json"],
     commandName: "explain",
     values: ["--policy", "--agent", "--tool", "--args", "--context"]
   });
@@ -71,6 +106,10 @@ export async function runExplain(
   };
   const policy = await loadPolicyFile(resolve(cwd, values.get("--policy") ?? defaultPolicyPath));
   const result = evaluatePolicyWithTrace(policy, input);
+  if (flags.has("--json")) {
+    stdout.log(explainJson(result));
+    return 0;
+  }
   const rule =
     result.matchedPolicyId === undefined
       ? "default (no matching rule)"

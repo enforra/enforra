@@ -33,7 +33,7 @@ describe("cli", () => {
     const cwd = await createTempDir();
     const output = createOutput();
     await runCli(["--help"], { cwd, ...output });
-    expect(output.lines.join("\n")).toContain("lint ");
+    expect(output.lines.join("\n")).toMatch(/lint +Find.*\n.*--json/);
     expect(await runCli(["lint", "--policy", "missing.yaml"], { cwd, ...output })).toBe(1);
     expect(output.errors.join("\n")).toContain("missing.yaml");
   });
@@ -44,6 +44,23 @@ describe("cli", () => {
     await runCli(["init"], { cwd, ...output });
     expect(await runCli(["lint"], { cwd, ...output })).toBe(0);
     expect(output.lines).toContain("  No issues found.");
+  });
+
+  it("lint --json returns an empty list for a clean policy and no output on file errors", async () => {
+    const cwd = await createTempDir();
+    const output = createOutput();
+    expect(await runCli(["lint", "--json"], { cwd, ...output })).toBe(1);
+    expect(output.lines).toEqual([]);
+    expect(output.errors.join("\n")).toContain("enforra.yaml");
+
+    await runCli(["init"], { cwd, ...createOutput() });
+    const clean = createOutput();
+    expect(await runCli(["lint", "--json"], { cwd, ...clean })).toBe(0);
+    expect(JSON.parse(clean.lines.join("\n"))).toEqual({
+      file: "policies/enforra.yaml",
+      findings: []
+    });
+    expect(clean.errors).toEqual([]);
   });
 
   it("lint reports unreachable rules and duplicate IDs on separate lines", async () => {
@@ -74,6 +91,17 @@ policies:
     expect(text).toContain("block-large-refunds never decides because approve-medium-refunds");
     expect(text).toContain("duplicate rule ID: duplicate\\u{a}forged");
     expect(output.errors).toEqual([]);
+
+    const json = createOutput();
+    expect(await runCli(["lint", "--policy", "refund.yaml", "--json"], { cwd, ...json })).toBe(1);
+    expect(json.errors).toEqual([]);
+    expect(JSON.parse(json.lines.join("\n"))).toEqual({
+      file: "refund.yaml",
+      findings: [
+        { kind: "duplicate", id: "duplicate\nforged" },
+        { kind: "shadowed", id: "block-large-refunds", by: "approve-medium-refunds" }
+      ]
+    });
   });
 
   it("treats help as --help", async () => {
