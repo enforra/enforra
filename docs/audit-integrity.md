@@ -20,7 +20,7 @@ const enforra = await createEnforraClient({
 
 Start with a new log file. When the log already has events without a hash, Enforra does not add to it, and no tool runs: the result has `auditFailed`.
 
-In Python, the same mode is called `audit_integrity`:
+In Python, from version 0.7.0, the same mode is called `audit_integrity`:
 
 ```python
 from enforra import EnforraClient

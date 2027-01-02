@@ -53,7 +53,7 @@ All arguments are keyword arguments. The client needs either `policy_path` or `p
 - `policy`: the rules themselves, as a dict or as a text in YAML, for example when they come from a database or a test. They are checked like those of a file, and copied: a change to the dict later does not reach the client. `client.policy_path` is then `None`.
 - `audit_path`: path of the JSONL audit log. Optional. Defaults to `.enforra/audit.jsonl`.
 - `agent`: name of the agent. Optional. It is the agent for every call that names none itself.
-- `audit_integrity`: `"none"`, which is the default, or `"hash_chain"`. Then every event in the audit log also holds the hash of the one before it, so that a later change shows. Start with a new log file. [Audit integrity](audit-integrity.md) explains it.
+- `audit_integrity`, from version 0.7.0: `"none"`, which is the default, or `"hash_chain"`. Then every event in the audit log also holds the hash of the one before it, so that a later change shows. Start with a new log file. [Audit integrity](audit-integrity.md) explains it.
 
 ```python
 refunds_only = EnforraClient(

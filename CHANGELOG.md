@@ -1,5 +1,15 @@
 # Changelog
 
+## A log in Python that shows later changes, and clearer mistakes — 2027-01-02
+
+`enforra` 0.7.0 for Python, `@enforra/cli` 0.10.1, `@enforra/policy-core` and `@enforra/policy-simulator` 0.4.3, `@enforra/sdk-node` 0.4.5, `@enforra/local-audit` 0.3.4
+
+- **Python, `EnforraClient(..., audit_integrity="hash_chain")`:** every event in the audit log holds the hash of the one before it, so a later change shows. `verify_audit_log(path)` checks a log and names the first wrong line. Python and Node.js can check the logs of each other (@yug2814).
+- **Node.js, a mistake in a policy:** `createEnforraClient` and the CLI name the file and every mistake in it, one on each line. Before, forty lines of raw data came out. `loadPolicyFile` throws an `Error` with this text now, and no longer a `ZodError`. `parsePolicyYaml` still has the `issues` (@yug2814).
+- **local-audit:** a log with a hash chain stays valid when an editor has taken away its last line break. Before, the next event was written on the same line (found by @yug2814).
+- **Examples** for LlamaIndex, Haystack, Agno and smolagents. Each one runs without an API key (@yug2814).
+- **A page with ten recipes:** [rules to copy](docs/policy-recipes.md) for the questions that everybody has, and a new rule set for agents that write on social media (@yug2814).
+
 ## One line for each Python tool, and how a text starts or ends — 2027-01-02
 
 `enforra` 0.6.0 for Python, `@enforra/cli` 0.10.0, `@enforra/command-guard` 0.5.0, `@enforra/policy-core` and `@enforra/policy-simulator` 0.4.2, `@enforra/sdk-node` 0.4.4
