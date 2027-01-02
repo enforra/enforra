@@ -1,5 +1,9 @@
 # Contributing
 
+Everybody is welcome here, also with a first contribution. Look at the [tasks for a start](https://github.com/enforra/enforra/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), and say in a comment which one you would like to do. Each one says what to do and how to check it, and you can ask there when anything is unclear.
+
+If you like what we build, a [star](https://github.com/enforra/enforra) helps others to find it. You do not need one to take part.
+
 ## Local setup
 
 Use Node.js 20 or newer and pnpm. Windows is also supported for local development and testing.
