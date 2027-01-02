@@ -28,6 +28,7 @@ Each example runs without an API key:
 | LangGraph         | Python   | [Guardrails for LangGraph tools](examples/integrations/langgraph-python/README.md)             |
 | OpenAI Agents SDK | Python   | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-python/README.md) |
 | CrewAI            | Python   | [Guardrails for CrewAI tools](examples/integrations/crewai-python/README.md)                   |
+| smolagents        | Python   | [Guardrails for smolagents tools](examples/integrations/smolagents-python/README.md)           |
 | MCP               | Node.js  | [Guardrails for MCP tools](examples/integrations/mcp-node/README.md)                           |
 | Vercel AI SDK     | Node.js  | [Guardrails for Vercel AI SDK tools](examples/integrations/vercel-ai-sdk-node/README.md)       |
 | AutoGen           | Python   | [Guardrails for AutoGen tools](examples/integrations/autogen-python/README.md), only a pattern |
