@@ -2,6 +2,8 @@
 
 Policy version 1 supports exact matches on `agent` and `tool` plus generic conditions over dot paths in `args` and `context`. The Node and the Python package read a policy in the same way.
 
+For rules to copy, see the [ten recipes](policy-recipes.md).
+
 ```yaml
 version: 1
 defaults:
