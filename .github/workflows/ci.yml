@@ -71,6 +71,11 @@ jobs:
           cd packages/sdk-python
           python -m pip install -e ".[dev]"
 
+      - name: Check the types of the Python SDK
+        run: |
+          cd packages/sdk-python
+          python -m mypy src
+
       - name: Run Python SDK tests
         run: |
           cd packages/sdk-python
