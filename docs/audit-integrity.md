@@ -62,7 +62,7 @@ npx @enforra/cli audit verify
 npx @enforra/cli audit verify --json
 ```
 
-Both commands exit with 0 for a valid log and 1 for an invalid or missing log. With `--json`, read the single object on stdout even when the exit code is 1. For example, a missing log produces:
+Both commands exit with 0 for a valid log and 1 for an invalid, empty or missing log. With `--json`, read the single object on stdout even when the exit code is 1. For example, a missing log produces:
 
 ```json
 { "valid": false, "eventsChecked": 0, "reason": "Audit log not found" }

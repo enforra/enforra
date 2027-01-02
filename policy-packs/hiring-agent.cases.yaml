@@ -1,0 +1,90 @@
+version: 1
+cases:
+  - name: reading an application is logged
+    input:
+      agent: hiring-agent
+      tool: hiring.read_application
+      args:
+        application_id: A-1
+    expect:
+      decision: log_only
+      matchedPolicyId: log-application-read
+
+  - name: writing a summary is allowed
+    input:
+      agent: hiring-agent
+      tool: hiring.write_summary
+      args:
+        application_id: A-1
+    expect:
+      decision: allow
+      matchedPolicyId: allow-application-summary
+
+  - name: inviting an applicant needs approval
+    input:
+      agent: hiring-agent
+      tool: hiring.invite
+      args:
+        application_id: A-1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-invitation
+
+  - name: a high score cannot authorize an invitation
+    input:
+      agent: hiring-agent
+      tool: hiring.invite
+      args:
+        application_id: A-1
+        score: 100
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-invitation
+
+  - name: rejecting an applicant needs approval
+    input:
+      agent: hiring-agent
+      tool: hiring.reject
+      args:
+        application_id: A-1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-rejection
+
+  - name: a low score cannot authorize a rejection
+    input:
+      agent: hiring-agent
+      tool: hiring.reject
+      args:
+        application_id: A-1
+        score: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-rejection
+
+  - name: exporting applications is blocked
+    input:
+      agent: hiring-agent
+      tool: hiring.export_applications
+      args: {}
+    expect:
+      decision: block
+      matchedPolicyId: block-application-export
+
+  - name: deleting an application is blocked by default
+    input:
+      agent: hiring-agent
+      tool: hiring.delete_application
+      args:
+        application_id: A-1
+    expect:
+      decision: block
+
+  - name: another agent cannot use the summary rule
+    input:
+      agent: other-agent
+      tool: hiring.write_summary
+      args:
+        application_id: A-1
+    expect:
+      decision: block

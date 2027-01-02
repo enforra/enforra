@@ -35,9 +35,9 @@ policies:
     decision: require_approval
 ```
 
-Then ask Enforra before every tool call:
+Then ask Enforra before every tool call. Save this as `agent.mjs` and run `node agent.mjs`:
 
-```ts
+```js
 import { createEnforraClient } from "@enforra/sdk-node";
 
 const enforra = await createEnforraClient({
@@ -59,12 +59,12 @@ console.log(result.decision, result.executed); // allow true
 
 ### Hash-Chain Audit
 
-For tamper-evident local audit logs:
+For tamper-evident local audit logs. Start with a new file: Enforra does not add a hash chain to a log that already has events without one, and then no tool runs.
 
-```ts
+```js
 const enforra = await createEnforraClient({
-  policyPath,
-  auditPath,
+  policyPath: "./policy.yaml",
+  auditPath: ".enforra/audit-chain.jsonl",
   auditIntegrity: "hash_chain"
 });
 ```

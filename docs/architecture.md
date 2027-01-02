@@ -13,6 +13,7 @@ The customer application owns the agent, the tools, and the actual execution cal
 - `@enforra/cli`: starts a project, tests policies, reads the audit log and compares tools.
 - `@enforra/policy-simulator`: runs the test cases of a policy. The CLI uses it.
 - `@enforra/command-guard`: says what a shell command does, and how risky it is.
+- `@enforra/model-switch`: a tool of its own, without any policy. It plays saved runs of an n8n agent with another model and shows what is different.
 - `@enforra/drift-core`: notices when the tools of an agent have changed.
 - `enforra` for Python: does what `@enforra/sdk-node` does, without Node.js.
 

@@ -1,0 +1,41 @@
+# A person decides whom to invite or reject. A model's score cannot authorize either action.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-application-read
+    description: Reading an application is allowed and logged
+    match:
+      agent: hiring-agent
+      tool: hiring.read_application
+    decision: log_only
+
+  - id: allow-application-summary
+    description: The agent may write a summary of an application
+    match:
+      agent: hiring-agent
+      tool: hiring.write_summary
+    decision: allow
+
+  - id: approve-invitation
+    description: A person checks before an invitation is sent
+    match:
+      agent: hiring-agent
+      tool: hiring.invite
+    decision: require_approval
+
+  - id: approve-rejection
+    description: A person checks before an application is rejected
+    match:
+      agent: hiring-agent
+      tool: hiring.reject
+    decision: require_approval
+
+  - id: block-application-export
+    description: The agent cannot export applications
+    match:
+      agent: hiring-agent
+      tool: hiring.export_applications
+    decision: block

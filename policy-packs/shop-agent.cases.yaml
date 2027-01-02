@@ -1,0 +1,145 @@
+version: 1
+cases:
+  - name: looking up an order is logged
+    input:
+      agent: shop-agent
+      tool: shop.get_order
+      args:
+        order_id: O-1
+    expect:
+      decision: log_only
+      matchedPolicyId: log-order-read
+
+  - name: a discount of 10 percent is allowed
+    input:
+      agent: shop-agent
+      tool: shop.create_discount
+      args:
+        percent: 10
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-discount
+
+  - name: a discount of 11 percent needs approval
+    input:
+      agent: shop-agent
+      tool: shop.create_discount
+      args:
+        percent: 11
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-discounts
+
+  - name: a discount of 0 percent needs approval
+    input:
+      agent: shop-agent
+      tool: shop.create_discount
+      args:
+        percent: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-discounts
+
+  - name: a negative discount needs approval
+    input:
+      agent: shop-agent
+      tool: shop.create_discount
+      args:
+        percent: -5
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-discounts
+
+  - name: a discount as a text needs approval
+    input:
+      agent: shop-agent
+      tool: shop.create_discount
+      args:
+        percent: "5"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-discounts
+
+  - name: a discount without a number needs approval
+    input:
+      agent: shop-agent
+      tool: shop.create_discount
+      args:
+        code: SPRING
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-discounts
+
+  - name: a new price needs approval
+    input:
+      agent: shop-agent
+      tool: shop.change_price
+      args:
+        product_id: P-1
+        price: 9
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-price-change
+
+  - name: cancelling an order that has not left is allowed
+    input:
+      agent: shop-agent
+      tool: shop.cancel_order
+      args:
+        order_id: O-1
+      context:
+        order_is_sent: false
+    expect:
+      decision: allow
+      matchedPolicyId: allow-cancel-before-sending
+
+  - name: cancelling an order that has left needs approval
+    input:
+      agent: shop-agent
+      tool: shop.cancel_order
+      args:
+        order_id: O-1
+      context:
+        order_is_sent: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-cancellations
+
+  - name: cancelling needs approval when the application does not say whether the parcel has left
+    input:
+      agent: shop-agent
+      tool: shop.cancel_order
+      args:
+        order_id: O-1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-cancellations
+
+  - name: the model cannot claim that the parcel has not left
+    input:
+      agent: shop-agent
+      tool: shop.cancel_order
+      args:
+        order_id: O-1
+        order_is_sent: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-cancellations
+
+  - name: removing a product needs approval
+    input:
+      agent: shop-agent
+      tool: shop.remove_product
+      args:
+        product_id: P-1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-product-removal
+
+  - name: any other tool is blocked
+    input:
+      agent: shop-agent
+      tool: shop.export_customers
+      args: {}
+    expect:
+      decision: block

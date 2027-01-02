@@ -8,7 +8,11 @@ export function describeError(error: unknown): string {
   const lines = issues
     .filter(isIssue)
     .map(({ path, message }) => `  ${formatPath(path)}: ${message}`);
-  return lines.length === 0 ? error.message : ["The file has mistakes:", ...lines].join("\n");
+  const file = "file" in error && typeof error.file === "string" ? error.file : null;
+  if (lines.length > 0) return [`${file ?? "The file"} has mistakes:`, ...lines].join("\n");
+  if (file && "code" in error && error.code === "ENOENT")
+    return `There is no file ${file}. "npx @enforra/cli init" makes a policy and its test cases, and --policy and --cases name others.`;
+  return file && !error.message.includes(file) ? `${file}: ${error.message}` : error.message;
 }
 
 function isIssue(issue: unknown): issue is { path: unknown[]; message: string } {

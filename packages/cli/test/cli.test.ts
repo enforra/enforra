@@ -254,7 +254,7 @@ policies:
     expect(exitCode).toBe(1);
     expect(output.lines).toEqual([]);
     expect(output.errors.join("\n").split("\n")).toEqual([
-      "The file has mistakes:",
+      expect.stringMatching(/enforra\.yaml has mistakes:$/),
       '  policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all',
       '  policies[0].conditions[0].field: field must start with "args." or "context.", received "amount"',
       expect.stringMatching(/^ {2}policies\[0\]\.conditions\[1\]\.operator: .*expected one of "eq"/)
@@ -624,6 +624,59 @@ policies:
     expect(output.text).toContain("Top tools:\nrefunds.create: 3");
     expect(output.json.calls).toMatchObject({ total: 3, allow: 2, block: 1, failed: 1 });
     expect(output.json.summary).toMatchObject({ total: 5, allow: 4, block: 1 });
+  });
+
+  it("report says which rules decided, and how many calls no rule knew", async () => {
+    const small = { decision: "allow", matchedPolicyId: "small|refunds" };
+    const large = { decision: "block", matched_policy_id: "large-refunds", status: "blocked" };
+    const unknown = { decision: "block", matchedPolicyId: undefined, status: "blocked" };
+    const output = await reportOf([
+      auditEvent({ ...small, status: "decision_logged" }),
+      auditEvent({ ...small, status: "executed" }),
+      auditEvent({ ...small, status: "decision_logged" }),
+      auditEvent({ ...small, status: "executed" }),
+      auditEvent({ ...large, matchedPolicyId: undefined }),
+      auditEvent(unknown)
+    ]);
+
+    expect(output.text).toContain(
+      "Top rules:\nsmall|refunds: 2\nlarge-refunds: 1\nno rule, the default decided: 1\n\n"
+    );
+    expect(output.markdown).toContain(
+      [
+        "## Top Rules",
+        "",
+        "| Rule | Count |",
+        "| --- | ---: |",
+        "| `small\\|refunds` | 2 |",
+        "| `large-refunds` | 1 |",
+        "| no rule, the default decided | 1 |",
+        "",
+        ""
+      ].join("\n")
+    );
+    expect(output.json.calls).toMatchObject({
+      total: 4,
+      rules: { "small|refunds": 2, "large-refunds": 1 },
+      withoutRule: 1
+    });
+  });
+
+  it("report about a log without any rule", async () => {
+    const output = await reportOf([auditEvent({ matchedPolicyId: undefined })]);
+
+    expect(output.text).toContain("Top rules:\nno rule, the default decided: 1\n\n");
+    expect(output.markdown).toContain(
+      "| Rule | Count |\n| --- | ---: |\n| no rule, the default decided | 1 |\n\n"
+    );
+    expect(output.json.calls).toMatchObject({ rules: {}, withoutRule: 1 });
+  });
+
+  it("report about an empty log has no rules", async () => {
+    const output = await reportOf([]);
+
+    expect(output.text).toContain("Top rules:\n(none)\n\n");
+    expect(output.markdown).toContain("## Top Rules\n\n(none)\n\n");
   });
 
   it("report counts a call whose first event is missing", async () => {

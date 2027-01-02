@@ -1,0 +1,49 @@
+name: model-switch in a real n8n
+
+on:
+  pull_request:
+    paths:
+      - packages/model-switch/**
+      - .github/workflows/model-switch-n8n.yml
+  schedule:
+    # Once a week, so that we hear about it when a new n8n saves its runs in another way.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  n8n:
+    name: n8n ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [latest, "2"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The version stands in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the tool
+        run: pnpm --filter @enforra/model-switch build
+
+      - name: Save and replay the runs of four agents
+        working-directory: packages/model-switch
+        run: pnpm exec tsx test/n8n/run.ts n8nio/n8n:${{ matrix.version }}
