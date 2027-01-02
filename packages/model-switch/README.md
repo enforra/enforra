@@ -51,7 +51,8 @@ You see the result at once, and `report.html` shows both sides of each run. It f
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `--tries 3`              | How often to ask for each run. A model does not always do the same, and the report says how often something came up.   |
 | `--from gpt-4o`          | Also asks the old model again. What it does differently itself is then marked, and does not count against the new one. |
-| `--limit 10`             | Only the newest runs of the file.                                                                                      |
+| `--only "angry"`         | Only runs whose last question contains this text, ignoring case. No matches means exit code 2 and no model calls.      |
+| `--limit 10`             | Take the first runs in file order after applying `--only`, if given.                                                   |
 | `--report report.html`   | Another name for the report.                                                                                           |
 | `--base-url https://...` | Something that speaks like OpenAI, such as Azure: `https://your-name.openai.azure.com/openai/v1`                       |
 
