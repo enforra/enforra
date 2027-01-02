@@ -53,6 +53,7 @@ All arguments are keyword arguments. The client needs either `policy_path` or `p
 - `policy`: the rules themselves, as a dict or as a text in YAML, for example when they come from a database or a test. They are checked like those of a file, and copied: a change to the dict later does not reach the client. `client.policy_path` is then `None`.
 - `audit_path`: path of the JSONL audit log. Optional. Defaults to `.enforra/audit.jsonl`.
 - `agent`: name of the agent. Optional. It is the agent for every call that names none itself.
+- `audit_integrity`: `"none"`, which is the default, or `"hash_chain"`. Then every event in the audit log also holds the hash of the one before it, so that a later change shows. Start with a new log file. [Audit integrity](audit-integrity.md) explains it.
 
 ```python
 refunds_only = EnforraClient(
@@ -243,6 +244,25 @@ A `KeyboardInterrupt` or another error that is no `Exception`, such as the `Canc
 **No agent is named.** When neither the client nor the call has an `agent`, `run_tool` raises a `ValueError`: `agent must be provided on the client or per run_tool call`. The policy is not evaluated, and the handler does not run.
 
 **The handler is an `async` function.** `run_tool` does not wait for it. It gives a `RuntimeWarning`, and the tool only runs when you await `result.result`. The audit log cannot say how it ended. Use [`arun_tool`](#arun_tool), which waits. In a program without a running event loop, `asyncio.run(...)` inside the handler helps too. Inside an agent a loop is often running, and then it ends with `asyncio.run() cannot be called from a running event loop`.
+
+## `verify_audit_log`
+
+```python
+from enforra import verify_audit_log
+
+result = verify_audit_log(".enforra/audit.jsonl")
+print(result.valid, result.events_checked, result.first_invalid_line, result.reason)
+# False 3 4 audit event hash mismatch
+```
+
+Checks a log that was written with `audit_integrity="hash_chain"`, by Python or by Node.js. It raises no error: for a file that is not there, `valid` is `False` and `reason` says why.
+
+- `valid`: whether the chain is whole.
+- `events_checked`: how many events are in order. With a fault, these are the events before it.
+- `first_invalid_line`: the first line that is wrong, counted from 1 without empty lines. `None` when there is none.
+- `reason`: what is wrong, or `None`.
+
+Events that somebody cut off at the end do not show, because what is left is still a whole chain.
 
 ## Observe mode
 
