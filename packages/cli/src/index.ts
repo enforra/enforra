@@ -548,6 +548,7 @@ function formatAuditReportText(report: AuditReport): string {
 
   lines.push("", "Top agents:", ...formatCountLines(report.calls.agents));
   lines.push("", "Top tools:", ...formatCountLines(report.calls.tools));
+  lines.push("", "Top rules:", ...formatRuleLines(report.calls));
   lines.push("", "Blocked actions:", ...formatActionLines(blockedEvents(report)));
   lines.push("", "Approval required:", ...formatActionLines(approvalRequiredEvents(report)));
 
@@ -599,6 +600,10 @@ function formatAuditReportMarkdown(report: AuditReport): string {
     "",
     ...formatMarkdownCountLines(report.calls.tools, "Tool"),
     "",
+    "## Top Rules",
+    "",
+    ...formatMarkdownRuleLines(report.calls),
+    "",
     "## Blocked Actions",
     "",
     ...formatMarkdownActionLines(blockedEvents(report)),
@@ -630,17 +635,41 @@ function formatCountLines(counts: Record<string, number>): string[] {
   return entries.map(([name, count]) => `${name}: ${count}`);
 }
 
-function formatMarkdownCountLines(counts: Record<string, number>, label: string): string[] {
-  const entries = Object.entries(counts);
-  if (entries.length === 0) {
+const withoutRuleLabel = "no rule, the default decided";
+
+function formatRuleLines({ rules, withoutRule }: CallSummary): string[] {
+  const last = withoutRule > 0 ? [`${withoutRuleLabel}: ${withoutRule}`] : [];
+  return Object.keys(rules).length === 0 && withoutRule > 0
+    ? last
+    : [...formatCountLines(rules), ...last];
+}
+
+/** The names of rules are written as code, so this line cannot be one of them. */
+function formatMarkdownRuleLines({ rules, withoutRule }: CallSummary): string[] {
+  if (Object.keys(rules).length === 0 && withoutRule === 0) {
     return ["(none)"];
   }
 
   return [
-    `| ${label} | Count |`,
+    "| Rule | Count |",
     "| --- | ---: |",
-    ...entries.map(([name, count]) => `| ${asCode(name).replaceAll("|", "\\|")} | ${count} |`)
+    ...formatMarkdownCountRows(rules),
+    ...(withoutRule > 0 ? [`| ${withoutRuleLabel} | ${withoutRule} |`] : [])
   ];
+}
+
+function formatMarkdownCountLines(counts: Record<string, number>, label: string): string[] {
+  if (Object.keys(counts).length === 0) {
+    return ["(none)"];
+  }
+
+  return [`| ${label} | Count |`, "| --- | ---: |", ...formatMarkdownCountRows(counts)];
+}
+
+function formatMarkdownCountRows(counts: Record<string, number>): string[] {
+  return Object.entries(counts).map(
+    ([name, count]) => `| ${asCode(name).replaceAll("|", "\\|")} | ${count} |`
+  );
 }
 
 function formatActionLines(events: SafeAuditEvent[]): string[] {

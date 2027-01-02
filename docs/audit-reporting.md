@@ -47,7 +47,16 @@ CSV output has one line for each event, under the header `timestamp,agent,tool,d
 
 A tool call that runs writes two events: one before the tool runs, and one afterwards. A call that is blocked or waits for approval writes one. The report counts calls. Only `Total events` counts the lines of the log.
 
-In JSON, `calls` has these numbers. `summary`, `agents`, `tools` and `decisions` count events.
+`Top rules` says which rules decided, and how many calls no rule knew. So you see which rule asks a person most often, and whether a rule is missing:
+
+```text
+Top rules:
+allow-small-refunds: 41
+approve-medium-refunds: 7
+no rule, the default decided: 3
+```
+
+In JSON, `calls` has these numbers. There, `calls.rules` has the rules, and `calls.withoutRule` the calls without one. `summary`, `agents`, `tools` and `decisions` count events.
 
 ## Observe Mode
 
