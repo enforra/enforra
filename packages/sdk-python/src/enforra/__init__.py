@@ -1,3 +1,10 @@
-from .client import EnforraClient, ToolExecutionResult
+from .client import EnforraClient, ToolCallStopped, ToolExecutionResult
+from .integrity import AuditVerificationResult, verify_audit_log
 
-__all__ = ["EnforraClient", "ToolExecutionResult"]
+__all__ = [
+    "AuditVerificationResult",
+    "EnforraClient",
+    "ToolCallStopped",
+    "ToolExecutionResult",
+    "verify_audit_log",
+]

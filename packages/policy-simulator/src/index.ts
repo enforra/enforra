@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import YAML from "yaml";
 import { z } from "zod";
 import {
+  describeError,
   evaluatePolicy,
   evaluatePolicyWithTrace,
   loadPolicyFile,
@@ -83,9 +84,15 @@ const policyCasesFileSchema = z
   })
   .strict();
 
+/** An error says which file it is about, and every mistake in it on a line of its own. */
 export async function loadPolicyCasesFile(path: string): Promise<PolicyCasesFile> {
   const source = await readFile(path, "utf8");
-  return parsePolicyCasesYaml(source);
+  try {
+    return parsePolicyCasesYaml(source);
+  } catch (error) {
+    // Without `cause`, as in `loadPolicyFile`.
+    throw new Error(describeError(error, path));
+  }
 }
 
 export function parsePolicyCasesYaml(source: string): PolicyCasesFile {
@@ -99,11 +106,18 @@ export async function runPolicyTestsFromFiles(
   options: RunPolicyTestsOptions = {}
 ): Promise<PolicyTestRunResult> {
   const [policyFile, casesFile] = await Promise.all([
-    loadPolicyFile(policyPath),
-    loadPolicyCasesFile(casesPath)
+    naming(policyPath, loadPolicyFile(policyPath)),
+    naming(casesPath, loadPolicyCasesFile(casesPath))
   ]);
 
   return runPolicyTests(policyFile, casesFile, options);
+}
+
+/** Two files are read. When one cannot be read at all, the error says in `file` which of them it is about. */
+async function naming<T>(file: string, loaded: Promise<T>): Promise<T> {
+  return loaded.catch((error: unknown) => {
+    throw error instanceof Error ? Object.assign(error, { file }) : error;
+  });
 }
 
 export function runPolicyTests(

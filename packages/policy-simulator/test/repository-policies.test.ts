@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePolicyYaml } from "@enforra/policy-core";
 import { describe, expect, it } from "vitest";
-import { runPolicyTestsFromFiles } from "../src/index.js";
+import { parsePolicyCasesYaml, runPolicyTests, runPolicyTestsFromFiles } from "../src/index.js";
 
 // What people copy out of this repository has to load, and to decide what its description says.
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -80,6 +80,41 @@ describe("policies in the documents", () => {
 
   it.each(printed)("%s shows one that loads", (_path, source) => {
     expect(() => parsePolicyYaml(source)).not.toThrow();
+  });
+});
+
+describe("docs/policy-recipes.md", () => {
+  const recipes = readFileSync(join(root, "docs/policy-recipes.md"), "utf8")
+    .split(/^## /m)
+    .slice(1)
+    .map((recipe): [string, string[]] => [
+      recipe.slice(0, recipe.indexOf("\n")),
+      [...recipe.matchAll(/^```yaml\n([\s\S]*?)^```/gm)].map(([, source = ""]) =>
+        source.startsWith("version: 1") ? source : `version: 1\n${source}`
+      )
+    ]);
+
+  it("has ten recipes", () => {
+    expect(recipes).toHaveLength(10);
+  });
+
+  it.each(recipes)("%s", (_title, blocks) => {
+    expect(blocks).toHaveLength(2);
+    const [policy = "", cases = ""] = blocks;
+    const { results, untestedPolicyIds } = runPolicyTests(
+      parsePolicyYaml(policy),
+      parsePolicyCasesYaml(cases)
+    );
+
+    expect(
+      results.flatMap(({ name, errors }) => errors.map((error) => `${name}: ${error}`))
+    ).toEqual([]);
+    // In one recipe, a rule is switched off by another one. That is the point of it.
+    expect(untestedPolicyIds.filter((id) => id !== "allow-emails")).toEqual([]);
+    // One call that the rules are about, and one that ends in another way.
+    expect(
+      new Set(results.map(({ actualMatchedPolicyId }) => actualMatchedPolicyId)).size
+    ).toBeGreaterThan(1);
   });
 });
 

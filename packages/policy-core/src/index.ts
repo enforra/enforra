@@ -1,6 +1,9 @@
 import { readFile } from "node:fs/promises";
 import YAML from "yaml";
 import { z } from "zod";
+import { describeError } from "./errors.js";
+
+export { describeError };
 
 const decisions = ["allow", "block", "require_approval", "log_only"] as const;
 const operators = [
@@ -12,6 +15,8 @@ const operators = [
   "lte",
   "contains",
   "not_contains",
+  "starts_with",
+  "ends_with",
   "includes",
   "not_includes"
 ] as const;
@@ -112,7 +117,12 @@ export interface PolicyFile {
 /** In a match, "*" stands for every agent or every tool. */
 const ANY_NAME = "*";
 const numericOperators: ReadonlySet<ConditionOperator> = new Set(["gt", "gte", "lt", "lte"]);
-const textOperators: ReadonlySet<ConditionOperator> = new Set(["contains", "not_contains"]);
+const textOperators: ReadonlySet<ConditionOperator> = new Set([
+  "contains",
+  "not_contains",
+  "starts_with",
+  "ends_with"
+]);
 
 // A rule that can never match is worse than an error: a block rule would quietly not block. So whatever cannot work is
 // refused here, when the policy is loaded.
@@ -229,9 +239,15 @@ const policyFileSchema = z
   })
   .strict();
 
+/** An error says which file it is about, and every mistake in it on a line of its own. */
 export async function loadPolicyFile(path: string): Promise<PolicyFile> {
   const source = await readFile(path, "utf8");
-  return parsePolicyYaml(source);
+  try {
+    return parsePolicyYaml(source);
+  } catch (error) {
+    // Without `cause`: Node.js prints that too, and then the raw data is back.
+    throw new Error(describeError(error, path));
+  }
 }
 
 export function parsePolicyYaml(source: string): PolicyFile {
@@ -602,6 +618,10 @@ function evaluateCondition(
       return typeof actual === "string" && actual.includes(String(condition.value));
     case "not_contains":
       return typeof actual === "string" && !actual.includes(String(condition.value));
+    case "starts_with":
+      return typeof actual === "string" && actual.startsWith(String(condition.value));
+    case "ends_with":
+      return typeof actual === "string" && actual.endsWith(String(condition.value));
     case "includes":
       return Array.isArray(actual) && actual.includes(condition.value);
     case "not_includes":

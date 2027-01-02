@@ -50,6 +50,8 @@ jobs:
           - templates/vercel-ai-sdk-agent
           - examples/integrations/mcp-node
           - examples/integrations/vercel-ai-sdk-node
+          - examples/integrations/langgraph-node
+          - examples/integrations/openai-agents-node
 
     steps:
       - name: Checkout
@@ -82,13 +84,21 @@ jobs:
             program: agent.py
           - folder: templates/langgraph-agent
             program: agent.py
+          - folder: examples/integrations/agno-python
+            program: example.py
           - folder: examples/integrations/autogen-python
             program: example.py
           - folder: examples/integrations/crewai-python
             program: example.py
+          - folder: examples/integrations/haystack-python
+            program: example.py
           - folder: examples/integrations/langgraph-python
             program: example.py
+          - folder: examples/integrations/llamaindex-python
+            program: example.py
           - folder: examples/integrations/openai-agents-python
+            program: example.py
+          - folder: examples/integrations/smolagents-python
             program: example.py
 
     steps:
@@ -96,7 +106,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 

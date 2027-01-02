@@ -66,17 +66,82 @@ print(result.decision, result.executed)  # require_approval False
 
 For every argument and every field of the result, see the [Python SDK reference](https://github.com/enforra/enforra/blob/main/docs/sdk-reference-python.md).
 
+## One line for each tool
+
+From version 0.6.0. With the decorator, you do not write the arguments down a second time. The rules see all of them by their names, also those with a default value:
+
+```python
+from enforra import ToolCallStopped
+
+
+@client.tool("stripe.refund")
+def refund_customer(amount: float, customer_id: str) -> str:
+    return pay_back(amount, customer_id)
+
+
+try:
+    refund_customer(75, "cus_123")
+except ToolCallStopped as stopped:
+    print(stopped.call.decision, stopped.call.reason)  # require_approval matched policy approve-other-refunds
+```
+
+Without a name, as in `@client.tool()`, the rules know the tool by the name of the function.
+
+In an agent, the model has to read why nothing happened. So give it an answer in place of the exception:
+
+```python
+@client.tool("stripe.refund", when_stopped=lambda call: f"Stopped: {call.decision}, {call.reason}")
+def refund_customer(amount: float, customer_id: str) -> str:
+    return pay_back(amount, customer_id)
+```
+
+The decorator of your framework stands above this one. `async` functions and functions with `*args` or `**kwargs` are refused. A tool that needs `context` calls `run_tool`.
+
 ## Features
 
-- Load local YAML policies with `version: 1`
+- Load local YAML policies with `version: 1`, or give the client the rules as a dict or a text: `EnforraClient(policy={...})`
 - Evaluate `allow`, `block`, `require_approval`, and `log_only`
 - Support observe mode via `mode: observe` or `observe_only: true`
 - Write local JSONL audit events with redacted args and context
-- Provide a sync, typed `EnforraClient.run_tool(...)` API
+- Provide a typed `EnforraClient.run_tool(...)` API, and `arun_tool(...)` for tools that are `async` functions
 
 `run_tool` never raises an error of your tool. Look at `result.ok`, `result.executed` and `result.error`. If the audit log cannot be written, `result.audit_failed` is true. Together with `result.executed`, the tool has run all the same, so do not simply run it again.
 
 `run_tool` does not wait for async functions. With one, it warns, and the tool only runs when you await `result.result`.
+
+For a tool that is an `async` function, use `arun_tool`. It takes the same arguments and waits until the tool is done:
+
+```python
+result = await client.arun_tool(
+    tool_name="stripe.refund",
+    args={"amount": 20},
+    handler=lambda: pay_back(20),
+)
+```
+
+## Test a Policy
+
+Write down which decision you expect for which call, and try the policy with these cases. No tool runs, and Node.js is not needed:
+
+```bash
+python -m enforra test --policy policy.yaml --cases policy-cases.yaml
+```
+
+```yaml
+# policy-cases.yaml
+version: 1
+cases:
+  - name: small refund is allowed
+    input:
+      agent: support-agent
+      tool: stripe.refund
+      args:
+        amount: 20
+    expect:
+      decision: allow
+```
+
+The command ends with 0 when all cases pass, and with 1 when a case fails or a file has a mistake. So it can stop a build in CI. [Policy testing](https://github.com/enforra/enforra/blob/main/docs/policy-testing.md) explains the file with the cases and the output.
 
 ## Supported Policy Fields
 
@@ -102,6 +167,7 @@ A policy with a misspelled or unknown field does not load. See [the policy langu
 - `lt`
 - `lte`
 - `contains` and `not_contains`, for a part of a text
+- `starts_with` and `ends_with`, for its start and its end
 - `includes` and `not_includes`, for an entry of a list
 
 Conditions can be expressed as:
@@ -125,5 +191,6 @@ decision of `allow`. The audit log includes:
 ## Development
 
 ```bash
+python3 -m mypy src
 python3 -m pytest
 ```

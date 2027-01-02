@@ -19,7 +19,13 @@ describe.each(["text", "markdown"])("a name from somebody else in a report as %s
   });
 
   it("cannot forge a line of an audit report", async () => {
-    const event = { agent: forged, tool: "t", decision: "block", reason: "x\nBlocked: 0" };
+    const event = {
+      agent: forged,
+      tool: "t",
+      decision: "block",
+      reason: "x\nBlocked: 0",
+      matchedPolicyId: "rule\nBlocked: 0"
+    };
     const lines = await run(["report", "--format", format], {
       "audit.jsonl": `${JSON.stringify({ id: "1", timestamp: "2026-01-01T00:00:00Z", ...event })}\n`
     });

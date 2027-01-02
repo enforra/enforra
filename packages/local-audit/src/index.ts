@@ -112,18 +112,17 @@ export function createLocalAuditLogger(
 
       // Node.js writes an event of more than half a megabyte in several pieces, and two tool calls at the same time
       // would mix them. In a hash chain, both would also name the same event before them.
-      return oneAfterTheOther(path, async () =>
-        writeEvent(
-          path,
-          integrity === "none" ? auditEventBase : await addHashChainIntegrity(path, auditEventBase)
-        )
+      return oneAfterTheOther(path, () =>
+        integrity === "none"
+          ? writeEvent(path, auditEventBase)
+          : addToHashChain(path, auditEventBase)
       );
     }
   };
 }
 
-async function writeEvent(path: string, event: AuditEvent): Promise<AuditEvent> {
-  await appendFile(path, `${JSON.stringify(event)}\n`, "utf8");
+async function writeEvent(path: string, event: AuditEvent, before = ""): Promise<AuditEvent> {
+  await appendFile(path, `${before}${JSON.stringify(event)}\n`, "utf8");
   return event;
 }
 
@@ -157,6 +156,10 @@ export async function verifyAuditLog(path: string): Promise<AuditVerificationRes
   }
 
   const lines = contents.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length === 0) {
+    // Somebody who empties a log must not get a log without a fault.
+    return { valid: false, eventsChecked: 0, reason: "audit log is empty" };
+  }
   let previousHash: string | null = null;
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -224,25 +227,26 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function addHashChainIntegrity(path: string, event: AuditEvent): Promise<AuditEvent> {
+async function addToHashChain(path: string, event: AuditEvent): Promise<AuditEvent> {
+  const last = await readLastLine(path);
   const integrity = {
     algorithm: "sha256",
     version: 2,
-    previousHash: await readLastIntegrityHash(path)
+    previousHash: last && integrityHashOf(last.text, path)
   } as const;
 
-  return { ...event, integrity: { ...integrity, hash: computeAuditHash(event, integrity) } };
+  return writeEvent(
+    path,
+    { ...event, integrity: { ...integrity, hash: computeAuditHash(event, integrity) } },
+    // An editor can take the last line break away. Then the new event would stand on the same line as the last one.
+    last && !last.endsWithLineBreak ? "\n" : ""
+  );
 }
 
-async function readLastIntegrityHash(path: string): Promise<string | null> {
-  const lastLine = await readLastLine(path);
-  if (lastLine === null) {
-    return null;
-  }
-
+function integrityHashOf(line: string, path: string): string {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(lastLine);
+    parsed = JSON.parse(line);
   } catch {
     throw new Error(
       `the last line of ${path} is not a complete audit event. Move this file away, and a new one begins`
@@ -261,7 +265,9 @@ const TAIL_BYTES = 64 * 1024;
 const NEWLINE = 0x0a;
 
 /** Reads from the end, so that a long log does not make every tool call slower. Null when there is no event yet. */
-async function readLastLine(path: string): Promise<string | null> {
+async function readLastLine(
+  path: string
+): Promise<{ text: string; endsWithLineBreak: boolean } | null> {
   let file;
   try {
     file = await open(path, "r");
@@ -285,7 +291,10 @@ async function readLastLine(path: string): Promise<string | null> {
       }
       const start = tail.lastIndexOf(NEWLINE, end - 1) + 1;
       if (end > 0 && (start > 0 || length === size)) {
-        return tail.toString("utf8", start, end);
+        return {
+          text: tail.toString("utf8", start, end),
+          endsWithLineBreak: tail[tail.length - 1] === NEWLINE
+        };
       }
       if (length === size) {
         return null;

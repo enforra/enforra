@@ -1296,5 +1296,606 @@
       }
     },
     "expect": "refused"
+  },
+  {
+    "name": "two rules fit, so the first one in the file decides",
+    "policy": "version: 1\npolicies:\n  - {id: first, match: {tool: t}, decision: block}\n  - {id: second, match: {tool: t}, decision: allow}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "first"
+    }
+  },
+  {
+    "name": "a rule with a priority comes before one without, although it stands below it",
+    "policy": "version: 1\npolicies:\n  - {id: without, match: {tool: t}, decision: allow}\n  - {id: with, match: {tool: t}, priority: 5, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "with"
+    }
+  },
+  {
+    "name": "priority 1 comes before priority 2, although it stands below it",
+    "policy": "version: 1\npolicies:\n  - {id: two, match: {tool: t}, priority: 2, decision: allow}\n  - {id: one, match: {tool: t}, priority: 1, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "one"
+    }
+  },
+  {
+    "name": "priority 2 comes before priority 10, as numbers and not as texts",
+    "policy": "version: 1\npolicies:\n  - {id: ten, match: {tool: t}, priority: 10, decision: allow}\n  - {id: two, match: {tool: t}, priority: 2, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "two"
+    }
+  },
+  {
+    "name": "with the same priority, the first one in the file decides",
+    "policy": "version: 1\npolicies:\n  - {id: first, match: {tool: t}, priority: 1, decision: block}\n  - {id: second, match: {tool: t}, priority: 1, decision: allow}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "first"
+    }
+  },
+  {
+    "name": "a rule with a priority that does not fit leaves the decision to the next one",
+    "policy": "version: 1\npolicies:\n  - {id: other, match: {tool: u}, priority: 1, decision: allow}\n  - {id: rule, match: {tool: t}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "all: every condition is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "EUR"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "all: one condition is not met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "USD"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "any: one condition is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {any: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 5,
+        "currency": "EUR"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "any: no condition is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {any: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 5,
+        "currency": "USD"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "all and any in one rule: both are met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}], any: [{field: args.urgent, operator: eq, value: true}, {field: args.manual, operator: eq, value: true}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "EUR",
+        "urgent": true
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "all and any in one rule: only all is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}], any: [{field: args.urgent, operator: eq, value: true}, {field: args.manual, operator: eq, value: true}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "EUR"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "all and any in one rule: only any is met",
+    "policy": "version: 1\ndefaults: {decision: allow}\npolicies:\n  - {id: rule, match: {tool: t}, conditions: {all: [{field: args.amount, operator: gt, value: 100}, {field: args.currency, operator: eq, value: EUR}], any: [{field: args.urgent, operator: eq, value: true}, {field: args.manual, operator: eq, value: true}]}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "amount": 200,
+        "currency": "USD",
+        "urgent": true
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "no rule fits, and without defaults the call is blocked",
+    "policy": "version: 1\npolicies:\n  - {id: other, match: {tool: u}, decision: allow}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "mode: observe: block becomes allow",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: rule, match: {tool: t}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "mode: observe: require_approval becomes allow",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: rule, match: {tool: t}, decision: require_approval}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "mode: observe: log_only stays",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: rule, match: {tool: t}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "log_only",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "mode: observe: the call that no rule fits becomes allow too",
+    "policy": "version: 1\nmode: observe\npolicies:\n  - {id: other, match: {tool: u}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "observe_only: true: block becomes allow",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: rule, match: {tool: t}, decision: block}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "observe_only: true: require_approval becomes allow",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: rule, match: {tool: t}, decision: require_approval}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "observe_only: true: log_only stays",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: rule, match: {tool: t}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "log_only",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "observe_only: true: the call that no rule fits becomes allow too",
+    "policy": "version: 1\nobserve_only: true\npolicies:\n  - {id: other, match: {tool: u}, decision: log_only}\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with finds the end of a text",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "ana@example.com"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "ends_with does not take a longer domain, where the text only stands in the middle",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "ana@example.com.else.example"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with looks at upper and lower case",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "ana@EXAMPLE.com"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with: the whole text counts as its end",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "@example.com"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "ends_with is never met by a list",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": ["ana@example.com"]
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with is never met by a number",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"5\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 15
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with is never met by a list, so a rule that blocks does not apply either",
+    "policy": "version: 1\ndefaults:\n  decision: allow\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \".env\"}\n    decision: block\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": ["src/.env"]
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with: nothing is there, so the condition is not met",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {}
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "ends_with with a number without quotes is refused",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: 5}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 15
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "starts_with finds the start of a text",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "https://example.com/news"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "starts_with does not take a longer domain",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "https://example.com.else.example/"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with does not take a text that stands later",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "https://else.example/?to=https://example.com/"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with looks at upper and lower case",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "HTTPS://example.com/news"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with is never met by a list",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": ["https://example.com/news"]
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with is never met by a number",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"1\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": 15
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with with true without quotes is refused",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: true}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "true"
+      }
+    },
+    "expect": "refused"
+  },
+  {
+    "name": "starts_with takes a special character as it stands there",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \".*\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "abc"
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "a start is not a place: starts_with does not resolve a path",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"src/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": "src/../.env"
+      }
+    },
+    "expect": {
+      "decision": "allow",
+      "matchedPolicyId": "rule"
+    }
+  },
+  {
+    "name": "ends_with is never met by null",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: ends_with, value: \"@example.com\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": null
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
+  },
+  {
+    "name": "starts_with is never met by null",
+    "policy": "version: 1\ndefaults:\n  decision: block\npolicies:\n  - id: rule\n    match: {tool: t}\n    conditions:\n      - {field: args.actual, operator: starts_with, value: \"https://example.com/\"}\n    decision: allow\n",
+    "call": {
+      "agent": "a",
+      "tool": "t",
+      "args": {
+        "actual": null
+      }
+    },
+    "expect": {
+      "decision": "block",
+      "matchedPolicyId": null
+    }
   }
 ]

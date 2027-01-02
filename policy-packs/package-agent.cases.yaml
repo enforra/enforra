@@ -1,0 +1,88 @@
+version: 1
+cases:
+  - name: searching for a package is written down
+    input:
+      agent: package-agent
+      tool: package.search
+      args:
+        query: requests
+    expect:
+      decision: log_only
+      matchedPolicyId: log-package-search
+
+  - name: a global install is blocked
+    input:
+      agent: package-agent
+      tool: package.install
+      args:
+        name: ruff
+        global: true
+    expect:
+      decision: block
+      matchedPolicyId: block-global-package-install
+
+  - name: a package in the lock file is allowed
+    input:
+      agent: package-agent
+      tool: package.install
+      args:
+        name: requests
+      context:
+        in_lockfile: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-lockfile-package-install
+
+  - name: an install not in the lock file needs approval
+    input:
+      agent: package-agent
+      tool: package.install
+      args:
+        name: reqeusts
+      context:
+        in_lockfile: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-package-install
+
+  - name: an install without any context needs approval
+    input:
+      agent: package-agent
+      tool: package.install
+      args:
+        name: requests
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-package-install
+
+  - name: in_lockfile as a quoted string still needs approval
+    input:
+      agent: package-agent
+      tool: package.install
+      args:
+        name: requests
+      context:
+        in_lockfile: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-package-install
+
+  - name: in_lockfile written by the model in args still needs approval
+    input:
+      agent: package-agent
+      tool: package.install
+      args:
+        name: requests
+        in_lockfile: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-package-install
+
+  - name: publishing a package is blocked by default
+    input:
+      agent: package-agent
+      tool: package.publish
+      args:
+        name: my-pkg
+    expect:
+      decision: block

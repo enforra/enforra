@@ -1,5 +1,105 @@
 # Changelog
 
+## A log in Python that shows later changes, and clearer mistakes — 2027-01-02
+
+`enforra` 0.7.0 for Python, `@enforra/cli` 0.10.1, `@enforra/policy-core` and `@enforra/policy-simulator` 0.4.3, `@enforra/sdk-node` 0.4.5, `@enforra/local-audit` 0.3.4
+
+- **Python, `EnforraClient(..., audit_integrity="hash_chain")`:** every event in the audit log holds the hash of the one before it, so a later change shows. `verify_audit_log(path)` checks a log and names the first wrong line. Python and Node.js can check the logs of each other (@yug2814).
+- **Node.js, a mistake in a policy:** `createEnforraClient` and the CLI name the file and every mistake in it, one on each line. Before, forty lines of raw data came out. `loadPolicyFile` throws an `Error` with this text now, and no longer a `ZodError`. `parsePolicyYaml` still has the `issues` (@yug2814).
+- **local-audit:** a log with a hash chain stays valid when an editor has taken away its last line break. Before, the next event was written on the same line (found by @yug2814).
+- **Examples** for LlamaIndex, Haystack, Agno and smolagents. Each one runs without an API key (@yug2814).
+- **A page with ten recipes:** [rules to copy](docs/policy-recipes.md) for the questions that everybody has, and a new rule set for agents that write on social media (@yug2814).
+
+## One line for each Python tool, and how a text starts or ends — 2027-01-02
+
+`enforra` 0.6.0 for Python, `@enforra/cli` 0.10.0, `@enforra/command-guard` 0.5.0, `@enforra/policy-core` and `@enforra/policy-simulator` 0.4.2, `@enforra/sdk-node` 0.4.4
+
+- **Python, `@client.tool("stripe.refund")`:** one line above a function, and every call of it is checked by your policy first. When the policy stops a call, the function does not run, and the caller gets a `ToolCallStopped` or the answer that you choose (@yug2814).
+- **Policies, `starts_with` and `ends_with`:** for example, a rule for everybody whose address ends with `@your-company.com`. In Node and in Python, with the same test cases. An older version refuses a policy with these two words, so install the new one first (@yug2814).
+- **cli, `report`:** `Top rules` says which rules decided, and how many calls no rule knew (@yug2814).
+- **command-guard knows `pip`, `uv`, `cargo`, `brew`, `apt`** and 15 more package managers. So a rule of yours can ask before an agent installs something (@Aishwari2).
+- **Nine new rule sets in `policy-packs`,** each with its test cases: for agents that do the accounts, answer tickets, hire, install packages, have a wallet, work with files, run a shop, manage servers, or call and text people (@Green-Skeleton, @Fl3xiGamer, @Aishwari2, @dhyabi2, @yug2814).
+- **A guide for trying a policy** before it stops anything (@sapeya-dev).
+
+## Claude, a whole MCP server at once, replay, and Windows — 2027-01-02
+
+`@enforra/model-switch` 0.1.5, `@enforra/mcp` 0.5.0, `@enforra/cli` 0.9.0, `@enforra/command-guard` 0.4.0
+
+All five by @sale7205.
+
+- **model-switch plays the runs with Claude, too:** `--to claude-sonnet-5-6` with `ANTHROPIC_API_KEY`. So far it has only been tried with made-up answers. If you try it with a real key, please tell us how it went.
+- **model-switch counts tokens:** one line under the summary compares how many the old and the new model needed for a run.
+- **mcp, `guardMcpServer`:** guards every tool of a server with one line, also the ones that are added or changed later. It works with versions 1 and 2 of the MCP SDK.
+- **cli, `replay`:** says which calls of your audit log another policy would have decided differently, before you use it. No tool runs, and nothing is written.
+- **command-guard knows Windows:** the common commands of `cmd` and PowerShell with their short names, such as `del`, `Remove-Item`, `iwr` and `iex`, also inside of `powershell -Command "..."`. What is hidden in Base64 stays hidden, and it says only that a shell runs.
+
+## model-switch 0.1.4 — 2027-01-02
+
+`@enforra/model-switch` 0.1.4
+
+- **Several workflows at once:** `save` takes `--workflow` more than once and puts the runs of all of them in one file. When a request fails, an earlier file stays as it was, and an empty `--workflow` is refused (@Fl3xiGamer).
+- **`check` with `--json`:** the result no longer replaces the report when both names lead to the same new file, for example through a link to the folder (@Fl3xiGamer).
+
+## Clearer messages, and model-switch 0.1.3 — 2027-01-02
+
+`@enforra/model-switch` 0.1.3, `@enforra/cli` 0.8.1, `@enforra/policy-simulator` 0.4.1, `@enforra/local-audit` 0.3.3, `@enforra/sdk-node` 0.4.3
+
+Somebody who had never seen the packages followed every guide from the first line to the last. What did not work, works now.
+
+- **model-switch:** `--only "angry"` tries only some of the saved runs again, `--json` writes the result for another program, and the report is dark when the computer is dark (all by @Fl3xiGamer).
+- **model-switch, exit code:** when runs could not be checked, for example because the key has run out, `check` ends with 2, as the guide says. It ended with 1, as if the model did something else.
+- **model-switch:** when nobody answers at the address of n8n, the message names the address. `--version` says the version.
+- **cli, `test`:** names the file that is missing or has the mistakes, and how to make a first one. With `--folder`, each mistake is on a line of its own again.
+- **local-audit and cli, `audit verify`:** an emptied log is not valid any more.
+- **sdk-node:** the guide says how to start the first example, and that a hash chain needs a new file.
+
+## model-switch 0.1.2 — 2027-01-02
+
+`@enforra/model-switch` 0.1.2
+
+- **The rules of `gpt-6-luna`:** with an older box of the model in n8n, it takes tools only when it does not think first, and then it takes a temperature, too. The report now names only the settings that really have to change, and no longer the temperature.
+- A model that refuses whatever it gets is reported as not checked, instead of being asked forever.
+- Every week, and with every change, a real n8n 3 and 2 run four agents whose saved runs the tool has to understand.
+
+## Python 0.5.0 and audit log 0.3.2 — 2027-01-02
+
+`enforra` 0.5.0 for Python, `@enforra/local-audit` 0.3.2
+
+- **The keys of twelve more services are hidden in the audit log,** in Node and in Python, among them npm, PyPI, Hugging Face, Notion, Shopify, Grafana and SendGrid, and the addresses of Slack webhooks (@yug2814). The CLI, the SDK and the MCP package take the new version when you install them again.
+- **`python -m enforra test --policy <file> --cases <file>`** tries a policy with a file of cases, with the same files and results as the CLI (@yug2814).
+- **Editors and type checkers see the types** of the Python package (@yug2814).
+
+## model-switch 0.1.1 — 2027-01-01, night
+
+`@enforra/model-switch` 0.1.1
+
+- **Version 3 of n8n's agent box,** which every new workflow gets, saves its steps in another order. 0.1.0 missed most of the tool calls of such an agent, so please use 0.1.1 for it. Tried with n8n 3.7 and 2.50, also in a loop and with a memory.
+- **Earlier tool calls in the memory** go along to the new model, as n8n does it.
+
+## model-switch 0.1.0 — 2027-01-01, night
+
+`@enforra/model-switch` 0.1.0, a new package
+
+- **What does your n8n agent do differently with another model?** It saves the last runs of an agent from n8n, plays them again with the new model, and shows which tools are called otherwise. No real tool is called. OpenAI switches off `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on January 14, 2027.
+
+## Python 0.4.0 — 2027-01-01, night
+
+`enforra` 0.4.0 for Python
+
+- **`EnforraClient.arun_tool`** is `run_tool` for tools that are `async` functions. It waits until the tool is done, so the result and the audit log say how it ended, also after a timeout (@yug2814). Until now, `run_tool` gave back something that had not run yet, and the log said `executed`.
+
+## Python 0.3.0 — 2027-01-01, night
+
+`enforra` 0.3.0 for Python
+
+- **`EnforraClient(policy=...)`** takes the rules themselves, as a dict or as a text in YAML, for example from a database or next to a test. They are checked like those of a file, and copied, so a later change to the dict does not reach the client (@yug2814).
+
+## CLI 0.8.0 — 2027-01-01, night
+
+`@enforra/cli` 0.8.0
+
+- **`test --folder <dir>` and `--junit <file>` work together:** one report with a suite for each policy. A policy without cases, a pair that cannot be read and an empty folder show up as failed tests (@nawazish2).
+
 ## CLI 0.7.0 — 2027-01-01, night
 
 `@enforra/cli` 0.7.0

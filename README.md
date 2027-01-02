@@ -15,6 +15,10 @@ git clone https://github.com/enforra/enforra &&
   npm install && node demo.js
 ```
 
+## Changing the model of an n8n agent?
+
+OpenAI switches off `gpt-4o` and `gpt-4.1` in its API on January 14, 2027. [**model-switch**](packages/model-switch/README.md) plays the last runs of your agent again with the new model, and shows what it does differently. No real tool is called, and you need no account.
+
 ## Works with
 
 Each example runs without an API key:
@@ -22,8 +26,14 @@ Each example runs without an API key:
 | Framework         | Language | Example                                                                                        |
 | :---------------- | :------- | :--------------------------------------------------------------------------------------------- |
 | LangGraph         | Python   | [Guardrails for LangGraph tools](examples/integrations/langgraph-python/README.md)             |
+| LangGraph.js      | Node.js  | [Guardrails for LangGraph.js tools](examples/integrations/langgraph-node/README.md)            |
 | OpenAI Agents SDK | Python   | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-python/README.md) |
+| OpenAI Agents SDK | Node.js  | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-node/README.md)   |
 | CrewAI            | Python   | [Guardrails for CrewAI tools](examples/integrations/crewai-python/README.md)                   |
+| LlamaIndex        | Python   | [Guardrails for LlamaIndex tools](examples/integrations/llamaindex-python/README.md)           |
+| Haystack          | Python   | [Guardrails for Haystack tools](examples/integrations/haystack-python/README.md)               |
+| Agno              | Python   | [Guardrails for Agno tools](examples/integrations/agno-python/README.md)                       |
+| smolagents        | Python   | [Guardrails for smolagents tools](examples/integrations/smolagents-python/README.md)           |
 | MCP               | Node.js  | [Guardrails for MCP tools](examples/integrations/mcp-node/README.md)                           |
 | Vercel AI SDK     | Node.js  | [Guardrails for Vercel AI SDK tools](examples/integrations/vercel-ai-sdk-node/README.md)       |
 | AutoGen           | Python   | [Guardrails for AutoGen tools](examples/integrations/autogen-python/README.md), only a pattern |
@@ -365,7 +375,7 @@ policies:
     decision: require_approval
 ```
 
-Conditions use dot paths rooted at `args` or `context`, such as `args.amount`, `args.recipient`, or `context.environment`. Supported operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains` and `not_contains` for texts, and `includes` and `not_includes` for lists. Conditions can be written as a flat array where every condition must pass, or grouped with `all` and `any`. Policies can optionally set `priority`; lower numbers evaluate first.
+Conditions use dot paths rooted at `args` or `context`, such as `args.amount`, `args.recipient`, or `context.environment`. Supported operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `starts_with` and `ends_with` for texts, and `includes` and `not_includes` for lists. Conditions can be written as a flat array where every condition must pass, or grouped with `all` and `any`. Policies can optionally set `priority`; lower numbers evaluate first.
 
 ## The four decisions
 
@@ -404,6 +414,8 @@ policies:
   - `observed_decision`: the decision dictated by the matching policy (e.g., `block`).
   - `effective_decision`: the actual enforcement outcome (e.g., `allow`).
   - `shadow: true` and `observe_mode: true` flags.
+
+For a step-by-step guide to trying a new policy in observe mode, see [Observe mode](docs/observe-mode.md).
 
 ## What gets logged
 
@@ -456,6 +468,7 @@ packages/cli               CLI for init, policy tests, audit verification, and s
 packages/local-audit       Local JSONL audit logging and redaction
 packages/mcp               MCP-style tool handler guard
 packages/command-guard     Shell-command signal detection, such as package installs
+packages/model-switch      What an n8n agent does differently with another model
 packages/drift-core        Detection of tools changed since approval
 packages/test-vectors      Shared test cases for the Node.js and Python packages
 examples/quickstart        Fastest demos for Node and Python
@@ -484,10 +497,13 @@ packages/*/test            Package tests
 - [Audit reporting](docs/audit-reporting.md)
 - [Audit integrity](docs/audit-integrity.md)
 - [Write your first policy](docs/write-your-first-policy.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Policy testing](docs/policy-testing.md)
+- [Observe mode](docs/observe-mode.md)
 - [Decision trace](docs/decision-trace.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Policy language](docs/policy-language.md)
+- [Policy recipes](docs/policy-recipes.md)
 - [MCP Integration](docs/mcp.md)
 - [Security model](docs/security-model.md)
 - [Limitations](docs/limitations.md)

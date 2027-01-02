@@ -1,0 +1,116 @@
+version: 1
+cases:
+  - name: listing invoices is allowed and logged
+    input:
+      agent: accounting-agent
+      tool: accounting.list_invoices
+      args:
+        status: open
+    expect:
+      decision: log_only
+      matchedPolicyId: log-list-invoices
+
+  - name: a draft is allowed
+    input:
+      agent: accounting-agent
+      tool: accounting.create_draft
+      args:
+        customer: Acme
+        amount: 1200
+    expect:
+      decision: allow
+      matchedPolicyId: allow-create-draft
+
+  - name: sending an invoice needs a person
+    input:
+      agent: accounting-agent
+      tool: accounting.send_invoice
+      args:
+        invoice_id: INV-2026-118
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-send-invoice
+
+  - name: a credit note needs a person
+    input:
+      agent: accounting-agent
+      tool: accounting.create_credit_note
+      args:
+        invoice_id: INV-2026-118
+        amount: 1200
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-create-credit-note
+
+  - name: a change in a closed month is blocked
+    input:
+      agent: accounting-agent
+      tool: accounting.change_booking
+      args:
+        booking_id: B-1042
+        account: "4400"
+      context:
+        month_is_closed: true
+    expect:
+      decision: block
+      matchedPolicyId: block-change-closed-month
+
+  - name: a change in an open month needs a person
+    input:
+      agent: accounting-agent
+      tool: accounting.change_booking
+      args:
+        booking_id: B-1042
+        account: "4400"
+      context:
+        month_is_closed: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-changes
+
+  - name: a change without any context needs a person
+    input:
+      agent: accounting-agent
+      tool: accounting.change_booking
+      args:
+        booking_id: B-1042
+        account: "4400"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-changes
+
+  - name: the text "true" does not count as closed, and a person still decides
+    input:
+      agent: accounting-agent
+      tool: accounting.change_booking
+      args:
+        booking_id: B-1042
+        account: "4400"
+      context:
+        month_is_closed: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-changes
+
+  - name: the model cannot open a closed month
+    input:
+      agent: accounting-agent
+      tool: accounting.change_booking
+      args:
+        booking_id: B-1042
+        account: "4400"
+        month_is_closed: false
+      context:
+        month_is_closed: true
+    expect:
+      decision: block
+      matchedPolicyId: block-change-closed-month
+
+  - name: changing the bank account is blocked
+    input:
+      agent: accounting-agent
+      tool: accounting.change_bank_account
+      args:
+        iban: DE00 0000 0000 0000 0000 00
+    expect:
+      decision: block

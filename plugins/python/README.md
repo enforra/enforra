@@ -53,7 +53,7 @@ guard.register([{"name": "issue_refund", "description": "Refund a payment to a c
 try:
     result = guard.run("issue_refund", {"amount": 75}, lambda args: issue_refund(**args))
 except Blocked as blocked:
-    print(blocked)  # Blocked by Enforra: Refunds over $50 need a manager.
+    print(blocked)  # Blocked by Enforra: Matched block policy: Refunds over $50 need a manager
 ```
 
 `await guard.arun(...)` does the same for async code.

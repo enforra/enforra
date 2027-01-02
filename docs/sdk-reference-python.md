@@ -47,11 +47,30 @@ client = EnforraClient(
 )
 ```
 
-All three arguments are keyword arguments.
+All arguments are keyword arguments. The client needs either `policy_path` or `policy`. With both, or with none, it raises a `ValueError`.
 
-- `policy_path`: path to a local YAML policy file. Required. The file is read once, when you create the client. A file that is not valid raises a `ValueError` that names the mistake.
+- `policy_path`: path to a local YAML policy file. The file is read once, when you create the client. A file that is not valid raises a `ValueError` that names the mistake.
+- `policy`: the rules themselves, as a dict or as a text in YAML, for example when they come from a database or a test. They are checked like those of a file, and copied: a change to the dict later does not reach the client. `client.policy_path` is then `None`.
 - `audit_path`: path of the JSONL audit log. Optional. Defaults to `.enforra/audit.jsonl`.
 - `agent`: name of the agent. Optional. It is the agent for every call that names none itself.
+- `audit_integrity`, from version 0.7.0: `"none"`, which is the default, or `"hash_chain"`. Then every event in the audit log also holds the hash of the one before it, so that a later change shows. Start with a new log file. [Audit integrity](audit-integrity.md) explains it.
+
+```python
+refunds_only = EnforraClient(
+    policy={
+        "version": 1,
+        "policies": [
+            {
+                "id": "allow-small-refunds",
+                "match": {"tool": "stripe.refund"},
+                "conditions": [{"field": "args.amount", "operator": "lte", "value": 50}],
+                "decision": "allow",
+            }
+        ],
+    },
+    agent="support-agent",
+)
+```
 
 ## `run_tool`
 
@@ -73,6 +92,48 @@ All arguments are keyword arguments.
 - `agent`: optional. The agent for this call. It wins over the `agent` of the client.
 
 `run_tool` gives back a `ToolExecutionResult`.
+
+## `arun_tool`
+
+For a tool that is an `async` function. It takes the same arguments as `run_tool` and gives back the same result, but it waits until the tool is done.
+
+```python
+async def refund_customer(amount: float) -> str:
+    call = await client.arun_tool(
+        tool_name="refund_customer",
+        args={"amount": amount},
+        handler=lambda: pay_back(amount),
+    )
+    return call.result if call.ok else f"Stopped by Enforra: {call.decision}, {call.reason}"
+```
+
+- The second event is written to the audit log when the tool is done, and not when it has started.
+- `handler` is a function, as with `run_tool`. `handler=pay_back(20)` without the `lambda` raises a `TypeError`, and nothing is written to the log.
+- A timeout such as `asyncio.wait_for` ends the tool with a `CancelledError`. It is written to the log as `failed`, and then raised again.
+- Many calls can wait at the same time, for example with `asyncio.gather`. The policy and the log file are read and written without `async`, which takes a moment for each call.
+
+Everything else on this page is the same for both.
+
+## `tool`
+
+A decorator for a function. It uses `run_tool`, takes the arguments from the function, and hides nothing from the rules:
+
+```python
+@client.tool("stripe.refund")
+def refund_customer(amount: float, customer_id: str) -> str:
+    return pay_back(amount, customer_id)
+```
+
+- `name`: what the rules call the tool. Without it, the name of the function.
+- `when_stopped`: a function that gets [the result](#the-result) of a call that was stopped, and returns the answer for the caller.
+
+What the caller gets:
+
+- **The call ran:** what the function returns. If the function raises an error, the caller gets this error.
+- **The call was stopped:** `ToolCallStopped`, with the result in its field `call`, or the answer of `when_stopped`.
+- **The function ran, but the audit log could not be written:** what the function returns, and a `RuntimeWarning`.
+
+`async` functions and functions with `*args` or `**kwargs` raise a `TypeError` when you decorate them. There is no `context`. A tool that needs it calls `run_tool`.
 
 ## The result
 
@@ -176,13 +237,32 @@ result = client.run_tool(
 print(result.ok, result.executed, result.status, result.error)  # False True failed disk full
 ```
 
-A `KeyboardInterrupt` or another error that is no `Exception` is written to the log, and then raised again.
+A `KeyboardInterrupt` or another error that is no `Exception`, such as the `CancelledError` of a timeout, is written to the log, and then raised again.
 
 **The audit log cannot be written.** `audit_failed` is `True`, `ok` is `False` and `error` has the message. For a tool that is allowed, the event is written before the handler runs. When that fails, the handler does not run: `status="failed"` and `executed=False`, and `reason` says so, for example `matched policy allow-small-refunds, but the tool did not run, because the audit log could not be written`. The message of the error itself stays in `error`, because it can name a folder of your server. When the event after the tool cannot be written, the tool has run all the same (`executed=True`), so do not run it again.
 
 **No agent is named.** When neither the client nor the call has an `agent`, `run_tool` raises a `ValueError`: `agent must be provided on the client or per run_tool call`. The policy is not evaluated, and the handler does not run.
 
-**The handler is an `async` function.** `run_tool` does not wait for it. It gives a `RuntimeWarning`, and the tool only runs when you await `result.result`. The audit log cannot say how it ended. Use a function that is not `async`, or run the coroutine inside the handler, for example with `asyncio.run(...)`.
+**The handler is an `async` function.** `run_tool` does not wait for it. It gives a `RuntimeWarning`, and the tool only runs when you await `result.result`. The audit log cannot say how it ended. Use [`arun_tool`](#arun_tool), which waits. In a program without a running event loop, `asyncio.run(...)` inside the handler helps too. Inside an agent a loop is often running, and then it ends with `asyncio.run() cannot be called from a running event loop`.
+
+## `verify_audit_log`
+
+```python
+from enforra import verify_audit_log
+
+result = verify_audit_log(".enforra/audit.jsonl")
+print(result.valid, result.events_checked, result.first_invalid_line, result.reason)
+# False 3 4 audit event hash mismatch
+```
+
+Checks a log that was written with `audit_integrity="hash_chain"`, by Python or by Node.js. It raises no error: for a file that is not there, `valid` is `False` and `reason` says why.
+
+- `valid`: whether the chain is whole.
+- `events_checked`: how many events are in order. With a fault, these are the events before it.
+- `first_invalid_line`: the first line that is wrong, counted from 1 without empty lines. `None` when there is none.
+- `reason`: what is wrong, or `None`.
+
+Events that somebody cut off at the end do not show, because what is left is still a whole chain.
 
 ## Observe mode
 

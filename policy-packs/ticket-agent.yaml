@@ -1,0 +1,54 @@
+# Check the assignee of the target ticket in your application.
+# Never copy agent_is_assignee from the model's arguments into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-ticket-search
+    description: Searching tickets is allowed and logged
+    match:
+      agent: ticket-agent
+      tool: tickets.search
+    decision: log_only
+
+  - id: allow-ticket-create
+    description: The agent may create tickets
+    match:
+      agent: ticket-agent
+      tool: tickets.create
+    decision: allow
+
+  # The first matching rule wins. Check the assignment before the general update rule.
+  - id: allow-assigned-update
+    description: The agent may update a ticket assigned to it
+    match:
+      agent: ticket-agent
+      tool: tickets.update
+    conditions:
+      - field: context.agent_is_assignee
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: approve-other-updates
+    description: A person checks updates when the agent is not the confirmed assignee
+    match:
+      agent: ticket-agent
+      tool: tickets.update
+    decision: require_approval
+
+  - id: approve-bulk-update
+    description: A person checks every bulk update
+    match:
+      agent: ticket-agent
+      tool: tickets.bulk_update
+    decision: require_approval
+
+  - id: block-ticket-delete
+    description: The agent cannot delete tickets
+    match:
+      agent: ticket-agent
+      tool: tickets.delete
+    decision: block

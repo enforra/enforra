@@ -4,7 +4,7 @@
 
 Do not open public issues for security vulnerabilities.
 
-Report suspected vulnerabilities to security@enforra.com. Include a description, reproduction steps, affected versions or commits, and any relevant logs with secrets removed.
+Report suspected vulnerabilities in private: open the [Security tab](https://github.com/enforra/enforra/security/advisories/new) and choose "Report a vulnerability", or write to security@enforra.com. Include a description, reproduction steps, affected versions or commits, and any relevant logs with secrets removed.
 
 ## Security model
 

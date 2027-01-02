@@ -1,6 +1,6 @@
 {
   "name": "@enforra/command-guard",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Local command signal classification for Enforra agent runtime controls.",
   "license": "Apache-2.0",
   "keywords": [

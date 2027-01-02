@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from numbers import Real
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from .policy_yaml import read_yaml
 
@@ -21,6 +21,8 @@ ConditionOperator = Literal[
     "lte",
     "contains",
     "not_contains",
+    "starts_with",
+    "ends_with",
     "includes",
     "not_includes",
 ]
@@ -36,11 +38,13 @@ VALID_OPERATORS = {
     "lte",
     "contains",
     "not_contains",
+    "starts_with",
+    "ends_with",
     "includes",
     "not_includes",
 }
 NUMERIC_OPERATORS = {"gt", "gte", "lt", "lte"}
-TEXT_OPERATORS = {"contains", "not_contains"}
+TEXT_OPERATORS = {"contains", "not_contains", "starts_with", "ends_with"}
 
 # In a match, "*" stands for every agent or every tool.
 ANY_NAME = "*"
@@ -113,8 +117,20 @@ def load_policy_file(path: str | Path) -> PolicyFile:
         raise ValueError(f"{path}: {error}") from None
 
 
+def load_policy(policy: dict[str, Any] | str) -> PolicyFile:
+    """The rules themselves, as a dict or as a text in YAML."""
+    parsed = read_yaml(policy) if isinstance(policy, str) else policy
+    if not isinstance(parsed, dict) and not isinstance(parsed, list):  # a path is read as one plain text
+        raise ValueError("policy must be a dict or a text in YAML: for a file, use policy_path")
+    return parse_policy(parsed)
+
+
 def parse_policy_yaml(source: str) -> PolicyFile:
-    parsed = read_yaml(source)
+    return parse_policy(read_yaml(source))
+
+
+def parse_policy(parsed: Any) -> PolicyFile:
+    """Checks the rules and copies them: a later change to ``parsed`` does not reach the result."""
     if not isinstance(parsed, dict):
         raise ValueError("policy file must be a YAML object")
     _check_fields(parsed, POLICY_FILE_FIELDS, "policy file")
@@ -135,8 +151,7 @@ def parse_policy_yaml(source: str) -> PolicyFile:
         _check_fields(defaults, DEFAULTS_FIELDS, "defaults")
         default_decision = defaults.get("decision")
         if default_decision is not None:
-            _validate_decision(default_decision)
-            parsed_defaults = {"decision": default_decision}
+            parsed_defaults = {"decision": _parse_decision(default_decision)}
 
     mode = parsed.get("mode")
     if mode is not None and mode not in {"enforce", "observe"}:
@@ -224,8 +239,7 @@ def _parse_policy_rule(raw: Any) -> PolicyRule:
             f"policy {rule_id} must include match.agent, match.tool, or conditions"
         )
 
-    decision = raw.get("decision")
-    _validate_decision(decision)
+    decision = _parse_decision(raw.get("decision"))
 
     priority = raw.get("priority")
     if isinstance(priority, float) and priority.is_integer():  # 1.0 and 1 are the same number in the Node package
@@ -371,6 +385,10 @@ def _evaluate_condition(
         return isinstance(actual, str) and _as_text(condition.value) in actual
     if condition.operator == "not_contains":
         return isinstance(actual, str) and _as_text(condition.value) not in actual
+    if condition.operator == "starts_with":
+        return isinstance(actual, str) and actual.startswith(_as_text(condition.value))
+    if condition.operator == "ends_with":
+        return isinstance(actual, str) and actual.endswith(_as_text(condition.value))
     if condition.operator in {"includes", "not_includes"}:
         if not isinstance(actual, (list, tuple, set, frozenset)):
             return False
@@ -487,9 +505,10 @@ def _optional_non_empty_string(value: Any, field_name: str) -> str | None:
     return value
 
 
-def _validate_decision(value: Any) -> None:
-    if value not in VALID_DECISIONS:
+def _parse_decision(value: Any) -> Decision:
+    if not isinstance(value, str) or value not in VALID_DECISIONS:
         raise ValueError(f"decision must be one of {sorted(VALID_DECISIONS)}")
+    return cast("Decision", value)
 
 
 def _utc_timestamp() -> str:

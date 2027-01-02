@@ -24,6 +24,7 @@ npx @enforra/cli init
 npx @enforra/cli test
 npx @enforra/cli explain --agent support-agent --tool stripe.refund --args '{"amount":20}'
 npx @enforra/cli report
+npx @enforra/cli replay --policy new-policy.yaml
 npx @enforra/cli audit verify
 npx @enforra/cli drift baseline --tools tools.json
 npx @enforra/cli drift check --tools tools.json
@@ -68,7 +69,7 @@ npx @enforra/cli audit verify --json
 npx @enforra/cli audit verify --path logs/audit.jsonl --json
 ```
 
-The exit code is 0 for a valid log, and 1 when the log is not valid, is missing or has no hash chain.
+The exit code is 0 for a valid log, and 1 when the log is not valid, is missing, is empty or has no hash chain.
 
 `report` reads local JSONL audit logs and prints text, JSON, or markdown summaries:
 
@@ -78,5 +79,21 @@ npx @enforra/cli report --audit .enforra/audit.jsonl --format json
 npx @enforra/cli report --audit .enforra/audit.jsonl --format markdown
 npx @enforra/cli report --decision block
 ```
+
+`replay` decides the calls of an audit log again, with another policy. So you see whom a changed rule hits before you use it. No tool runs, and nothing is written.
+
+```bash
+npx @enforra/cli replay --policy new-policy.yaml --audit .enforra/audit.jsonl
+```
+
+```text
+Calls in the log: 5
+Decided the same: 3
+
+Decided differently:
+  2  stripe.refund  allow -> require_approval  ask-for-other-refunds
+```
+
+`--policy` is required, and `--audit` is `.enforra/audit.jsonl` by default. The exit code is 0, also when calls are decided differently, and 1 without a policy or a log. [What it cannot know](https://github.com/enforra/enforra/blob/main/docs/audit-reporting.md#replay-with-another-policy).
 
 More: [audit reports](https://github.com/enforra/enforra/blob/main/docs/audit-reporting.md), [tool drift](https://github.com/enforra/enforra/blob/main/docs/tool-drift.md) and [policies](https://github.com/enforra/enforra/blob/main/docs/policy-language.md).

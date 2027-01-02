@@ -1,0 +1,249 @@
+version: 1
+cases:
+  - name: reading the balance is allowed and logged
+    input:
+      agent: wallet-agent
+      tool: wallet.get_balance
+      args:
+        account: example-address
+    expect:
+      decision: log_only
+      matchedPolicyId: log-wallet-balance
+
+  - name: a payment of 1 coin to a known address is allowed
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 1
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-known-sends
+
+  - name: a very small payment to a known address is allowed
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0.001
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-known-sends
+
+  - name: a payment that just reaches the budget of the day is allowed
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 1
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 9
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-known-sends
+
+  - name: a payment beyond the budget of the day needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0.5
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 9.5
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a second payment for the same order needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0.5
+      context:
+        address_is_known: true
+        order_is_paid: true
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a payment to an unknown address needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0.5
+      context:
+        address_is_known: false
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a payment over 1 coin needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 1.01
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a payment of exactly 100 coins needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 100
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a payment over 100 coins is blocked
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 100.01
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: block
+      matchedPolicyId: block-huge-sends
+
+  - name: an amount in the smallest unit instead of whole coins is blocked
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 1000000
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: block
+      matchedPolicyId: block-huge-sends
+
+  - name: an amount in the smallest unit as a text needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: "1000000"
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: an amount of 0 needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: an amount below 0 needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: -5
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a payment without an amount needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        address: example-address
+      context:
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: a payment without any context needs a person
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0.5
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: what the model claims in args does not count
+    input:
+      agent: wallet-agent
+      tool: wallet.send
+      args:
+        amount: 0.5
+        address_is_known: true
+        order_is_paid: false
+        spent_today: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sends
+
+  - name: exporting the seed is blocked
+    input:
+      agent: wallet-agent
+      tool: wallet.export_seed
+      args:
+        format: hex
+    expect:
+      decision: block
+      matchedPolicyId: block-seed-export
+
+  - name: any other wallet tool is blocked
+    input:
+      agent: wallet-agent
+      tool: wallet.create_account
+      args:
+        count: 1
+    expect:
+      decision: block

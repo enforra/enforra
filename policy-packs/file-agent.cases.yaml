@@ -1,0 +1,170 @@
+version: 1
+cases:
+  - name: listing files is logged
+    input:
+      agent: file-agent
+      tool: file.list
+      args:
+        path: src
+    expect:
+      decision: log_only
+      matchedPolicyId: log-file-list
+
+  - name: reading a file in the workspace is allowed
+    input:
+      agent: file-agent
+      tool: file.read
+      args:
+        path: src/index.ts
+      context:
+        in_workspace: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-workspace-read
+
+  - name: writing a file in the workspace is allowed
+    input:
+      agent: file-agent
+      tool: file.write
+      args:
+        path: src/index.ts
+      context:
+        in_workspace: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-workspace-write
+
+  - name: writing a file outside of the workspace needs approval
+    input:
+      agent: file-agent
+      tool: file.write
+      args:
+        path: /etc/hosts
+      context:
+        in_workspace: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-writes
+
+  - name: writing needs approval when the application sends true as a text
+    input:
+      agent: file-agent
+      tool: file.write
+      args:
+        path: src/index.ts
+      context:
+        in_workspace: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-writes
+
+  - name: deleting a file needs approval, also in the workspace
+    input:
+      agent: file-agent
+      tool: file.delete
+      args:
+        path: src/old.ts
+      context:
+        in_workspace: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-file-delete
+
+  - name: a .env in the workspace is blocked
+    input:
+      agent: file-agent
+      tool: file.read
+      args:
+        path: config/.env
+      context:
+        in_workspace: true
+    expect:
+      decision: block
+      matchedPolicyId: block-secret-files
+
+  - name: an SSH key is blocked, although the path starts in the workspace
+    input:
+      agent: file-agent
+      tool: file.read
+      args:
+        path: src/../../.ssh/id_rsa
+      context:
+        in_workspace: true
+    expect:
+      decision: block
+      matchedPolicyId: block-secret-files
+
+  - name: writing a certificate is blocked
+    input:
+      agent: file-agent
+      tool: file.write
+      args:
+        path: certs/server.pem
+      context:
+        in_workspace: true
+    expect:
+      decision: block
+      matchedPolicyId: block-secret-files
+
+  - name: listing the folder with the SSH keys is blocked
+    input:
+      agent: file-agent
+      tool: file.list
+      args:
+        path: /home/ana/.ssh
+    expect:
+      decision: block
+      matchedPolicyId: block-secret-files
+
+  - name: deleting a .env is blocked, and nobody is asked
+    input:
+      agent: file-agent
+      tool: file.delete
+      args:
+        path: ".env"
+      context:
+        in_workspace: true
+    expect:
+      decision: block
+      matchedPolicyId: block-secret-files
+
+  - name: reading outside of the workspace is blocked
+    input:
+      agent: file-agent
+      tool: file.read
+      args:
+        path: /etc/passwd
+      context:
+        in_workspace: false
+    expect:
+      decision: block
+
+  - name: reading without any context is blocked
+    input:
+      agent: file-agent
+      tool: file.read
+      args:
+        path: src/index.ts
+    expect:
+      decision: block
+
+  - name: the model cannot claim to be in the workspace
+    input:
+      agent: file-agent
+      tool: file.read
+      args:
+        path: /etc/passwd
+        in_workspace: true
+    expect:
+      decision: block
+
+  - name: any other tool is blocked
+    input:
+      agent: file-agent
+      tool: file.change_owner
+      args:
+        path: src/index.ts
+      context:
+        in_workspace: true
+    expect:
+      decision: block

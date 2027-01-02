@@ -1,0 +1,69 @@
+# Your application has to say whether the person has agreed, whether they said no later, and whether it is daytime
+# where they live: in context.person_agreed, context.person_said_no and context.is_daytime.
+# The model only writes args, so it cannot claim that. Never copy these fields from args into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-call-list
+    description: Looking at earlier calls is allowed and logged
+    match:
+      agent: phone-agent
+      tool: phone.list_calls
+    decision: log_only
+
+  # The first matching rule wins. Somebody can agree first and change their mind later, so the no stands before the yes.
+  - id: block-person-who-said-no
+    description: Nobody is contacted after they said no
+    match:
+      agent: phone-agent
+      tool: "*"
+    conditions:
+      - field: context.person_said_no
+        operator: eq
+        value: true
+    decision: block
+
+  - id: allow-agreed-sms
+    description: The agent may write to somebody who agreed, in the daytime
+    match:
+      agent: phone-agent
+      tool: phone.send_sms
+    conditions:
+      - field: context.person_agreed
+        operator: eq
+        value: true
+      - field: context.is_daytime
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: allow-agreed-call
+    description: The agent may call somebody who agreed, in the daytime
+    match:
+      agent: phone-agent
+      tool: phone.call
+    conditions:
+      - field: context.person_agreed
+        operator: eq
+        value: true
+      - field: context.is_daytime
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: approve-other-sms
+    description: A person checks every other text message
+    match:
+      agent: phone-agent
+      tool: phone.send_sms
+    decision: require_approval
+
+  - id: approve-other-calls
+    description: A person checks every other call
+    match:
+      agent: phone-agent
+      tool: phone.call
+    decision: require_approval

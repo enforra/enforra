@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+from .integrity import append_to_hash_chain
 from .policy import Decision
 from .redaction import REDACTED_VALUE, redact_error_message, redact_payload
 
@@ -32,12 +33,20 @@ class AuditEvent:
 
 
 class LocalAuditLogger:
-    def __init__(self, path: str | Path = ".enforra/audit.jsonl") -> None:
+    def __init__(
+        self, path: str | Path = ".enforra/audit.jsonl", integrity: Literal["none", "hash_chain"] = "none"
+    ) -> None:
+        if integrity not in ("none", "hash_chain"):
+            raise ValueError(f'audit_integrity must be "none" or "hash_chain", not {integrity!r}')
         # Once, and not for every event. An agent can change the folder of the program, and the log must not go with it.
         self.path = Path(path).absolute()
+        self.integrity = integrity
 
     def append(self, event: AuditEvent) -> AuditEvent:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.integrity == "hash_chain":
+            append_to_hash_chain(self.path, asdict(event))
+            return event
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(asdict(event), separators=(",", ":")) + "\n")
         return event
