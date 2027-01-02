@@ -4,7 +4,7 @@
 
 `@enforra/cli` 0.11.0
 
-- **`explain --agent <name> --tool <name> --args '{"amount":250}'`** says which rule decides about a call, and why the rules before it did not. It runs no tool and writes no log, and it hides secrets in what it shows (@nawazish2).
+- **`explain --agent <name> --tool <name> --args '{"amount":250}'`** says which rule decides about a call, and why the rules before it did not. It runs no tool and writes no log. It hides the secrets that it recognizes, such as API keys and tokens, but not every private value, so better try it with made-up data (@nawazish2).
 - **`lint`** finds rules that can never decide, because an earlier rule fits every call that they fit. For example, a rule that asks a person above 50 hides one behind it that blocks above 500. It also finds an `id` that two rules have, and ends with 1 when it finds something, so that a build stops (@nawazish2).
 - **Examples in Node.js** for the OpenAI Agents SDK and for LangGraph.js (@Fl3xiGamer).
 
