@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Checked } from "../src/check.js";
-import { asHtml, asText, summaryOf } from "../src/report.js";
+import { asHtml, asJson, asText, summaryOf } from "../src/report.js";
 import { savedRun } from "./runs.js";
 
 const checked = (changes: Partial<Checked> = {}): Checked => ({
@@ -34,6 +34,58 @@ describe("summaryOf", () => {
     [[checked({ findings: [gone], isUnsure: true })], "1 cannot be judged"],
     [[checked({ error: "no" })], "1 could not be checked"]
   ])("%#", (list, expected) => expect(summaryOf(report(...list))).toContain(expected));
+});
+
+describe("asJson", () => {
+  it("keeps file order and includes only the result fields, even for skipped and failed runs", () => {
+    const skipped = [{ id: "4", why: "no execution data" }];
+    const refusals = [{ setting: "temperature", message: "unsupported" }];
+    const json = asJson({
+      ...report(
+        checked({ run: savedRun({ id: "1" }) }),
+        checked({ run: savedRun({ id: "2" }), findings: [gone] }),
+        checked({ run: savedRun({ id: "3" }), error: "provider error" }),
+        checked({ run: savedRun({ id: "5" }), refusals })
+      ),
+      skipped
+    });
+    const base = { workflow: "Shop", findings: [], refusals: [] };
+    expect(JSON.parse(json)).toEqual({
+      to: "gpt-new",
+      runs: [
+        { ...base, id: "1", verdict: "same" },
+        {
+          ...base,
+          id: "2",
+          verdict: "different",
+          findings: [{ words: gone.words, weight: "action", times: 3, isOldToo: false }]
+        },
+        { ...base, id: "3", verdict: "unknown" },
+        { ...base, id: "5", verdict: "stops", refusals: [{ setting: "temperature" }] }
+      ],
+      skipped
+    });
+  });
+
+  it("leaves out the prompt, conversation, answers and internal finding IDs", () => {
+    const run = savedRun({
+      system: "private instructions",
+      talk: [{ role: "user", content: "private customer message" }],
+      answer: "private saved answer"
+    });
+    const example = { steps: [], answer: "private replay answer", refusals: [] };
+    const json = asJson(
+      report(
+        checked({
+          run,
+          example,
+          findings: [{ ...gone, id: "private arguments" }],
+          refusals: [{ setting: "temperature", message: "private provider echo" }]
+        })
+      )
+    );
+    expect(json).not.toContain("private");
+  });
 });
 
 describe("asText", () => {

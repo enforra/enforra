@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,85 @@ describe("model-switch", () => {
     expect(result.out).toContain('no longer calls ask_a_person (order: "A-1009")');
     expect(result.said).toContain("No real tool is called");
     expect(await readFile(page, "utf8")).toContain("passed it to our team");
+  });
+
+  it("writes a private JSON file alongside the usual text and HTML", async () => {
+    const { connection } = fakeOpenAi(says("A private reply"));
+    const page = join(folder, "report.html");
+    const json = join(folder, "result.json");
+    await writeFile(json, "old report", { mode: 0o644 });
+    const result = await start(
+      [
+        "check",
+        SAVED,
+        "--to",
+        "gpt-new",
+        "--only",
+        "angry",
+        "--tries",
+        "1",
+        "--report",
+        page,
+        "--json",
+        json
+      ],
+      connection.fetch
+    );
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("I am very angry");
+    expect(await readFile(page, "utf8")).toContain("A private reply");
+    const text = await readFile(json, "utf8");
+    expect(JSON.parse(text)).toMatchObject({ to: "gpt-new", runs: [{ verdict: "different" }] });
+    expect(text).not.toContain("I am very angry");
+    expect(text).not.toContain("A private reply");
+    if (process.platform !== "win32") expect((await stat(json)).mode & 0o077).toBe(0);
+  });
+
+  it.each(["runs.json", "report.html"])(
+    "rejects a JSON path shared with %s before replay",
+    async (name) => {
+      const { connection, asked } = fakeOpenAi();
+      await writeFile(join(folder, "runs.json"), await readFile(SAVED));
+      const result = await start(
+        [
+          "check",
+          join(folder, "runs.json"),
+          "--to",
+          "x",
+          "--report",
+          join(folder, "report.html"),
+          "--json",
+          folder + "/./" + name
+        ],
+        connection.fetch
+      );
+      expect(result.code).toBe(2);
+      expect(result.said).toContain("--json needs a separate file");
+      expect(asked).toHaveLength(0);
+    }
+  );
+
+  it("reports a failed JSON replacement and cleans up the temporary file", async () => {
+    const { connection } = fakeOpenAi(says("Hello!"));
+    const json = join(folder, "existing");
+    await mkdir(json);
+    const result = await start(
+      [
+        "check",
+        SAVED,
+        "--to",
+        "x",
+        "--tries",
+        "1",
+        "--report",
+        join(folder, "report.html"),
+        "--json",
+        json
+      ],
+      connection.fetch
+    );
+    expect(result.code).toBe(2);
+    expect((await readdir(folder)).sort()).toEqual(["existing", "report.html"]);
   });
 
   it.each([
@@ -131,6 +210,7 @@ describe("model-switch", () => {
     [["check", "missing.json", "--to", "x"], "There is no file missing.json"],
     [["check", fileURLToPath(import.meta.url), "--to", "x"], "is no JSON"],
     [["check", SAVED, "--to", "x", "--tries", "many"], "--tries needs a number"],
+    [["check", SAVED, "--to", "x", "--json="], "--json needs a file"],
     [["check", SAVED, "--too", "x"], "--too"]
   ])("%j says what is missing", async (args, expected) => {
     expect(await start(args)).toMatchObject({

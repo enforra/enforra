@@ -53,8 +53,11 @@ You see the result at once, and `report.html` shows both sides of each run. It f
 | `--from gpt-4o`          | Also asks the old model again. What it does differently itself is then marked, and does not count against the new one. |
 | `--only "angry"`         | Only runs whose last question contains this text, ignoring case. No matches means exit code 2 and no model calls.      |
 | `--limit 10`             | Take the first runs in file order after applying `--only`, if given.                                                   |
+| `--json result.json`     | Also write a JSON summary in saved run order. Use a separate file from the saved runs and HTML report.                 |
 | `--report report.html`   | Another name for the report.                                                                                           |
 | `--base-url https://...` | Something that speaks like OpenAI, such as Azure: `https://your-name.openai.azure.com/openai/v1`                       |
+
+The JSON file contains the target model (`to`), the checked `runs` and the `skipped` runs with their reasons. Each checked run lists its ID, workflow, verdict, findings and refused settings. It leaves out prompts, messages, answers and raw provider errors. Keep the file private because finding descriptions can still include customer data.
 
 The command ends with 0 when nothing that counts is different, with 1 when something is, and with 2 when it could not check. So it also works in a build.
 
