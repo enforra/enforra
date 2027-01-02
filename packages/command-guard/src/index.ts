@@ -19,7 +19,12 @@ import { secretsDetector } from "./detectors/secrets.js";
 import { infraDetector } from "./detectors/infra.js";
 import { privilegeDetector } from "./detectors/privilege.js";
 import { filesDetector } from "./detectors/files.js";
-import { windowsDetector } from "./detectors/windows.js";
+import {
+  hasBareTextRun,
+  namesDownload,
+  RUNS_DOWNLOAD,
+  windowsDetector
+} from "./detectors/windows.js";
 
 // Re-export all public types and defaults
 export * from "./types.js";
@@ -84,6 +89,13 @@ export function classifyCommand(
     findings.push(
       ask(opts.extraDetectors, { executable, subcommand, command, argv, options: opts })
     );
+  }
+
+  const downloads =
+    namesDownload(command) || findings.some(({ signals }) => signals.includes("network_download"));
+  if (downloads && hasBareTextRun(parts)) {
+    const { suggestedRisk: risk, ...runsDownload } = RUNS_DOWNLOAD;
+    findings.push({ ...runsDownload, risk, detectors: ["windows"] });
   }
 
   const known = findings.filter(isKnown);

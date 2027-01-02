@@ -1,5 +1,5 @@
 import { WINDOWS_COMMANDS } from "../defaults.js";
-import { isPowerShellOption } from "../parts.js";
+import { isPowerShellOption, programName, type CommandPart } from "../parts.js";
 import type { CommandDetector, CommandDetectorInput, CommandDetectorResult } from "../types.js";
 
 /** The commands of `cmd` and PowerShell. Neither of them cares about upper and lower case. */
@@ -72,16 +72,9 @@ function download(args: string[]): CommandDetectorResult {
 }
 
 function textRun(args: string[], { isPiped }: CommandDetectorInput): CommandDetectorResult {
-  const texts = args.filter((word) => !isPowerShellOption(word, "command"));
-  // In a line that is one text, `iex (iwr ...)` has become two commands, and nothing is left behind `iex`.
-  const runsOutput = isPiped || texts.length === 0 || texts.some((word) => /^\$?\(/.test(word));
+  const runsOutput = isPiped || textsOf(args).some((word) => /^\$?\(/.test(word));
   return runsOutput
-    ? {
-        tool: "shell.exec",
-        category: "download_and_execute",
-        signals: ["shell_execution", "download_and_execute", "code_execution"],
-        suggestedRisk: "high"
-      }
+    ? RUNS_DOWNLOAD
     : {
         tool: "shell.exec",
         category: "shell_command",
@@ -89,3 +82,30 @@ function textRun(args: string[], { isPiped }: CommandDetectorInput): CommandDete
         suggestedRisk: "medium"
       };
 }
+
+const textsOf = (args: string[]): string[] =>
+  args.filter((word) => !isPowerShellOption(word, "command"));
+
+export const RUNS_DOWNLOAD = {
+  tool: "shell.exec",
+  category: "download_and_execute",
+  signals: ["shell_execution", "download_and_execute", "code_execution"],
+  suggestedRisk: "high"
+} satisfies CommandDetectorResult;
+
+/**
+ * In a line that is one text, `iex (iwr ...)` has become two commands, and nothing is left behind `iex`. Alone it is
+ * also the console of Elixir, so it only counts when the line downloads something.
+ */
+export function hasBareTextRun(parts: readonly CommandPart[]): boolean {
+  return parts.some(
+    ({ argv: [program, ...args], inner }) =>
+      (WINDOWS_COMMANDS.runsText.includes(programName(program).toLowerCase()) &&
+        textsOf(args).length === 0) ||
+      hasBareTextRun(inner)
+  );
+}
+
+/** `(New-Object Net.WebClient).DownloadString(...)` downloads as well, and no detector knows it. */
+export const namesDownload = (command: string): boolean =>
+  /https?:|\bnet\.webclient\b/i.test(command);
