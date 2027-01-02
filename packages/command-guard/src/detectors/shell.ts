@@ -3,13 +3,15 @@ import {
   INLINE_PROGRAM_OPTIONS,
   NETWORK_DOWNLOAD_EXECUTABLES,
   PIPE_RUNTIMES,
-  SHELL_EXECUTABLES
+  SHELL_EXECUTABLES,
+  WINDOWS_SHELLS
 } from "../defaults.js";
 import {
   entryOf,
   isCommandOption,
   programName,
   substitutedCommand,
+  windowsText,
   wordsAfterOptions
 } from "../parts.js";
 import type { CommandDetector, CommandRisk, CommandSignal } from "../types.js";
@@ -65,6 +67,11 @@ export const shellDetector: CommandDetector = (input) => {
 function readsProgramFromInput(executable: string, argv: string[]): boolean {
   const options = argv.slice(1);
 
+  if (WINDOWS_SHELLS.includes(executable)) {
+    // `-File`, `-EncodedCommand` and `a.ps1` are programs of their own. `-ExecutionPolicy` is not.
+    const hasProgram = options.some((word) => /^[-/](?:f|e(?:c|n|$))|\.ps1$/i.test(word));
+    return !hasProgram && ["", "-"].includes(windowsText(argv));
+  }
   if (SHELL_EXECUTABLES.includes(executable)) {
     if (options.some(isCommandOption)) return false;
     if (options.some((word) => /^-[a-zA-Z]*s[a-zA-Z]*$/.test(word))) return true;

@@ -19,6 +19,7 @@ import { secretsDetector } from "./detectors/secrets.js";
 import { infraDetector } from "./detectors/infra.js";
 import { privilegeDetector } from "./detectors/privilege.js";
 import { filesDetector } from "./detectors/files.js";
+import { windowsDetector } from "./detectors/windows.js";
 
 // Re-export all public types and defaults
 export * from "./types.js";
@@ -27,6 +28,7 @@ export { DEFAULT_INFRA_COMMANDS } from "./defaults.js";
 
 const BUILT_IN_DETECTORS: CommandDetector[] = [
   filesDetector,
+  windowsDetector,
   secretsDetector,
   privilegeDetector,
   infraDetector,
