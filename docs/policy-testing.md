@@ -151,13 +151,58 @@ With `--json`, the report always includes `untestedPolicyIds`. The array is empt
 
 ## Add Policy Tests to CI
 
-Add the root script to CI after build/test/lint:
+Commit your policy as `policies/agent.yaml` and its cases as `policies/agent.cases.yaml`, or change the two paths below to match your project. Both examples use Node.js 24 and need no secrets. Pin the CLI version so each build uses the same policy evaluator until you choose to upgrade.
 
-```bash
-pnpm policy:test:all
+The command exits with 0 when all cases pass. If a case fails, the CLI prints the expected and actual decisions and exits with 1, which fails the job.
+
+### GitHub Actions
+
+Save this workflow as `.github/workflows/policies.yml` to check each pull request.
+
+```yaml
+name: Policy tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  policies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx --yes @enforra/cli@0.3.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
 ```
 
-The simulator command exits with a non-zero code if any test fails, making it CI-safe and blocking merges on broken configurations.
+### GitLab CI
+
+Add this job to `.gitlab-ci.yml`. If your pipeline defines custom stages, use a stage listed in your configuration.
+
+```yaml
+policy-tests:
+  stage: test
+  image: node:24
+  script:
+    - npx --yes @enforra/cli@0.3.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
+```
+
+### Optional lint step
+
+Once `@enforra/cli@0.11.0` is available in your registry, you can also check for duplicate IDs and unreachable rules. Pin both commands to `0.11.0` and add the following command after `test` as another `run` step in GitHub Actions or another `script` entry in GitLab CI:
+
+```bash
+npx --yes @enforra/cli@0.11.0 lint --policy policies/agent.yaml
+```
+
+A finding exits with 1 and fails the job. The `0.3.0` CLI used above does not include `lint`.
+
+In the Enforra repository itself, `pnpm policy:test:all` runs the example suites.
 
 ### Publish JUnit results
 
