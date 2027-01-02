@@ -1,5 +1,17 @@
 # Changelog
 
+## Claude, a whole MCP server at once, replay, and Windows — 2027-01-02
+
+`@enforra/model-switch` 0.1.5, `@enforra/mcp` 0.5.0, `@enforra/cli` 0.9.0, `@enforra/command-guard` 0.4.0
+
+All five by @sale7205.
+
+- **model-switch plays the runs with Claude, too:** `--to claude-sonnet-5-6` with `ANTHROPIC_API_KEY`. So far it has only been tried with made-up answers. If you try it with a real key, please tell us how it went.
+- **model-switch counts tokens:** one line under the summary compares how many the old and the new model needed for a run.
+- **mcp, `guardMcpServer`:** guards every tool of a server with one line, also the ones that are added or changed later. It works with versions 1 and 2 of the MCP SDK.
+- **cli, `replay`:** says which calls of your audit log another policy would have decided differently, before you use it. No tool runs, and nothing is written.
+- **command-guard knows Windows:** the common commands of `cmd` and PowerShell with their short names, such as `del`, `Remove-Item`, `iwr` and `iex`, also inside of `powershell -Command "..."`. What is hidden in Base64 stays hidden, and it says only that a shell runs.
+
 ## model-switch 0.1.4 — 2027-01-02
 
 `@enforra/model-switch` 0.1.4

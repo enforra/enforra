@@ -1,6 +1,6 @@
 {
   "name": "@enforra/mcp",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Enforra policy enforcement integration for Model Context Protocol (MCP) tool handlers.",
   "license": "Apache-2.0",
   "keywords": [
