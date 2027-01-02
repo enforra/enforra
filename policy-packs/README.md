@@ -35,6 +35,7 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 | Database write guard | [database-write-guard.yaml](database-write-guard.yaml)             | `pnpm demo:db-enforra`                                                                     |
 | Email agent          | [email-agent.yaml](email-agent.yaml)                               | none yet, see `email-agent.cases.yaml`                                                     |
 | Slack agent          | [slack-agent.yaml](slack-agent.yaml)                               | none yet, see `slack-agent.cases.yaml`                                                     |
+| Calendar agent       | [calendar-agent.yaml](calendar-agent.yaml)                         | none yet, see `calendar-agent.cases.yaml`                                                  |
 | GitHub agent         | [github-agent.yaml](github-agent.yaml)                             | none yet, see `github-agent.cases.yaml`                                                    |
 | Payments agent       | [payments-agent.yaml](payments-agent.yaml)                         | none yet, see `payments-agent.cases.yaml`                                                  |
 
