@@ -30,6 +30,18 @@ describe("check", () => {
     expect([asked.length, seen]).toEqual([6, ["1/1"]]);
   });
 
+  it("takes the average of the tokens of all tries", async () => {
+    let written = 0;
+    const { connection } = fakeOpenAi(() =>
+      Response.json({
+        choices: [{ message: { content: "Done." } }],
+        usage: { prompt_tokens: 100, completion_tokens: (written += 10) }
+      })
+    );
+    const [one] = await check(connection, [savedRun()], { to: "new", tries: 3 });
+    expect(one?.tokens).toEqual({ in: 100, out: 20 });
+  });
+
   it("counts in how many tries something is different", async () => {
     let conversations = 0;
     const { connection } = fakeOpenAi((asked) => {

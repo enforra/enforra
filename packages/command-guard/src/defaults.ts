@@ -113,7 +113,22 @@ export const OPTIONS_WITH_VALUE: Readonly<Record<string, readonly string[]>> = {
 
 // ─── Shell & Interpreter Defaults ──────────────────────────────────────────
 
-export const SHELL_EXECUTABLES = ["sh", "bash", "zsh", "ksh", "csh", "tcsh", "fish", "dash"];
+export const SHELL_EXECUTABLES = [
+  "sh",
+  "bash",
+  "zsh",
+  "ksh",
+  "csh",
+  "tcsh",
+  "fish",
+  "dash",
+  "cmd",
+  "powershell",
+  "pwsh"
+];
+
+/** They take a backslash as a part of a path, and upper case as lower case. */
+export const WINDOWS_SHELLS = ["cmd", "powershell", "pwsh"];
 
 export const CODE_EXECUTABLES = [
   "node",
@@ -136,6 +151,9 @@ export const PIPE_RUNTIMES = [
   "tcsh",
   "fish",
   "dash",
+  "cmd",
+  "powershell",
+  "pwsh",
   "node",
   "nodejs",
   "python",
@@ -334,6 +352,46 @@ export const FILE_DELETE_EXECUTABLES = ["rm", "rmdir"];
 export const FILE_WRITE_EXECUTABLES = ["cp", "mv", "touch", "mkdir", "dd", "mkfs", "tee"];
 
 export const SHELL_GLOBAL_DESTRUCTIVE_PATTERNS = ["rm -rf", "rm -fr", "dd if=", "mkfs"];
+
+// ─── Windows Defaults ───────────────────────────────────────────────────────
+
+/**
+ * The commands of `cmd` and PowerShell with their short names, in lower case. Two are missing on purpose: `sc` is also a
+ * program for services, and `type` only says what a command is in a shell of Linux.
+ */
+export const WINDOWS_COMMANDS: Readonly<
+  Record<
+    "reads" | "writes" | "deletes" | "downloads" | "changesRights" | "runsText",
+    readonly string[]
+  >
+> = {
+  reads: ["get-content", "gc"],
+  writes: [
+    "copy",
+    "xcopy",
+    "robocopy",
+    "move",
+    "ren",
+    "rename",
+    "md",
+    "copy-item",
+    "cpi",
+    "move-item",
+    "mi",
+    "rename-item",
+    "rni",
+    "set-content",
+    "add-content",
+    "ac",
+    "out-file",
+    "new-item",
+    "ni"
+  ],
+  deletes: ["del", "erase", "rd", "remove-item", "ri", "clear-content", "clc"],
+  downloads: ["invoke-webrequest", "iwr", "invoke-restmethod", "irm", "start-bitstransfer"],
+  changesRights: ["runas", "icacls", "takeown", "set-acl", "set-executionpolicy"],
+  runsText: ["invoke-expression", "iex"]
+};
 
 // ─── Package Manager Defaults ───────────────────────────────────────────────
 

@@ -35,8 +35,13 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 | Database write guard | [database-write-guard.yaml](database-write-guard.yaml)             | `pnpm demo:db-enforra`                                                                     |
 | Email agent          | [email-agent.yaml](email-agent.yaml)                               | none yet, see `email-agent.cases.yaml`                                                     |
 | Slack agent          | [slack-agent.yaml](slack-agent.yaml)                               | none yet, see `slack-agent.cases.yaml`                                                     |
+| Browser agent        | [browser-agent.yaml](browser-agent.yaml)                           | none yet, see `browser-agent.cases.yaml`                                                   |
+| Calendar agent       | [calendar-agent.yaml](calendar-agent.yaml)                         | none yet, see `calendar-agent.cases.yaml`                                                  |
+| CRM agent            | [crm-agent.yaml](crm-agent.yaml)                                   | none yet, see `crm-agent.cases.yaml`                                                       |
+| Ticket agent         | [ticket-agent.yaml](ticket-agent.yaml)                             | none yet, see `ticket-agent.cases.yaml`                                                    |
 | GitHub agent         | [github-agent.yaml](github-agent.yaml)                             | none yet, see `github-agent.cases.yaml`                                                    |
 | Payments agent       | [payments-agent.yaml](payments-agent.yaml)                         | none yet, see `payments-agent.cases.yaml`                                                  |
+| Accounting agent     | [accounting-agent.yaml](accounting-agent.yaml)                     | none yet, see `accounting-agent.cases.yaml`                                                |
 
 Two rules of thumb. Name what is allowed, and not what is forbidden: `eq development` is safe, and `neq production` also lets `prod` through. And read what only your application can know, such as the environment or an approval, from `context`. The model writes `args`.
 

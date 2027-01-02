@@ -1,4 +1,5 @@
 import type { Call } from "./model.js";
+import { sumOf, tokensIn, type Tokens } from "./tokens.js";
 import { toolOf, type Node, type Tool } from "./tools.js";
 import { isObject, listOf, objectOf, textOf, type Json } from "./values.js";
 
@@ -33,6 +34,8 @@ export interface SavedRun {
   tools: Tool[];
   steps: Step[];
   answer: string;
+  /** Of all calls of the model together, if n8n has saved them for each one. */
+  tokens?: Tokens;
 }
 
 export interface ModelSettings {
@@ -212,6 +215,11 @@ function readAgentRun({
     }));
 
   const options = objectOf(first.node.parameters.options);
+  const tokens = sumOf(
+    asked.map(({ run }) =>
+      tokensIn(given(run, LINKS.model, "data").tokenUsage, "promptTokens", "completionTokens")
+    )
+  );
   return {
     id,
     startedAt: textOf(execution.startedAt),
@@ -229,7 +237,8 @@ function readAgentRun({
     steps,
     answer: textOf(
       objectOf(objectOf(listOf(listOf(objectOf(agentRun.data).main)[0])[0]).json).output
-    )
+    ),
+    ...(tokens && { tokens })
   };
 }
 

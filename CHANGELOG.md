@@ -1,5 +1,12 @@
 # Changelog
 
+## model-switch 0.1.4 — 2027-01-02
+
+`@enforra/model-switch` 0.1.4
+
+- **Several workflows at once:** `save` takes `--workflow` more than once and puts the runs of all of them in one file. When a request fails, an earlier file stays as it was, and an empty `--workflow` is refused (@Fl3xiGamer).
+- **`check` with `--json`:** the result no longer replaces the report when both names lead to the same new file, for example through a link to the folder (@Fl3xiGamer).
+
 ## Clearer messages, and model-switch 0.1.3 — 2027-01-02
 
 `@enforra/model-switch` 0.1.3, `@enforra/cli` 0.8.1, `@enforra/policy-simulator` 0.4.1, `@enforra/local-audit` 0.3.3, `@enforra/sdk-node` 0.4.3

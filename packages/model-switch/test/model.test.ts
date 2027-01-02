@@ -356,6 +356,18 @@ describe("startConversation, with Claude", () => {
     expect(Object.keys(asked[0]?.body ?? {})).toEqual(["model", "max_tokens", "messages"]);
   });
 
+  it("counts the tokens", async () => {
+    const { connection } = fakeClaude(
+      Response.json({
+        content: [{ type: "text", text: "Hi" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 100, output_tokens: 20 }
+      })
+    );
+    const turn = await startConversation(connection, claude()).next([]);
+    expect(turn.tokens).toEqual({ in: 100, out: 20 });
+  });
+
   it("gives the answers of two calls at once in one message, and its own thoughts back", async () => {
     const { connection, asked } = fakeClaude(
       claudeCalls(["find_order", { order: "A-1" }], ["find_order", { order: "A-2" }]),
