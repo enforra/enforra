@@ -1,0 +1,54 @@
+# Count the contacts matched by the update in your application.
+# Never copy record_count from the model's arguments into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-contact-read
+    description: Reading a contact is allowed and logged
+    match:
+      agent: crm-agent
+      tool: crm.get_contact
+    decision: log_only
+
+  # The first matching rule wins. Only the number 1 qualifies for this exception.
+  - id: allow-single-contact-update
+    description: The application confirms the update affects exactly one contact
+    match:
+      agent: crm-agent
+      tool: crm.update_contact
+    conditions:
+      - field: context.record_count
+        operator: eq
+        value: 1
+    decision: allow
+
+  - id: approve-other-contact-updates
+    description: A person checks all other updates, including those with an unknown count
+    match:
+      agent: crm-agent
+      tool: crm.update_contact
+    decision: require_approval
+
+  - id: approve-contact-export
+    description: A person checks before contact data leaves the CRM
+    match:
+      agent: crm-agent
+      tool: crm.export_contacts
+    decision: require_approval
+
+  - id: approve-contact-merge
+    description: A person checks before contacts are merged
+    match:
+      agent: crm-agent
+      tool: crm.merge_contacts
+    decision: require_approval
+
+  - id: approve-contact-deletion
+    description: A person checks before a contact is deleted
+    match:
+      agent: crm-agent
+      tool: crm.delete_contact
+    decision: require_approval

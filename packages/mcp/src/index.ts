@@ -1,5 +1,7 @@
 import type { EnforceToolCallResult, EnforraClient } from "@enforra/sdk-node";
 
+export { guardMcpServer, type GuardMcpServerOptions, type GuardableMcpServer } from "./server.js";
+
 type JsonObject = Record<string, unknown>;
 type McpTextContent = {
   type: "text";

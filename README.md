@@ -15,6 +15,10 @@ git clone https://github.com/enforra/enforra &&
   npm install && node demo.js
 ```
 
+## Changing the model of an n8n agent?
+
+OpenAI switches off `gpt-4o` and `gpt-4.1` in its API on January 14, 2027. [**model-switch**](packages/model-switch/README.md) plays the last runs of your agent again with the new model, and shows what it does differently. No real tool is called, and you need no account.
+
 ## Works with
 
 Each example runs without an API key:
@@ -405,6 +409,8 @@ policies:
   - `effective_decision`: the actual enforcement outcome (e.g., `allow`).
   - `shadow: true` and `observe_mode: true` flags.
 
+For a step-by-step guide to trying a new policy in observe mode, see [Observe mode](docs/observe-mode.md).
+
 ## What gets logged
 
 Audit events are appended to `.enforra/audit.jsonl`. Arguments and context are recursively redacted for common secret fields before they are written. For `allow` and `log_only`, the runtime writes a decision audit event before calling `execute`; if that audit write fails, the callback is not run. Successful executed tool calls can create more than one audit event: a pre-execution `decision_logged` event and a final `executed` or `logged` event.
@@ -456,6 +462,7 @@ packages/cli               CLI for init, policy tests, audit verification, and s
 packages/local-audit       Local JSONL audit logging and redaction
 packages/mcp               MCP-style tool handler guard
 packages/command-guard     Shell-command signal detection, such as package installs
+packages/model-switch      What an n8n agent does differently with another model
 packages/drift-core        Detection of tools changed since approval
 packages/test-vectors      Shared test cases for the Node.js and Python packages
 examples/quickstart        Fastest demos for Node and Python
@@ -484,7 +491,9 @@ packages/*/test            Package tests
 - [Audit reporting](docs/audit-reporting.md)
 - [Audit integrity](docs/audit-integrity.md)
 - [Write your first policy](docs/write-your-first-policy.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Policy testing](docs/policy-testing.md)
+- [Observe mode](docs/observe-mode.md)
 - [Decision trace](docs/decision-trace.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Policy language](docs/policy-language.md)

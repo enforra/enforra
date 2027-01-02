@@ -1,0 +1,47 @@
+# Your application must check every guest before setting context.all_guests_are_internal.
+# Never copy this flag from the model's arguments.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-calendar-list-events
+    description: Listing events is allowed and logged
+    match:
+      agent: calendar-agent
+      tool: calendar.list_events
+    decision: log_only
+
+  # Only the boolean true qualifies. Check this before the general invitation rule.
+  - id: allow-internal-event
+    description: The agent may invite guests confirmed to be internal
+    match:
+      agent: calendar-agent
+      tool: calendar.create_event
+    conditions:
+      - field: context.all_guests_are_internal
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: approve-other-events
+    description: A person checks invitations when any guest is external or unverified
+    match:
+      agent: calendar-agent
+      tool: calendar.create_event
+    decision: require_approval
+
+  - id: approve-cancel-event
+    description: A person checks before an event is cancelled
+    match:
+      agent: calendar-agent
+      tool: calendar.cancel_event
+    decision: require_approval
+
+  - id: approve-calendar-share
+    description: A person checks who can see the calendar before it is shared
+    match:
+      agent: calendar-agent
+      tool: calendar.share
+    decision: require_approval

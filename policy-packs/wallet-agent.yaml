@@ -1,0 +1,81 @@
+# Copy-ready policy pack for an agent that holds its own crypto wallet.
+# Uses only Enforra v1 policy syntax.
+#
+# Tool names and amounts are examples. Change them to fit your application.
+# Amounts are in whole coins, and not in the smallest unit of the coin. The limits are for a wallet
+# with one coin: choose numbers that fit its price. With more coins, give each one rules of its own.
+# The order counts: the first rule that fits decides.
+
+version: 1
+
+defaults:
+  # Any other wallet tool is blocked.
+  decision: block
+
+policies:
+  - id: log-wallet-balance
+    description: Reading the balance is allowed, and it is logged
+    match:
+      agent: wallet-agent
+      tool: wallet.get_balance
+    decision: log_only
+
+  # Many wallets count in a very small unit. An agent that mixes up the two, and writes 1000000
+  # for 1 coin with six decimals, ends here, too.
+  - id: block-huge-sends
+    description: No payment over 100 coins, whatever else is true
+    match:
+      agent: wallet-agent
+      tool: wallet.send
+    conditions:
+      - field: args.amount
+        operator: gt
+        value: 100
+    decision: block
+
+  # A payment from a wallet is usually final: there is no chargeback, and a retry after a timeout
+  # can pay twice. The model writes args, and your application writes context. So your application
+  # says whether you already know the address, whether this order is paid, and what the agent spent
+  # today. A missing value does not count, so a payment without any context needs a person.
+  - id: allow-small-known-sends
+    description: A small first payment to a known address can run, within the budget of the day
+    match:
+      agent: wallet-agent
+      tool: wallet.send
+    conditions:
+      all:
+        - field: args.amount
+          operator: gt
+          value: 0
+        - field: args.amount
+          operator: lte
+          value: 1
+        - field: context.address_is_known
+          operator: eq
+          value: true
+        - field: context.order_is_paid
+          operator: eq
+          value: false
+        # With at most 1 coin for each payment, this keeps the agent at 10 coins a day by itself.
+        # The policy does not add up payments. Your application has to count a payment, and mark its
+        # order as paid, before it is sent, also when the answer never comes. Otherwise two calls at
+        # the same time both see the old values, and both can run.
+        - field: context.spent_today
+          operator: lte
+          value: 9
+    decision: allow
+
+  - id: approve-other-sends
+    description: Every other payment needs a person
+    match:
+      agent: wallet-agent
+      tool: wallet.send
+    decision: require_approval
+
+  # The default blocks this already. The rule gives it a name of its own in the audit log.
+  - id: block-seed-export
+    description: Whoever has the seed has the money, so it never leaves the wallet
+    match:
+      agent: wallet-agent
+      tool: wallet.export_seed
+    decision: block

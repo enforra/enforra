@@ -349,6 +349,16 @@ describe("local-audit", () => {
     });
   });
 
+  it("does not call a log valid that somebody has emptied", async () => {
+    const file = join(await mkdtemp(join(tmpdir(), "enforra-empty-")), "audit.jsonl");
+    await writeFile(file, "\n");
+    expect(await verifyAuditLog(file)).toEqual({
+      valid: false,
+      eventsChecked: 0,
+      reason: "audit log is empty"
+    });
+  });
+
   it("reports non-hash-chain logs as missing integrity metadata", async () => {
     const dir = await mkdtemp(join(tmpdir(), "enforra-audit-"));
     const auditDir = join(dir, ".enforra");

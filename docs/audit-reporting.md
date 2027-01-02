@@ -47,7 +47,16 @@ CSV output has one line for each event, under the header `timestamp,agent,tool,d
 
 A tool call that runs writes two events: one before the tool runs, and one afterwards. A call that is blocked or waits for approval writes one. The report counts calls. Only `Total events` counts the lines of the log.
 
-In JSON, `calls` has these numbers. `summary`, `agents`, `tools` and `decisions` count events.
+`Top rules` says which rules decided, and how many calls no rule knew. So you see which rule asks a person most often, and whether a rule is missing:
+
+```text
+Top rules:
+allow-small-refunds: 41
+approve-medium-refunds: 7
+no rule, the default decided: 3
+```
+
+In JSON, `calls` has these numbers. There, `calls.rules` has the rules, and `calls.withoutRule` the calls without one. `summary`, `agents`, `tools` and `decisions` count events.
 
 ## Observe Mode
 
@@ -84,6 +93,29 @@ npx @enforra/cli report --since 7d --until 1d
 Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `--since` takes an ISO date such as `2026-06-12`, a timestamp as above, or a relative duration: a whole number with `m`, `h` or `d` (for example `30m`, `24h` or `7d`), counted back from now. `--until` takes the same forms and ends the window: events after it are left out. A date without a time means the whole day in UTC, so `--since 2026-06-12 --until 2026-06-12` shows one day. An event without a valid time is left out when you use `--since` or `--until`, and an `--until` before `--since` is an error.
 
 If a field is absent from an audit event, the report handles it gracefully. For example, Node audit events use `tool` and `matchedPolicyId`, while Python audit events use `tool_name` and `matched_policy_id`.
+
+## Replay with Another Policy
+
+Before you change a rule, `replay` says which calls of the log it would have hit:
+
+```bash
+npx @enforra/cli replay --policy new-policy.yaml --audit .enforra/audit.jsonl
+```
+
+```text
+Calls in the log: 5
+Decided the same: 3
+
+Decided differently:
+  2  stripe.refund  allow -> require_approval  ask-for-other-refunds
+```
+
+Each line has the number of calls, the tool, the old decision, the new one, and the rule that makes it. `(no rule fits)` stands for the default decision of the policy. No tool runs, and nothing is written. Logs from Node.js and from Python both work.
+
+- **Hidden values:** the log hides passwords and keys. When the decision depends on such a value, the call is counted as `Not certain`.
+- **Observe mode:** what counts is what the policy itself says, for the old policy and for the new one, and not that everything was allowed to run.
+- **Amounts from Python:** an amount of the type `Decimal` is a text in the log. `gt`, `gte`, `lt` and `lte` do not fit a text, so such a rule does not match in the replay, even if it did match the real call.
+- **Other lines:** a line that is no event, or that has no agent, tool, decision or arguments, is left out.
 
 ## Safety
 

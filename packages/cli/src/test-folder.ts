@@ -96,7 +96,9 @@ async function testPair(
     }
     return run.passed;
   } catch (error) {
-    stdout.log(`FAIL  ${name}: ${printable(describeError(error))}`);
+    // Line by line: our own line breaks are no odd characters of a file.
+    const reason = describeError(error).split("\n").map(printable).join("\n");
+    stdout.log(`FAIL  ${name}: ${reason}`);
     // Parser errors can include source lines. Keep those out of shared reports.
     report?.addFailure(policy, `Could not load ${policy} or ${cases}`);
     return false;

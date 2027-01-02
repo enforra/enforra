@@ -8,7 +8,9 @@ import {
   PACKAGE_MUTATION_SUBCOMMANDS,
   PACKAGE_OTHER_SUBCOMMANDS,
   SHELL_EXECUTABLES,
-  SHELL_KEYWORDS
+  SHELL_KEYWORDS,
+  WINDOWS_COMMANDS,
+  WINDOWS_SHELLS
 } from "./defaults.js";
 import { OPERATORS, readShellText, type ShellText } from "./shell-text.js";
 
@@ -30,12 +32,13 @@ export function splitCommand(argv: readonly string[]): CommandPart[] {
   return argv.length === 1 && /\s/.test(text) ? partsOfText(text, 1) : partsOfWords(argv, 1);
 }
 
-/** `/usr/bin/git` and `git.exe` are git. */
+/** `/usr/bin/git` and `git.exe` are git, and `PowerShell.exe` is powershell. */
 export function programName(word = ""): string {
   if (substitutedCommand(word) !== undefined) {
     return word;
   }
-  return (word.split(/[/\\]/).pop() ?? "").replace(/\.(?:exe|cmd|bat)$/i, "");
+  const name = (word.split(/[/\\]/).pop() ?? "").replace(/\.(?:exe|cmd|bat)$/i, "");
+  return WINDOWS_SHELLS.includes(name.toLowerCase()) ? name.toLowerCase() : name;
 }
 
 /** A program can have the name `constructor`. Every object has such a field, and it is no entry of a list. */
@@ -97,6 +100,32 @@ export function wordsAfterOptions(all: readonly string[]): string[] {
 export function isCommandOption(word: string): boolean {
   return /^-[a-zA-Z]+$/.test(word) && word.includes("c");
 }
+
+/** PowerShell takes the beginning of a name for the whole: `-Command`, `-Com` and `-c` are the same. */
+export function isPowerShellOption(word: string, name: string): boolean {
+  const [, given = ""] = /^(?:--?|\/)([a-z]+)(?::.*)?$/i.exec(word) ?? [];
+  return given !== "" && name.startsWith(given.toLowerCase());
+}
+
+/** What stands behind `cmd /c`, `powershell -Command` and `iex`. All words that follow belong to it. */
+export function windowsText(argv: readonly string[]): string {
+  const program = programName(argv[0]);
+  const args = argv.slice(1);
+  if (runsText(program)) {
+    return args.filter((word) => !isPowerShellOption(word, "command")).join(" ");
+  }
+  if (program === "cmd") {
+    // `/cdel a.txt` is fine as well, and in Git Bash people write `cmd //c`.
+    const option = args.findIndex((word) => /^\/{1,2}[ck]/i.test(word));
+    const [first = "", ...others] = option === -1 ? [] : args.slice(option);
+    return [first.replace(/^\/+./, ""), ...others].join(" ");
+  }
+  const option = args.findIndex((word) => isPowerShellOption(word, "command"));
+  return option === -1 ? "" : args.slice(option + 1).join(" ");
+}
+
+const runsText = (program: string): boolean =>
+  WINDOWS_COMMANDS.runsText.includes(program.toLowerCase());
 
 /** The files that a command writes with `>` or `>>`. `2>&1` and `/dev/null` are none. */
 export function writtenFiles(argv: readonly string[]): string[] {
@@ -182,9 +211,16 @@ function partsOfProgram(words: string[], isPiped: boolean, depth: number): Comma
       ? []
       : [
           ...partsOfProgram(startedCommand(argv), isPiped, depth + 1),
-          ...partsOfText(shellText(argv), depth + 1)
+          ...(isForWindows(argv)
+            ? partsOfText(windowsText(argv), depth + 1, true)
+            : partsOfText(shellText(argv), depth + 1))
         ];
   return [{ argv, isPiped, inner }];
+}
+
+function isForWindows(argv: readonly string[]): boolean {
+  const program = programName(argv[0]);
+  return WINDOWS_SHELLS.includes(program) || runsText(program);
 }
 
 /** The commands that stand in an argument as a text, as in `sh -c "..."`, `ssh host "..."` and `trap "..." EXIT`. */
@@ -207,15 +243,17 @@ function shellText(argv: readonly string[]): string {
   return option === -1 ? "" : (argv.slice(option + 1).find((word) => !/^[-+]/.test(word)) ?? "");
 }
 
-function partsOfText(text: string, depth: number): CommandPart[] {
+function partsOfText(text: string, depth: number, isWindows = false): CommandPart[] {
   if (text.trim().length === 0) {
     return [];
   }
 
-  const { words, commands, documents } = readShellText(text);
+  const { words, commands, documents } = readShellText(text, isWindows);
   return [
     ...partsOfWords(words, depth, documents),
-    ...(depth >= MAX_DEPTH ? [] : commands.flatMap((inner) => partsOfText(inner, depth + 1)))
+    ...(depth >= MAX_DEPTH
+      ? []
+      : commands.flatMap((inner) => partsOfText(inner, depth + 1, isWindows)))
   ];
 }
 

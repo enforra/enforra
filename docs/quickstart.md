@@ -57,6 +57,8 @@ npm install @enforra/sdk-node
 
 For Python, see the [README of the Python SDK](../packages/sdk-python/README.md). More about rules: [write your first policy](write-your-first-policy.md) and [the policy language](policy-language.md). To test them: [policy testing](policy-testing.md).
 
+If a call runs unexpectedly or a tool never starts, see [Troubleshooting](troubleshooting.md).
+
 ## In this repository
 
 ```bash

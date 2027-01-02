@@ -1,0 +1,144 @@
+version: 1
+cases:
+  - name: searching for tickets is logged
+    input:
+      agent: ticket-agent
+      tool: tickets.search
+      args:
+        query: open
+    expect:
+      decision: log_only
+      matchedPolicyId: log-ticket-search
+
+  - name: creating a ticket is allowed
+    input:
+      agent: ticket-agent
+      tool: tickets.create
+      args:
+        title: Fix the broken link
+    expect:
+      decision: allow
+      matchedPolicyId: allow-ticket-create
+
+  - name: the application confirms the agent is assigned to the ticket
+    input:
+      agent: ticket-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+      context:
+        agent_is_assignee: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-assigned-update
+
+  - name: an update by someone other than the assignee needs approval
+    input:
+      agent: ticket-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+      context:
+        agent_is_assignee: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-updates
+
+  - name: an update without context needs approval
+    input:
+      agent: ticket-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-updates
+
+  - name: the text "true" does not confirm the assignment
+    input:
+      agent: ticket-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+      context:
+        agent_is_assignee: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-updates
+
+  - name: a null assignment flag needs approval
+    input:
+      agent: ticket-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+      context:
+        agent_is_assignee: null
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-updates
+
+  - name: the model cannot claim the ticket through its arguments
+    input:
+      agent: ticket-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+        agent_is_assignee: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-updates
+
+  - name: bulk updates need approval even for assigned tickets
+    input:
+      agent: ticket-agent
+      tool: tickets.bulk_update
+      args:
+        ticket_ids: [T-1, T-2]
+        status: closed
+      context:
+        agent_is_assignee: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-bulk-update
+
+  - name: even the assignee cannot delete a ticket
+    input:
+      agent: ticket-agent
+      tool: tickets.delete
+      args:
+        ticket_id: T-1
+      context:
+        agent_is_assignee: true
+    expect:
+      decision: block
+      matchedPolicyId: block-ticket-delete
+
+  - name: an unlisted ticket tool is blocked
+    input:
+      agent: ticket-agent
+      tool: tickets.archive
+      args:
+        ticket_id: T-1
+      context:
+        agent_is_assignee: true
+    expect:
+      decision: block
+
+  - name: another agent cannot use the assigned ticket exception
+    input:
+      agent: other-agent
+      tool: tickets.update
+      args:
+        ticket_id: T-1
+        status: closed
+      context:
+        agent_is_assignee: true
+    expect:
+      decision: block

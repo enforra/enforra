@@ -1,0 +1,65 @@
+# Your application checks the destination host and classifies the field.
+# Never copy these flags from the model's arguments into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  # The first matching rule wins. Check the known site before the approval rule.
+  - id: allow-known-site
+    description: The application recognizes the destination site
+    match:
+      agent: browser-agent
+      tool: browser.open
+    conditions:
+      - field: context.site_is_known
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: approve-other-sites
+    description: A person checks unfamiliar or unverified sites before opening them
+    match:
+      agent: browser-agent
+      tool: browser.open
+    decision: require_approval
+
+  - id: log-page-read
+    description: Reading a page is allowed and logged
+    match:
+      agent: browser-agent
+      tool: browser.read_page
+    decision: log_only
+
+  - id: allow-nonsecret-field
+    description: The application confirms the field is not secret
+    match:
+      agent: browser-agent
+      tool: browser.fill_field
+    conditions:
+      - field: context.field_is_secret
+        operator: eq
+        value: false
+    decision: allow
+
+  - id: block-other-fields
+    description: Leave secret or unclassified fields empty
+    match:
+      agent: browser-agent
+      tool: browser.fill_field
+    decision: block
+
+  - id: approve-form-submission
+    description: A person checks before the browser submits a form
+    match:
+      agent: browser-agent
+      tool: browser.submit_form
+    decision: require_approval
+
+  - id: approve-download
+    description: A person checks before the browser downloads a file
+    match:
+      agent: browser-agent
+      tool: browser.download
+    decision: require_approval
