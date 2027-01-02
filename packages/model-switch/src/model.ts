@@ -23,13 +23,16 @@ export interface Refusal {
 
 export interface Connection {
   key: string;
-  /** Where OpenAI answers, or something that speaks the same language. */
+  /** Where the model answers: OpenAI, something that speaks the same language, or Anthropic for a model of Claude. */
   baseUrl: string;
   fetch?: typeof fetch;
   wait?: (milliseconds: number) => Promise<void>;
 }
 
 export class ModelError extends Error {}
+
+/** These models speak the Messages API of Anthropic. All others speak like OpenAI. */
+export const isClaude = (model: string): boolean => model.startsWith("claude-");
 
 const TRIES = 4;
 /** So many settings no agent has. It ends a model that refuses whatever we send. */
@@ -54,44 +57,67 @@ export interface Opening {
 }
 
 export function startConversation(connection: Connection, opening: Opening): Conversation {
-  const { model, system, talk, tools, usesResponses } = opening;
+  const { model, system, talk, tools } = opening;
+  const speaksClaude = isClaude(model);
+  const usesResponses = opening.usesResponses && !speaksClaude;
   const refusals: Refusal[] = [];
-  let settings = usesResponses ? forResponses(opening.settings) : forChat(opening.settings, model);
-  const said: unknown[] = usesResponses
-    ? talk.flatMap(inResponses)
-    : [...(system ? [{ role: "system", content: system }] : []), ...talk.map(inChat)];
+  let settings = speaksClaude
+    ? forClaude(opening.settings, model)
+    : usesResponses
+      ? forResponses(opening.settings)
+      : forChat(opening.settings, model);
+  const said: unknown[] = speaksClaude
+    ? inClaude(talk)
+    : usesResponses
+      ? talk.flatMap(inResponses)
+      : [...(system ? [{ role: "system", content: system }] : []), ...talk.map(inChat)];
 
   const body = (): Json =>
-    usesResponses
+    speaksClaude
       ? {
           model,
-          input: said,
-          ...(system && { instructions: system }),
-          // Nothing stays with OpenAI, so its own notes travel along.
-          store: false,
-          include: ["reasoning.encrypted_content"],
+          max_tokens: opening.settings.max_tokens ?? MOST_TOKENS_OF_CLAUDE,
+          messages: said,
+          ...(system && { system }),
           ...(tools.length > 0 && {
             tools: tools.map(({ name, description, parameters }) => ({
-              type: "function",
               name,
               description,
-              parameters,
-              strict: false
+              input_schema: parameters
             }))
           }),
           ...settings
         }
-      : {
-          model,
-          messages: said,
-          ...(tools.length > 0 && {
-            tools: tools.map(({ name, description, parameters }) => ({
-              type: "function",
-              function: { name, description, parameters }
-            }))
-          }),
-          ...settings
-        };
+      : usesResponses
+        ? {
+            model,
+            input: said,
+            ...(system && { instructions: system }),
+            // Nothing stays with OpenAI, so its own notes travel along.
+            store: false,
+            include: ["reasoning.encrypted_content"],
+            ...(tools.length > 0 && {
+              tools: tools.map(({ name, description, parameters }) => ({
+                type: "function",
+                name,
+                description,
+                parameters,
+                strict: false
+              }))
+            }),
+            ...settings
+          }
+        : {
+            model,
+            messages: said,
+            ...(tools.length > 0 && {
+              tools: tools.map(({ name, description, parameters }) => ({
+                type: "function",
+                function: { name, description, parameters }
+              }))
+            }),
+            ...settings
+          };
 
   /** Refused while the model thinks first. Most newer models take a temperature when they do not. */
   let leftOut: Json = {};
@@ -100,8 +126,12 @@ export function startConversation(connection: Connection, opening: Opening): Con
     for (let refused = 0; refused <= MOST_REFUSALS; refused += 1) {
       const { status, answer } = await send(
         connection,
-        usesResponses ? "responses" : "chat/completions",
-        body()
+        speaksClaude ? "messages" : usesResponses ? "responses" : "chat/completions",
+        body(),
+        speaksClaude
+          ? // A newer version takes a temperature from no model, and some older ones still have one in n8n.
+            { "x-api-key": connection.key, "anthropic-version": "2023-06-01" }
+          : { authorization: `Bearer ${connection.key}` }
       );
       if (status === 200) return answer;
       const error = objectOf(answer.error);
@@ -128,6 +158,11 @@ export function startConversation(connection: Connection, opening: Opening): Con
   return {
     refusals,
     async next(answers) {
+      if (speaksClaude) {
+        if (answers.length > 0)
+          said.push({ role: "user", content: answers.map((one) => resultOf(one.id, one.answer)) });
+        return turnOfClaude(await ask(), said);
+      }
       for (const { id, answer } of answers) {
         said.push(
           usesResponses
@@ -166,6 +201,56 @@ function inResponses({ role, content, calls = [], id }: Talk): Json[] {
       arguments: JSON.stringify(args)
     }))
   ];
+}
+
+const resultOf = (id: string | undefined, content: string): Json => ({
+  type: "tool_result",
+  tool_use_id: id,
+  content
+});
+
+/** The answers to calls that were made at once have to stand in one message. */
+function inClaude(talk: readonly Talk[]): Json[] {
+  const messages: Json[] = [];
+  let results: Json[] = [];
+  for (const { role, content, calls = [], id } of talk) {
+    if (role === "tool") {
+      if (results.length === 0) messages.push({ role: "user", content: results });
+      results.push(resultOf(id, content));
+      continue;
+    }
+    results = [];
+    messages.push({
+      role,
+      content:
+        calls.length === 0
+          ? content
+          : [
+              ...(content ? [{ type: "text", text: content }] : []),
+              ...calls.map(({ id: call, tool, args }) => ({
+                type: "tool_use",
+                id: call,
+                name: tool,
+                input: args
+              }))
+            ]
+    });
+  }
+  return messages;
+}
+
+/** What the Anthropic Chat Model box of n8n sends when nobody has set a limit. Claude always needs one. */
+const MOST_TOKENS_OF_CLAUDE = 4096;
+/** Only these models take a temperature. For all newer ones, the box of n8n leaves it out, so the agent goes on. */
+const TAKES_TEMPERATURE = /^claude-(?:2|instant|3|sonnet-4|haiku-4|opus-4(?:-[0-6])?(?:-\d{8})?$)/u;
+
+/** The other settings do not exist in the Anthropic Chat Model box. */
+function forClaude({ temperature, top_p }: ModelSettings, model: string): Json {
+  if (!TAKES_TEMPERATURE.test(model)) return {};
+  return {
+    ...(temperature !== undefined && { temperature }),
+    ...(top_p !== undefined && { top_p })
+  };
 }
 
 /**
@@ -225,11 +310,12 @@ function without(settings: Json, setting: string): Json {
 async function send(
   connection: Connection,
   path: string,
-  body: Json
+  body: Json,
+  identity: Record<string, string>
 ): Promise<{ status: number; answer: Json }> {
   const { key, baseUrl, fetch: load = fetch, wait = sleep } = connection;
   const address = new URL(path, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
-  const headers = { "content-type": "application/json", authorization: `Bearer ${key}` };
+  const headers = { "content-type": "application/json", ...identity };
   const hide = (text: string): string => (key ? text.replaceAll(key, "[your key]") : text);
   for (let attempt = 1; ; attempt += 1) {
     let response: Response;
@@ -270,11 +356,14 @@ async function send(
   }
 }
 
-/** What the two interfaces of OpenAI write when an answer is not complete. */
+/** What the interfaces of OpenAI and Anthropic write when an answer is not complete. */
 const BREAKS: Readonly<Record<string, string>> = {
   length: "the limit of tokens is reached",
   max_output_tokens: "the limit of tokens is reached",
-  content_filter: "the content filter stops it"
+  content_filter: "the content filter stops it",
+  max_tokens: "the limit of tokens is reached",
+  model_context_window_exceeded: "the conversation is too long for the model",
+  refusal: "the model refuses to go on"
 };
 
 function turnOfChat(answer: Json, said: unknown[]): Turn {
@@ -317,6 +406,32 @@ function turnOfResponses(answer: Json, said: unknown[]): Turn {
         id: textOf(item.call_id),
         tool: textOf(item.name),
         args: readArguments(item.arguments)
+      }))
+  };
+}
+
+const ENDS: readonly unknown[] = ["end_turn", "tool_use", "stop_sequence"];
+
+function turnOfClaude(answer: Json, said: unknown[]): Turn {
+  if (!Array.isArray(answer.content)) throw new ModelError("The model has sent no answer");
+  // What it has thought is in there as well, and has to come back to it unchanged.
+  said.push({ role: "assistant", content: answer.content });
+  const parts = answer.content.map(objectOf);
+  const { stop_reason: reason } = answer;
+  return {
+    ...(!ENDS.includes(reason) && {
+      brokenOff: BREAKS[textOf(reason)] ?? "the model stops early"
+    }),
+    text: parts
+      .filter(({ type }) => type === "text")
+      .map(({ text }) => textOf(text))
+      .join("\n"),
+    calls: parts
+      .filter(({ type }) => type === "tool_use")
+      .map(({ id, name, input }) => ({
+        id: textOf(id),
+        tool: textOf(name),
+        args: objectOf(input)
       }))
   };
 }

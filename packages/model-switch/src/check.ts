@@ -38,6 +38,8 @@ export interface Options {
   to: string;
   /** Also ask the old model again, to see what varies anyway. */
   from?: string;
+  /** Where the old model answers, when that is not where the new one does. */
+  fromConnection?: Connection;
   tries: number;
   atOnce?: number;
   onDone?: (done: number, all: number) => void;
@@ -48,7 +50,7 @@ export async function check(
   runs: readonly SavedRun[],
   options: Options
 ): Promise<Checked[]> {
-  const { to, from, tries, atOnce = 4, onDone } = options;
+  const { to, from, fromConnection, tries, atOnce = 4, onDone } = options;
   const results: Checked[] = [];
   let next = 0;
   let done = 0;
@@ -61,7 +63,8 @@ export async function check(
         results[index] = await checkOne(connection, run, runs, {
           to,
           tries,
-          ...(from !== undefined && { from })
+          ...(from !== undefined && { from }),
+          ...(fromConnection && { fromConnection })
         });
         done += 1;
         onDone?.(done, runs.length);
@@ -75,11 +78,11 @@ async function checkOne(
   connection: Connection,
   run: SavedRun,
   others: readonly SavedRun[],
-  { to, from, tries }: Options
+  { to, from, fromConnection = connection, tries }: Options
 ): Promise<Checked> {
   try {
     const played = await playTimes(connection, run, others, to, tries);
-    const old = from === undefined ? [] : await playTimes(connection, run, others, from, tries);
+    const old = from === undefined ? [] : await playTimes(fromConnection, run, others, from, tries);
     const ofOld = new Set(old.flatMap((one) => differences(run, one).map(({ id }) => id)));
     const found = new Map<string, Finding>();
     for (const one of played) {

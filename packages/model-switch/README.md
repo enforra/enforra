@@ -49,17 +49,26 @@ export OPENAI_API_KEY=...
 npx @enforra/model-switch@latest check runs.json --to gpt-6-luna
 ```
 
+Is the new model one of Claude? Then set the key of Anthropic. With `--from gpt-4o`, it needs both keys.
+
+```bash
+export ANTHROPIC_API_KEY=...
+npx @enforra/model-switch@latest check runs.json --to claude-sonnet-5-6
+```
+
+Claude always needs a limit of tokens. Without one in your model box, it gets 4096, as in the Anthropic Chat Model of n8n. Newer models of Claude take no temperature, and n8n leaves it out for them, so it is left out here as well.
+
 You see the result at once, and `report.html` shows both sides of each run. It follows the system color scheme and prints in light colors. It is one file without scripts, so you can send it to your client.
 
-| Option                   | What it does                                                                                                           |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `--tries 3`              | How often to ask for each run. A model does not always do the same, and the report says how often something came up.   |
-| `--from gpt-4o`          | Also asks the old model again. What it does differently itself is then marked, and does not count against the new one. |
-| `--only "angry"`         | Only runs whose last question contains this text, ignoring case. No matches means exit code 2 and no model calls.      |
-| `--limit 10`             | Take the first runs in file order after applying `--only`, if given.                                                   |
-| `--json result.json`     | Also write a JSON summary in saved run order. Use a separate file from the saved runs and HTML report.                 |
-| `--report report.html`   | Another name for the report.                                                                                           |
-| `--base-url https://...` | Something that speaks like OpenAI, such as Azure: `https://your-name.openai.azure.com/openai/v1`                       |
+| Option                   | What it does                                                                                                                |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `--tries 3`              | How often to ask for each run. A model does not always do the same, and the report says how often something came up.        |
+| `--from gpt-4o`          | Also asks the old model again. What it does differently itself is then marked, and does not count against the new one.      |
+| `--only "angry"`         | Only runs whose last question contains this text, ignoring case. No matches means exit code 2 and no model calls.           |
+| `--limit 10`             | Take the first runs in file order after applying `--only`, if given.                                                        |
+| `--json result.json`     | Also write a JSON summary in saved run order. Use a separate file from the saved runs and HTML report.                      |
+| `--report report.html`   | Another name for the report.                                                                                                |
+| `--base-url https://...` | Something that speaks like OpenAI, such as Azure: `https://your-name.openai.azure.com/openai/v1`. Not for models of Claude. |
 
 The JSON file contains the target model (`to`), the checked `runs` and the `skipped` runs with their reasons. Each checked run lists its ID, workflow, verdict, findings and refused settings. It leaves out prompts, messages, answers and raw provider errors. Keep the file private because finding descriptions can still include customer data.
 
@@ -89,7 +98,7 @@ The runs hold what your customers wrote. They go to the model that you name in `
 - It plays your last runs. What no customer has asked yet, it cannot know.
 - An output parser, a memory that changes during the run, and a fallback model are not played.
 
-We tried it with n8n 3.7 and 2.50, with the older and the newest version of the agent box, and from `gpt-4o` to `gpt-5.4-mini` in both interfaces of OpenAI. We have **not tried `gpt-6-luna`** ourselves yet, the model that OpenAI recommends. If you do, please tell us what came out. Something looks wrong? [Please tell us](https://github.com/enforra/enforra/issues/new/choose).
+We tried it with n8n 3.7 and 2.50, with the older and the newest version of the agent box, and from `gpt-4o` to `gpt-5.4-mini` in both interfaces of OpenAI. Claude has only been tried with made-up answers so far. We have **not tried `gpt-6-luna`** ourselves yet, the model that OpenAI recommends. If you do, please tell us what came out. Something looks wrong? [Please tell us](https://github.com/enforra/enforra/issues/new/choose).
 
 ## And after the switch?
 

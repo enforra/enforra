@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { check, verdictOf } from "./check.js";
 import { fetchRuns } from "./fetch-runs.js";
+import { isClaude, type Connection } from "./model.js";
 import { readRuns } from "./n8n.js";
 import { asHtml, asJson, asText } from "./report.js";
 
@@ -18,6 +19,7 @@ const HELP = `model-switch: what does your n8n agent do differently with another
 2. Play them again with the new model. No real tool is called.
 
    OPENAI_API_KEY=... npx @enforra/model-switch check runs.json --to gpt-6-luna
+   ANTHROPIC_API_KEY=... npx @enforra/model-switch check runs.json --to claude-sonnet-5-6
 
 save   --n8n <address>      where your n8n is
        --workflow <id>      repeat for each workflow. The id is in its address: /workflow/<id>
@@ -32,7 +34,7 @@ check  <file>               the saved runs
        --limit <number>     take the first runs after filtering
        --report <file>      report.html if you leave it out
        --json <file>        also write a JSON summary in saved run order
-       --base-url <url>     something that speaks like OpenAI, such as Azure
+       --base-url <url>     something that speaks like OpenAI, such as Azure. Not for models of Claude
 
 The runs hold what your customers wrote. They go to the model that you name, and nowhere else.`;
 
@@ -163,22 +165,38 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
     throw new Error(`None of ${all.length} runs contains ${JSON.stringify(values.only)}.`);
   const runs = matching.slice(0, numberOf(values.limit, "--limit", matching.length));
   const tries = numberOf(values.tries, "--tries", 3);
+  const { to, from } = values;
   const baseUrl = addressOf(values["base-url"] ?? "https://api.openai.com/v1", "--base-url");
-  const key = needed(
-    io,
-    "OPENAI_API_KEY",
-    "It is the key of the account that pays for the new model."
-  );
+  if (values["base-url"] !== undefined && [to, from ?? to].every(isClaude))
+    throw new Error("--base-url is for models that speak like OpenAI, and not for Claude.");
+  const connectionTo = (model: string): Connection => ({
+    ...(isClaude(model)
+      ? {
+          key: needed(
+            io,
+            "ANTHROPIC_API_KEY",
+            `It is the key of the account that pays for ${model}.`
+          ),
+          baseUrl: "https://api.anthropic.com/v1"
+        }
+      : {
+          key: needed(io, "OPENAI_API_KEY", `It is the key of the account that pays for ${model}.`),
+          baseUrl
+        }),
+    ...(io.fetch && { fetch: io.fetch })
+  });
+  const connection = connectionTo(to);
+  const old = from ? { from, fromConnection: connectionTo(from) } : {};
   io.say(
-    `Playing ${runs.length} runs ${tries === 1 ? "once" : `${tries} times`} with ${values.to}. No real tool is called.`
+    `Playing ${runs.length} runs ${tries === 1 ? "once" : `${tries} times`} with ${to}. No real tool is called.`
   );
-  const checked = await check({ key, baseUrl, ...(io.fetch && { fetch: io.fetch }) }, runs, {
-    to: values.to,
+  const checked = await check(connection, runs, {
+    to,
     tries,
-    ...(values.from && { from: values.from }),
+    ...old,
     onDone: (done, count) => io.say(`  ${done} of ${count}`)
   });
-  const report = { to: values.to, checked, skipped, ...(values.from && { from: values.from }) };
+  const report = { to, checked, skipped, ...(from && { from }) };
   await writeFile(page, asHtml(report), { mode: 0o600 });
   // The answers have cost money, so they are on the screen before anything else can go wrong.
   io.out(`${asText(report)}\n\nThe whole report: ${page}`);

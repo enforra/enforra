@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { run } from "../src/cli.js";
+import { claudeSays } from "./fake-claude.js";
 import { fakeOpenAi, says } from "./fake-openai.js";
 
 const SAVED = fileURLToPath(new URL("./fixtures/support-agent.json", import.meta.url));
@@ -368,6 +369,46 @@ describe("model-switch", () => {
     expect(
       (await start(["check", SAVED, "--to", "x"], undefined, { OPENAI_API_KEY: " " })).said
     ).toContain("OPENAI_API_KEY");
+  });
+
+  const both = { OPENAI_API_KEY: "sk-made-up", ANTHROPIC_API_KEY: "sk-ant-made-up" };
+  it.each([
+    [["--to", "claude-sonnet-5-6"], { OPENAI_API_KEY: "sk-made-up" }, "ANTHROPIC_API_KEY"],
+    [
+      ["--to", "claude-sonnet-5-6", "--from", "gpt-4o"],
+      { ANTHROPIC_API_KEY: "x" },
+      "OPENAI_API_KEY"
+    ],
+    [["--to", "claude-sonnet-5-6", "--base-url", "https://models.example/v1"], both, "--base-url"]
+  ])("before anything is asked, %j says what is wrong", async (args, env, expected) => {
+    let asked = 0;
+    const load: typeof fetch = () => {
+      asked += 1;
+      return Promise.resolve(claudeSays("Hi"));
+    };
+    expect(await start(["check", SAVED, ...args], load, env)).toMatchObject({
+      code: 2,
+      said: expect.stringContaining(expected) as string
+    });
+    expect(asked).toBe(0);
+  });
+
+  it("sends each key only to where it belongs", async () => {
+    const seen = new Set<string>();
+    const load: typeof fetch = (url, options) => {
+      const headers = new Headers(options?.headers);
+      const { host } = new URL(String(url));
+      seen.add(`${host} ${headers.get("authorization")} ${headers.get("x-api-key")}`);
+      return Promise.resolve(host === "api.anthropic.com" ? claudeSays("Hi") : says("Hi"));
+    };
+    const models = ["--to", "claude-sonnet-5-6", "--from", "gpt-4o"];
+    const address = ["--base-url", "https://models.example/v1"];
+    const page = ["--tries", "1", "--report", join(folder, "report.html")];
+    await start(["check", SAVED, ...models, ...address, ...page], load, both);
+    expect([...seen].sort()).toEqual([
+      "api.anthropic.com null sk-ant-made-up",
+      "models.example Bearer sk-made-up null"
+    ]);
   });
 
   it("says why no run can be used", async () => {
