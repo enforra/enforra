@@ -1,5 +1,13 @@
 # Changelog
 
+## model-switch 0.1.2 — 2027-01-02
+
+`@enforra/model-switch` 0.1.2
+
+- **The rules of `gpt-6-luna`:** with an older box of the model in n8n, it takes tools only when it does not think first, and then it takes a temperature, too. The report now names only the settings that really have to change, and no longer the temperature.
+- A model that refuses whatever it gets is reported as not checked, instead of being asked forever.
+- Every week, and with every change, a real n8n 3 and 2 run four agents whose saved runs the tool has to understand.
+
 ## Python 0.5.0 and audit log 0.3.2 — 2027-01-02
 
 `enforra` 0.5.0 for Python, `@enforra/local-audit` 0.3.2

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ModelError, startConversation, type Opening } from "../src/model.js";
 import type { Json } from "../src/values.js";
-import { calls, fakeOpenAi, refuses, says } from "./fake-openai.js";
+import { calls, fakeOpenAi, refuses, says, type Asked } from "./fake-openai.js";
 import { savedRun } from "./runs.js";
 
 const opening = (changes: Partial<Opening> = {}): Opening => ({
@@ -128,6 +128,42 @@ describe("startConversation, as chat", () => {
   ])("ends with what the model says", async (answer, expected) => {
     const { connection } = fakeOpenAi(answer);
     await expect(startConversation(connection, opening()).next([])).rejects.toThrow(expected);
+  });
+
+  it("the rules of gpt-6-luna, as people have measured them: a temperature is fine once it does not think first", async () => {
+    // https://community.n8n.io/t/334469/33, for the older box of the model
+    const luna = ({ body }: Asked): Response => {
+      if ("max_tokens" in body)
+        return refuses("Use 'max_completion_tokens' instead.", "max_tokens");
+      const thinks = body.reasoning_effort !== "none";
+      if (thinks && "temperature" in body)
+        return refuses("Unsupported parameter: 'temperature'", "temperature");
+      return thinks
+        ? refuses("Function tools need reasoning_effort 'none'.", "reasoning_effort")
+        : says("Hi");
+    };
+    const { connection, asked } = fakeOpenAi(luna);
+    const settings = { temperature: 0.2, max_tokens: 100 };
+    const conversation = startConversation(connection, opening({ model: "gpt-6-luna", settings }));
+    expect((await conversation.next([])).text).toBe("Hi");
+    expect(conversation.refusals.map(({ setting }) => setting)).toEqual([
+      "max_tokens",
+      "reasoning_effort"
+    ]);
+    expect(asked.at(-1)?.body).toMatchObject({
+      max_completion_tokens: 100,
+      temperature: 0.2,
+      reasoning_effort: "none"
+    });
+  });
+
+  it("gives up on a model that refuses whatever it gets", async () => {
+    const { connection, asked } = fakeOpenAi(
+      refuses("Not with reasoning_effort", "reasoning_effort")
+    );
+    const conversation = startConversation(connection, opening());
+    await expect(conversation.next([])).rejects.toThrow("refuses every setting");
+    expect(asked.length).toBeLessThan(20);
   });
 
   it("tries again when there is too much to do, as long as it is told to wait", async () => {
