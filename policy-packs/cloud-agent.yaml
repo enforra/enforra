@@ -1,0 +1,51 @@
+# Your application has to say where the server will run and what it costs, in context.environment and context.monthly_cost.
+# The model only writes args, so it cannot claim that. Never copy these fields from args into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-resource-list
+    description: Listing servers and other resources is allowed and logged
+    match:
+      agent: cloud-agent
+      tool: cloud.list_resources
+    decision: log_only
+
+  # eq development is safe. neq production would also let prod through.
+  - id: allow-small-development-resource
+    description: The agent may start what costs at most 50 a month, for development
+    match:
+      agent: cloud-agent
+      tool: cloud.create_resource
+    conditions:
+      - field: context.environment
+        operator: eq
+        value: development
+      - field: context.monthly_cost
+        operator: lte
+        value: 50
+    decision: allow
+
+  - id: approve-other-resources
+    description: A person checks everything else that will cost money
+    match:
+      agent: cloud-agent
+      tool: cloud.create_resource
+    decision: require_approval
+
+  - id: approve-resource-delete
+    description: A person checks every deletion
+    match:
+      agent: cloud-agent
+      tool: cloud.delete_resource
+    decision: require_approval
+
+  # Whoever can give away access can do everything else afterwards. So nobody is even asked.
+  - id: block-access-change
+    description: The agent cannot give access to anybody
+    match:
+      agent: cloud-agent
+      tool: cloud.change_access
+    decision: block

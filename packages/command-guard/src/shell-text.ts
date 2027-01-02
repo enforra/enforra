@@ -21,8 +21,34 @@ interface HereDocument {
   end: number;
 }
 
+/** No text on a command line can have this character, so it can stand for a backslash that is a part of a path. */
+const PATH_BACKSLASH = "\0";
+/** `C:\a\b`, `~\a`, `.\a`, `%TEMP%\a` and `$env:TEMP\a`. A backslash in front of a quote stays what it is on Linux. */
+const WINDOWS_PATH =
+  /(?<![^\s"'=(@,;&|<>])(?:[a-z]:|~|\.{1,2}|%\w+%|\$(?:env:)?\w+)(?:\\[^\s"'`\\;&|<>()]+)+/gi;
+
+/**
+ * For Linux, a backslash takes the special meaning from the next character. In a text for `cmd` or PowerShell, and in a
+ * path of Windows, it is a character like all others.
+ */
+export function readShellText(text: string, isWindows = false): ShellText {
+  const keep = (part: string): string => part.replaceAll("\\", PATH_BACKSLASH);
+  const back = (part: string): string => part.replaceAll(PATH_BACKSLASH, "\\");
+  const { words, commands, documents } = readText(
+    isWindows ? keep(text) : text.replace(WINDOWS_PATH, keep)
+  );
+  return {
+    words: words.map(back),
+    commands: commands.map(back),
+    documents: documents.map(({ lines, words: writer }) => ({
+      lines: back(lines),
+      words: writer.map(back)
+    }))
+  };
+}
+
 /** Reads a text as a shell does, as far as this is needed to tell programs, quoted texts and operators apart. */
-export function readShellText(text: string): ShellText {
+function readText(text: string): ShellText {
   const words: string[] = [];
   const commands: string[] = [];
   const read: ShellText["documents"] = [];

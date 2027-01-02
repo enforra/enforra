@@ -74,6 +74,37 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 ```
 
+### Guard every tool on a server
+
+To check all tools on a server in one line—so no newly added tool can be left unchecked—call `guardMcpServer` right after `new McpServer(...)`:
+
+```typescript
+import { guardMcpServer } from "@enforra/mcp";
+import { createEnforraClient } from "@enforra/sdk-node";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+
+const enforra = await createEnforraClient({
+  policyPath: "./policy.yaml",
+  agent: "support-agent"
+});
+
+const server = guardMcpServer(enforra, new McpServer({ name: "shop", version: "1.0.0" }), {
+  context: { environment: process.env.NODE_ENV ?? "development" }
+});
+
+// Every tool registered afterwards (via `registerTool`, v1's `tool`, or `tool.update({ callback })`) is checked.
+server.registerTool(
+  "refund_customer",
+  { inputSchema: z.object({ amount: z.number() }) },
+  async ({ amount }: { amount: number }) => ({
+    content: [{ type: "text", text: `$${amount.toFixed(2)} refunded` }]
+  })
+);
+```
+
+`guardMcpServer` returns the server with its original TypeScript type, uses each tool's name in policy rules, and fails closed: it throws if tools were already registered before it was called or if `experimental.tasks.registerToolTask` is called (task tools are not yet supported).
+
 ## Decisions
 
 | Decision           | The tool runs | What the agent reads               |

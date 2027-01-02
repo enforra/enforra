@@ -24,6 +24,10 @@ export interface CallSummary {
   wouldHaveRequiredApproval: number;
   agents: Record<string, number>;
   tools: Record<string, number>;
+  /** Which rule decided. */
+  rules: Record<string, number>;
+  /** No rule fitted, so the default decided. Not an entry of `rules`, because a rule can have any name. */
+  withoutRule: number;
 }
 
 const statusBefore = "decision_logged";
@@ -66,7 +70,9 @@ export function summarizeCalls(events: readonly CallEvent[]): CallSummary {
     wouldHaveBlocked: observed("block"),
     wouldHaveRequiredApproval: observed("require_approval"),
     agents: countBy(calls, ({ agent }) => agent),
-    tools: countBy(calls, ({ tool }) => tool)
+    tools: countBy(calls, ({ tool }) => tool),
+    rules: countBy(calls, ({ matchedPolicyId }) => matchedPolicyId),
+    withoutRule: calls.filter(({ matchedPolicyId }) => matchedPolicyId === undefined).length
   };
 }
 

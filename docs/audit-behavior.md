@@ -105,7 +105,7 @@ Examples of redacted key patterns include:
 
 A field counts when its name contains one of these words, whatever its capital letters and its `-`, `_` or spaces. So `X-Api-Key` is hidden, and `max_tokens` as well.
 
-Texts that look like a secret are hidden in every field: long bearer tokens, keys that begin like those of OpenAI, Anthropic, Stripe, GitHub, GitLab, Slack, AWS or Google, private keys, and the password in a web address. Other secrets inside of a longer text are not found. Keep them out of tool arguments.
+Texts that look like a secret are hidden in every field: long bearer tokens, keys that begin like those of OpenAI, Anthropic, Stripe, GitHub, GitLab, Slack, AWS, Google, npm, PyPI, Hugging Face, SendGrid, Shopify, DigitalOcean, Databricks, Notion, Linear, Perplexity, Grafana or Vault, the webhook addresses of Slack, private keys, and the password in a web address. Other secrets inside of a longer text are not found. Keep them out of tool arguments.
 
 Redacted values are written as:
 

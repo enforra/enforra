@@ -1,0 +1,52 @@
+# Policy pack for an agent that installs packages.
+#
+# It may search for packages freely (logged). Global installs are blocked.
+# Installs that appear in the lock file (verified by the application via
+# context.in_lockfile) are allowed; all other installs require human approval.
+# Everything that no rule names, such as package.publish, is blocked.
+#
+# Change the name of the agent and the names of the tools to yours.
+# `context.in_lockfile` comes from your application, never from the model.
+# The test cases are in package-agent.cases.yaml.
+
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-package-search
+    description: Allow searching for packages, and write it down
+    match:
+      agent: package-agent
+      tool: package.search
+    decision: log_only
+
+  - id: block-global-package-install
+    description: Block global package installs
+    match:
+      agent: package-agent
+      tool: package.install
+    conditions:
+      - field: args.global
+        operator: eq
+        value: true
+    decision: block
+
+  - id: allow-lockfile-package-install
+    description: Allow package installs that are already in the lock file
+    match:
+      agent: package-agent
+      tool: package.install
+    conditions:
+      - field: context.in_lockfile
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: require-approval-package-install
+    description: Require approval for any other package install
+    match:
+      agent: package-agent
+      tool: package.install
+    decision: require_approval

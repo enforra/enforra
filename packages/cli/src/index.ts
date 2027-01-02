@@ -7,12 +7,14 @@ import {
   formatPolicyTestRunJson
 } from "@enforra/policy-simulator";
 import { redactErrorMessage, verifyAuditLog } from "@enforra/local-audit";
+import { loadPolicyFile } from "@enforra/policy-core";
 import { runDriftBaseline, runDriftCheck } from "./drift.js";
 import { formatEventsCsv } from "./csv.js";
 import { JUnitReport } from "./junit.js";
 import { describeError } from "./errors.js";
 import { asCode, printable } from "./printable.js";
 import { parseOptions, type ParsedOptions } from "./options.js";
+import { formatReplay, replay, type ReplayEvent } from "./replay.js";
 import { parseSince, parseUntil } from "./since.js";
 import { runTestFolder } from "./test-folder.js";
 import { suggest } from "./suggest.js";
@@ -103,6 +105,10 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
       return await runReport(args.slice(1), cwd, stdout, stderr);
     }
 
+    if (command === "replay") {
+      return await runReplay(args.slice(1), cwd, stdout, stderr);
+    }
+
     if (command === "audit" && subcommand === "verify") {
       return await runAuditVerify(args.slice(2), cwd, stdout, stderr);
     }
@@ -142,7 +148,15 @@ function unknownCommand(command: string, subcommand = ""): string {
   }
   const prefix = children ? `${command} ` : "";
   const word = children ? subcommand : command;
-  const choices = children ?? ["init", "test", "report", "doctor", "help", ...subcommands.keys()];
+  const choices = children ?? [
+    "init",
+    "test",
+    "report",
+    "replay",
+    "doctor",
+    "help",
+    ...subcommands.keys()
+  ];
   const match = suggest(word, choices);
   return `Unknown command: ${prefix}${word}.` + (match ? ` Did you mean ${prefix}${match}?` : "");
 }
@@ -171,6 +185,8 @@ Commands:
                      --audit <file>, --format text|json|markdown|csv, --agent <name>, --tool <name>,
                      --decision allow|block|require_approval|log_only, --since <ISO date|30m|24h|7d>,
                      --until <ISO date|30m|24h|7d>
+  replay           Decide the calls of an audit log again, with another policy
+                     --policy <file>, --audit <file>
   audit verify     Verify hash-chain audit log integrity
                      --path <file>, --json
   drift baseline   Record approved tool baseline
@@ -372,6 +388,53 @@ async function runReport(
   return 0;
 }
 
+async function runReplay(
+  args: string[],
+  cwd: string,
+  stdout: Pick<typeof console, "log">,
+  stderr: Pick<typeof console, "error">
+): Promise<number> {
+  const options = parseOptions(args, { commandName: "replay", values: ["--policy", "--audit"] });
+  const policyInput = options.values.get("--policy");
+  if (policyInput === undefined) {
+    stderr.error("replay needs a policy to decide with: --policy <file>");
+    return 1;
+  }
+
+  const policyPath = resolveCliPath(cwd, policyInput);
+  const auditPath = resolveCliPath(cwd, options.values.get("--audit") ?? defaultAuditPath);
+  for (const [name, path] of [
+    ["Policy", policyPath],
+    ["Audit log", auditPath]
+  ] as const) {
+    if (!(await pathExists(path))) {
+      stderr.error(`${name} not found: ${path}`);
+      return 1;
+    }
+  }
+
+  const policy = await loadPolicyFile(policyPath);
+  const events = (await readFile(auditPath, "utf8")).split(/\r?\n/).flatMap(toReplayEvents);
+  stdout.log(formatReplay(replay(policy, events)));
+  return 0;
+}
+
+/** Nothing for a line that is no event, or that lacks something a policy has to know. */
+function toReplayEvents(line: string): ReplayEvent[] {
+  const parsed = parseAuditLine(line);
+  const args = parsed?.argsRedacted ?? parsed?.args_redacted;
+  if (parsed === undefined || !isRecord(args)) {
+    return [];
+  }
+
+  const event = toSafeAuditEvent(parsed);
+  const { agent, tool, decision } = event;
+  const context = parsed.contextRedacted ?? parsed.context_redacted;
+  return agent === undefined || tool === undefined || decision === undefined
+    ? []
+    : [{ ...event, agent, tool, decision, args, context: isRecord(context) ? context : undefined }];
+}
+
 function parseReportFormat(format: string): ReportFormat {
   if (format === "text" || format === "json" || format === "markdown" || format === "csv") {
     return format;
@@ -548,6 +611,7 @@ function formatAuditReportText(report: AuditReport): string {
 
   lines.push("", "Top agents:", ...formatCountLines(report.calls.agents));
   lines.push("", "Top tools:", ...formatCountLines(report.calls.tools));
+  lines.push("", "Top rules:", ...formatRuleLines(report.calls));
   lines.push("", "Blocked actions:", ...formatActionLines(blockedEvents(report)));
   lines.push("", "Approval required:", ...formatActionLines(approvalRequiredEvents(report)));
 
@@ -599,6 +663,10 @@ function formatAuditReportMarkdown(report: AuditReport): string {
     "",
     ...formatMarkdownCountLines(report.calls.tools, "Tool"),
     "",
+    "## Top Rules",
+    "",
+    ...formatMarkdownRuleLines(report.calls),
+    "",
     "## Blocked Actions",
     "",
     ...formatMarkdownActionLines(blockedEvents(report)),
@@ -630,17 +698,41 @@ function formatCountLines(counts: Record<string, number>): string[] {
   return entries.map(([name, count]) => `${name}: ${count}`);
 }
 
-function formatMarkdownCountLines(counts: Record<string, number>, label: string): string[] {
-  const entries = Object.entries(counts);
-  if (entries.length === 0) {
+const withoutRuleLabel = "no rule, the default decided";
+
+function formatRuleLines({ rules, withoutRule }: CallSummary): string[] {
+  const last = withoutRule > 0 ? [`${withoutRuleLabel}: ${withoutRule}`] : [];
+  return Object.keys(rules).length === 0 && withoutRule > 0
+    ? last
+    : [...formatCountLines(rules), ...last];
+}
+
+/** The names of rules are written as code, so this line cannot be one of them. */
+function formatMarkdownRuleLines({ rules, withoutRule }: CallSummary): string[] {
+  if (Object.keys(rules).length === 0 && withoutRule === 0) {
     return ["(none)"];
   }
 
   return [
-    `| ${label} | Count |`,
+    "| Rule | Count |",
     "| --- | ---: |",
-    ...entries.map(([name, count]) => `| ${asCode(name).replaceAll("|", "\\|")} | ${count} |`)
+    ...formatMarkdownCountRows(rules),
+    ...(withoutRule > 0 ? [`| ${withoutRuleLabel} | ${withoutRule} |`] : [])
   ];
+}
+
+function formatMarkdownCountLines(counts: Record<string, number>, label: string): string[] {
+  if (Object.keys(counts).length === 0) {
+    return ["(none)"];
+  }
+
+  return [`| ${label} | Count |`, "| --- | ---: |", ...formatMarkdownCountRows(counts)];
+}
+
+function formatMarkdownCountRows(counts: Record<string, number>): string[] {
+  return Object.entries(counts).map(
+    ([name, count]) => `| ${asCode(name).replaceAll("|", "\\|")} | ${count} |`
+  );
 }
 
 function formatActionLines(events: SafeAuditEvent[]): string[] {

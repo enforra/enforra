@@ -1,0 +1,173 @@
+version: 1
+cases:
+  - name: reading a contact is logged
+    input:
+      agent: crm-agent
+      tool: crm.get_contact
+      args:
+        contact_id: c1
+    expect:
+      decision: log_only
+      matchedPolicyId: log-contact-read
+
+  - name: the application confirms exactly one matching contact
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: 1
+    expect:
+      decision: allow
+      matchedPolicyId: allow-single-contact-update
+
+  - name: an update matching no contacts requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: 0
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: an update matching two contacts requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: 2
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: a bulk update of 4000 contacts requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: 4000
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: an update without context requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: a count written as text requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: "1"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: a boolean count requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: a null count requires approval
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: null
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: the model cannot authorize an update by supplying its own count
+    input:
+      agent: crm-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+        record_count: 1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-contact-updates
+
+  - name: exporting even one contact requires approval
+    input:
+      agent: crm-agent
+      tool: crm.export_contacts
+      args: {}
+      context:
+        record_count: 1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-contact-export
+
+  - name: merging contacts requires approval
+    input:
+      agent: crm-agent
+      tool: crm.merge_contacts
+      args:
+        source_id: c1
+        target_id: c2
+      context:
+        record_count: 2
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-contact-merge
+
+  - name: deleting a single contact requires approval
+    input:
+      agent: crm-agent
+      tool: crm.delete_contact
+      args:
+        contact_id: c1
+      context:
+        record_count: 1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-contact-deletion
+
+  - name: an unlisted CRM tool is blocked
+    input:
+      agent: crm-agent
+      tool: crm.create_contact
+      args: {}
+      context:
+        record_count: 1
+    expect:
+      decision: block
+
+  - name: the single contact exception does not apply to another agent
+    input:
+      agent: other-agent
+      tool: crm.update_contact
+      args:
+        tag: follow-up
+      context:
+        record_count: 1
+    expect:
+      decision: block

@@ -1,0 +1,68 @@
+# Your application has to say whether the parcel has left already, in context.order_is_sent.
+# The model only writes args, so it cannot claim that. Never copy this field from args into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  - id: log-order-read
+    description: Looking up an order is allowed and logged
+    match:
+      agent: shop-agent
+      tool: shop.get_order
+    decision: log_only
+
+  # Over 0 as well, because -5 is also "at most 10".
+  - id: allow-small-discount
+    description: The agent may give discounts of up to 10 percent
+    match:
+      agent: shop-agent
+      tool: shop.create_discount
+    conditions:
+      - field: args.percent
+        operator: gt
+        value: 0
+      - field: args.percent
+        operator: lte
+        value: 10
+    decision: allow
+
+  - id: approve-other-discounts
+    description: A person checks every other discount
+    match:
+      agent: shop-agent
+      tool: shop.create_discount
+    decision: require_approval
+
+  - id: approve-price-change
+    description: A person checks every new price
+    match:
+      agent: shop-agent
+      tool: shop.change_price
+    decision: require_approval
+
+  - id: allow-cancel-before-sending
+    description: The agent may cancel an order that has not left yet
+    match:
+      agent: shop-agent
+      tool: shop.cancel_order
+    conditions:
+      - field: context.order_is_sent
+        operator: eq
+        value: false
+    decision: allow
+
+  - id: approve-other-cancellations
+    description: A person checks the cancellation when the parcel has left, or nobody knows
+    match:
+      agent: shop-agent
+      tool: shop.cancel_order
+    decision: require_approval
+
+  - id: approve-product-removal
+    description: A person checks before a product leaves the shop
+    match:
+      agent: shop-agent
+      tool: shop.remove_product
+    decision: require_approval

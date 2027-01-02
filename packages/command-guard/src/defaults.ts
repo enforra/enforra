@@ -79,6 +79,7 @@ export const OPTIONS_WITH_VALUE: Readonly<Record<string, readonly string[]>> = {
   npx: ["-p", "--package", "-w", "--workspace", "--prefix", "--registry", "--cache"],
   pnpx: ["-p", "--package"],
   bunx: ["-p", "--package"],
+  uv: ["--directory", "--project", "--python", "-p", "--index-url", "--extra-index-url"],
   aws: ["--profile", "--region", "--output", "--endpoint-url", "--query", "--ca-bundle"],
   az: ["--subscription", "-o", "--output", "--query"],
   docker: ["-H", "--host", "-c", "--context", "--config", "-l", "--log-level"],
@@ -113,7 +114,22 @@ export const OPTIONS_WITH_VALUE: Readonly<Record<string, readonly string[]>> = {
 
 // ─── Shell & Interpreter Defaults ──────────────────────────────────────────
 
-export const SHELL_EXECUTABLES = ["sh", "bash", "zsh", "ksh", "csh", "tcsh", "fish", "dash"];
+export const SHELL_EXECUTABLES = [
+  "sh",
+  "bash",
+  "zsh",
+  "ksh",
+  "csh",
+  "tcsh",
+  "fish",
+  "dash",
+  "cmd",
+  "powershell",
+  "pwsh"
+];
+
+/** They take a backslash as a part of a path, and upper case as lower case. */
+export const WINDOWS_SHELLS = ["cmd", "powershell", "pwsh"];
 
 export const CODE_EXECUTABLES = [
   "node",
@@ -136,6 +152,9 @@ export const PIPE_RUNTIMES = [
   "tcsh",
   "fish",
   "dash",
+  "cmd",
+  "powershell",
+  "pwsh",
   "node",
   "nodejs",
   "python",
@@ -335,6 +354,46 @@ export const FILE_WRITE_EXECUTABLES = ["cp", "mv", "touch", "mkdir", "dd", "mkfs
 
 export const SHELL_GLOBAL_DESTRUCTIVE_PATTERNS = ["rm -rf", "rm -fr", "dd if=", "mkfs"];
 
+// ─── Windows Defaults ───────────────────────────────────────────────────────
+
+/**
+ * The commands of `cmd` and PowerShell with their short names, in lower case. Two are missing on purpose: `sc` is also a
+ * program for services, and `type` only says what a command is in a shell of Linux.
+ */
+export const WINDOWS_COMMANDS: Readonly<
+  Record<
+    "reads" | "writes" | "deletes" | "downloads" | "changesRights" | "runsText",
+    readonly string[]
+  >
+> = {
+  reads: ["get-content", "gc"],
+  writes: [
+    "copy",
+    "xcopy",
+    "robocopy",
+    "move",
+    "ren",
+    "rename",
+    "md",
+    "copy-item",
+    "cpi",
+    "move-item",
+    "mi",
+    "rename-item",
+    "rni",
+    "set-content",
+    "add-content",
+    "ac",
+    "out-file",
+    "new-item",
+    "ni"
+  ],
+  deletes: ["del", "erase", "rd", "remove-item", "ri", "clear-content", "clc"],
+  downloads: ["invoke-webrequest", "iwr", "invoke-restmethod", "irm", "start-bitstransfer"],
+  changesRights: ["runas", "icacls", "takeown", "set-acl", "set-executionpolicy"],
+  runsText: ["invoke-expression", "iex"]
+};
+
 // ─── Package Manager Defaults ───────────────────────────────────────────────
 
 export const PACKAGE_MANAGER_EXECUTABLES = ["npm", "pnpm", "yarn", "bun", "npx", "pnpx", "bunx"];
@@ -381,6 +440,40 @@ export const PACKAGE_OTHER_SUBCOMMANDS = [
   "workspace",
   "workspaces"
 ];
+
+export interface EcosystemPackageManager {
+  installs: readonly string[];
+  mutations: readonly string[];
+  executes?: readonly string[];
+}
+
+/** Package managers outside the npm family. Each subcommand may be one or two words. */
+export const ECOSYSTEM_PACKAGE_MANAGERS: Readonly<Record<string, EcosystemPackageManager>> = {
+  pip: { installs: ["install", "download"], mutations: ["uninstall"] },
+  pip3: { installs: ["install", "download"], mutations: ["uninstall"] },
+  pipx: { installs: ["install", "inject"], mutations: ["uninstall", "upgrade"], executes: ["run"] },
+  uv: {
+    installs: ["add", "sync", "pip install", "pip sync", "tool install"],
+    mutations: ["remove", "pip uninstall", "tool uninstall", "tool upgrade"],
+    executes: ["tool run"]
+  },
+  poetry: { installs: ["add", "install"], mutations: ["remove", "update"] },
+  conda: { installs: ["install", "create"], mutations: ["remove", "uninstall", "update"] },
+  mamba: { installs: ["install", "create"], mutations: ["remove", "uninstall", "update"] },
+  cargo: { installs: ["install", "add"], mutations: ["uninstall", "remove", "update"] },
+  go: { installs: ["install", "get"], mutations: [] },
+  gem: { installs: ["install"], mutations: ["uninstall", "update"] },
+  bundle: { installs: ["install", "add"], mutations: ["remove", "update"] },
+  composer: { installs: ["install", "require"], mutations: ["remove", "update"] },
+  brew: { installs: ["install", "reinstall"], mutations: ["uninstall", "remove", "upgrade"] },
+  apt: { installs: ["install"], mutations: ["remove", "purge", "upgrade", "autoremove"] },
+  "apt-get": { installs: ["install"], mutations: ["remove", "purge", "upgrade", "autoremove"] },
+  dnf: { installs: ["install"], mutations: ["remove", "upgrade", "autoremove"] },
+  yum: { installs: ["install"], mutations: ["remove", "upgrade", "autoremove"] },
+  apk: { installs: ["add"], mutations: ["del", "upgrade"] },
+  winget: { installs: ["install"], mutations: ["uninstall", "upgrade"] },
+  choco: { installs: ["install"], mutations: ["uninstall", "upgrade"] }
+};
 
 // ─── Git Defaults ───────────────────────────────────────────────────────────
 
