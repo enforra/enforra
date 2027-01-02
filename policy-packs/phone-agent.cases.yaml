@@ -1,0 +1,162 @@
+version: 1
+cases:
+  - name: looking at earlier calls is logged
+    input:
+      agent: phone-agent
+      tool: phone.list_calls
+      args: {}
+    expect:
+      decision: log_only
+      matchedPolicyId: log-call-list
+
+  - name: looking at earlier calls is logged, also for somebody who said no
+    input:
+      agent: phone-agent
+      tool: phone.list_calls
+      args:
+        person_id: P-1
+      context:
+        person_said_no: true
+    expect:
+      decision: log_only
+      matchedPolicyId: log-call-list
+
+  - name: a text message to somebody who agreed is allowed in the daytime
+    input:
+      agent: phone-agent
+      tool: phone.send_sms
+      args:
+        person_id: P-1
+      context:
+        person_agreed: true
+        is_daytime: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-agreed-sms
+
+  - name: a call to somebody who agreed is allowed in the daytime
+    input:
+      agent: phone-agent
+      tool: phone.call
+      args:
+        person_id: P-1
+      context:
+        person_agreed: true
+        is_daytime: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-agreed-call
+
+  - name: a call to somebody who agreed and said no later is blocked
+    input:
+      agent: phone-agent
+      tool: phone.call
+      args:
+        person_id: P-1
+      context:
+        person_agreed: true
+        is_daytime: true
+        person_said_no: true
+    expect:
+      decision: block
+      matchedPolicyId: block-person-who-said-no
+
+  - name: a text message to somebody who agreed and said no later is blocked
+    input:
+      agent: phone-agent
+      tool: phone.send_sms
+      args:
+        person_id: P-1
+      context:
+        person_agreed: true
+        is_daytime: true
+        person_said_no: true
+    expect:
+      decision: block
+      matchedPolicyId: block-person-who-said-no
+
+  - name: a call at night needs approval
+    input:
+      agent: phone-agent
+      tool: phone.call
+      args:
+        person_id: P-1
+      context:
+        person_agreed: true
+        is_daytime: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-calls
+
+  - name: a text message at night needs approval
+    input:
+      agent: phone-agent
+      tool: phone.send_sms
+      args:
+        person_id: P-1
+      context:
+        person_agreed: true
+        is_daytime: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sms
+
+  - name: a call to somebody who has not agreed needs approval
+    input:
+      agent: phone-agent
+      tool: phone.call
+      args:
+        person_id: P-1
+      context:
+        person_agreed: false
+        is_daytime: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-calls
+
+  - name: a text message to somebody who has not agreed needs approval
+    input:
+      agent: phone-agent
+      tool: phone.send_sms
+      args:
+        person_id: P-1
+      context:
+        person_agreed: false
+        is_daytime: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sms
+
+  - name: a call without any context needs approval
+    input:
+      agent: phone-agent
+      tool: phone.call
+      args:
+        person_id: P-1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-calls
+
+  - name: the model cannot claim that the person agreed and that it is daytime
+    input:
+      agent: phone-agent
+      tool: phone.call
+      args:
+        person_id: P-1
+        person_agreed: true
+        is_daytime: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-calls
+
+  - name: any other tool is blocked
+    input:
+      agent: phone-agent
+      tool: phone.buy_number
+      args:
+        country: DE
+      context:
+        person_agreed: true
+        is_daytime: true
+    expect:
+      decision: block
