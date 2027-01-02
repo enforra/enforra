@@ -132,4 +132,21 @@ describe("ecosystem package managers", () => {
     const result = classifyCommand(["cargo publish"]);
     expect(result.signals).toContain("unknown_command");
   });
+
+  it.each(["toString x", "constructor install x"])(
+    "does not throw on Object.prototype names: %s",
+    (command) => {
+      const result = classifyCommand([command]);
+      expect(result.signals).toContain("unknown_command");
+    }
+  );
+
+  it("handles versioned pip executables like pip3.12", () => {
+    const result = classifyCommand(["pip3.12 install requests"]);
+    expect(result.tool).toBe("package.install");
+    expect(result.suggestedRisk).toBe("medium");
+    for (const signal of INSTALL_SIGNALS) {
+      expect(result.signals).toContain(signal);
+    }
+  });
 });
