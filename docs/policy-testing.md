@@ -151,9 +151,9 @@ With `--json`, the report always includes `untestedPolicyIds`. The array is empt
 
 ## Add Policy Tests to CI
 
-Commit your policy as `policies/agent.yaml` and its cases as `policies/agent.cases.yaml`, or change the two paths below to match your project. Both examples use Node.js 24 and need no secrets. Pin the CLI version so each build uses the same policy evaluator until you choose to upgrade.
+Commit your policy as `policies/agent.yaml` and its cases as `policies/agent.cases.yaml`, or change the two paths below to match your project. Both examples use Node.js 24 and need no secrets. Pinning the CLI version prevents unexpected CLI upgrades. Its dependencies can still change. To lock those too, install the CLI as a dev dependency, commit your lockfile and use `npm ci` before running the local CLI.
 
-The command exits with 0 when all cases pass. If a case fails, the CLI prints the expected and actual decisions and exits with 1, which fails the job.
+Both jobs run `lint` first. A duplicate rule ID or an unreachable rule fails the job with exit code 1. If lint passes, `test` runs the cases and exits with 0 when they all pass. If a case fails, the CLI prints the expected and actual decisions and exits with 1, which fails the job.
 
 ### GitHub Actions
 
@@ -177,7 +177,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npx --yes @enforra/cli@0.3.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
+      - run: npx --yes @enforra/cli@0.11.0 lint --policy policies/agent.yaml
+      - run: npx --yes @enforra/cli@0.11.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
 ```
 
 ### GitLab CI
@@ -189,18 +190,9 @@ policy-tests:
   stage: test
   image: node:24
   script:
-    - npx --yes @enforra/cli@0.3.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
+    - npx --yes @enforra/cli@0.11.0 lint --policy policies/agent.yaml
+    - npx --yes @enforra/cli@0.11.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
 ```
-
-### Optional lint step
-
-Once `@enforra/cli@0.11.0` is available in your registry, you can also check for duplicate IDs and unreachable rules. Pin both commands to `0.11.0` and add the following command after `test` as another `run` step in GitHub Actions or another `script` entry in GitLab CI:
-
-```bash
-npx --yes @enforra/cli@0.11.0 lint --policy policies/agent.yaml
-```
-
-A finding exits with 1 and fails the job. The `0.3.0` CLI used above does not include `lint`.
 
 In the Enforra repository itself, `pnpm policy:test:all` runs the example suites.
 
