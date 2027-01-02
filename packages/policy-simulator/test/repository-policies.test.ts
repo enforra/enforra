@@ -94,8 +94,8 @@ describe("docs/policy-recipes.md", () => {
       )
     ]);
 
-  it("has ten recipes", () => {
-    expect(recipes).toHaveLength(10);
+  it("has eleven recipes", () => {
+    expect(recipes).toHaveLength(11);
   });
 
   it.each(recipes)("%s", (_title, blocks) => {
