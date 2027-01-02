@@ -489,6 +489,7 @@ packages/*/test            Package tests
 - [Audit reporting](docs/audit-reporting.md)
 - [Audit integrity](docs/audit-integrity.md)
 - [Write your first policy](docs/write-your-first-policy.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Policy testing](docs/policy-testing.md)
 - [Decision trace](docs/decision-trace.md)
 - [Benchmarks](docs/benchmarks.md)
