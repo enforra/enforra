@@ -1,2 +1,2 @@
 enforra
-smolagents>=1.26.0
+smolagents>=1.26.2

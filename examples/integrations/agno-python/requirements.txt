@@ -1,2 +1,2 @@
 enforra
-agno>=3.3.0
+agno>=3.3.6

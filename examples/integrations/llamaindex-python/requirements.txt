@@ -1,2 +1,2 @@
 enforra
-llama-index-core>=0.14.0
+llama-index-core>=0.14.26
