@@ -82,9 +82,13 @@ jobs:
             program: agent.py
           - folder: templates/langgraph-agent
             program: agent.py
+          - folder: examples/integrations/agno-python
+            program: example.py
           - folder: examples/integrations/autogen-python
             program: example.py
           - folder: examples/integrations/crewai-python
+            program: example.py
+          - folder: examples/integrations/haystack-python
             program: example.py
           - folder: examples/integrations/langgraph-python
             program: example.py
@@ -93,6 +97,8 @@ jobs:
           - folder: examples/integrations/openai-agents-python
             program: example.py
           - folder: examples/integrations/pydantic-ai-python
+            program: example.py
+          - folder: examples/integrations/smolagents-python
             program: example.py
 
     steps:
