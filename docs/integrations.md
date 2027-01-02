@@ -22,6 +22,7 @@ Each guide says how to add Enforra to your own code. Each example runs without a
 | **LangGraph** (Python)            | [Guide](integrations/langgraph.md)     | [Example](../examples/integrations/langgraph-python/README.md)     | `langgraph`, `langchain-core`                                  |
 | **OpenAI Agents SDK** (Python)    | [Guide](integrations/openai-agents.md) | [Example](../examples/integrations/openai-agents-python/README.md) | `openai-agents`                                                |
 | **CrewAI** (Python)               | [Guide](integrations/crewai.md)        | [Example](../examples/integrations/crewai-python/README.md)        | `crewai`                                                       |
+| **Pydantic AI** (Python)          |                                        | [Example](../examples/integrations/pydantic-ai-python/README.md)   | `pydantic-ai-slim`                                             |
 | **LlamaIndex** (Python)           |                                        | [Example](../examples/integrations/llamaindex-python/README.md)    | `llama-index-core`                                             |
 | **Haystack** (Python)             |                                        | [Example](../examples/integrations/haystack-python/README.md)      | `haystack-ai`                                                  |
 | **Agno** (Python)                 |                                        | [Example](../examples/integrations/agno-python/README.md)          | `agno`                                                         |

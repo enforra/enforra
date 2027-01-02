@@ -1,0 +1,17 @@
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-small-refunds
+    match:
+      tool: refund_customer
+    conditions:
+      - field: args.amount
+        operator: lte
+        value: 50
+    decision: allow
+
+  - id: ask-before-large-refunds
+    match:
+      tool: refund_customer
+    decision: require_approval

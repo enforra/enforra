@@ -96,6 +96,8 @@ jobs:
             program: example.py
           - folder: examples/integrations/openai-agents-python
             program: example.py
+          - folder: examples/integrations/pydantic-ai-python
+            program: example.py
           - folder: examples/integrations/smolagents-python
             program: example.py
 

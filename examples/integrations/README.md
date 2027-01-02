@@ -7,6 +7,7 @@ Each folder shows one framework whose tools are checked by Enforra before they r
 | [LangGraph](langgraph-python/README.md)             | Python   | The graph, the `ToolNode` and the tool. A script takes the place of the model      |
 | [OpenAI Agents SDK](openai-agents-python/README.md) | Python   | The agent, the `Runner` and the tool. A script takes the place of the model        |
 | [CrewAI](crewai-python/README.md)                   | Python   | The crew, the agent and the tool. A script takes the place of the model            |
+| [Pydantic AI](pydantic-ai-python/README.md)         | Python   | The agent and the tool. A script takes the place of the model                      |
 | [LlamaIndex](llamaindex-python/README.md)           | Python   | The agent and the tool. A script takes the place of the model                      |
 | [Haystack](haystack-python/README.md)               | Python   | The agent and the tool. A script takes the place of the model                      |
 | [Agno](agno-python/README.md)                       | Python   | The agent and the tool. A script takes the place of the model                      |
