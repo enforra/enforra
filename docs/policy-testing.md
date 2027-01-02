@@ -151,13 +151,50 @@ With `--json`, the report always includes `untestedPolicyIds`. The array is empt
 
 ## Add Policy Tests to CI
 
-Add the root script to CI after build/test/lint:
+Commit your policy as `policies/agent.yaml` and its cases as `policies/agent.cases.yaml`, or change the two paths below to match your project. Both examples use Node.js 24 and need no secrets. Pinning the CLI version prevents unexpected CLI upgrades. Its dependencies can still change. To lock those too, install the CLI as a dev dependency, commit your lockfile and use `npm ci` before running the local CLI.
 
-```bash
-pnpm policy:test:all
+Both jobs run `lint` first. When it finds a duplicate rule ID or a rule that never decides, the job fails with exit code 1. It does not find every such rule, so keep test cases for the important ones. If lint passes, `test` runs the cases and exits with 0 when they all pass. If a case fails, the CLI prints the expected and actual decisions and exits with 1, which fails the job.
+
+### GitHub Actions
+
+Save this workflow as `.github/workflows/policies.yml` to check each pull request.
+
+```yaml
+name: Policy tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  policies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx --yes @enforra/cli@0.11.0 lint --policy policies/agent.yaml
+      - run: npx --yes @enforra/cli@0.11.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
 ```
 
-The simulator command exits with a non-zero code if any test fails, making it CI-safe and blocking merges on broken configurations.
+### GitLab CI
+
+Add this job to `.gitlab-ci.yml`. If your pipeline defines custom stages, use a stage listed in your configuration.
+
+```yaml
+policy-tests:
+  stage: test
+  image: node:24
+  script:
+    - npx --yes @enforra/cli@0.11.0 lint --policy policies/agent.yaml
+    - npx --yes @enforra/cli@0.11.0 test --policy policies/agent.yaml --cases policies/agent.cases.yaml
+```
+
+In the Enforra repository itself, `pnpm policy:test:all` runs the example suites.
 
 ### Publish JUnit results
 
