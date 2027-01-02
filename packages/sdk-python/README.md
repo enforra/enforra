@@ -68,7 +68,7 @@ For every argument and every field of the result, see the [Python SDK reference]
 
 ## One line for each tool
 
-With the decorator, you do not write the arguments down a second time. The rules see all of them by their names, also those with a default value:
+From version 0.6.0. With the decorator, you do not write the arguments down a second time. The rules see all of them by their names, also those with a default value:
 
 ```python
 from enforra import ToolCallStopped
