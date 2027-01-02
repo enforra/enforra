@@ -98,6 +98,8 @@ jobs:
             program: example.py
           - folder: examples/integrations/llamaindex-python
             program: example.py
+          - folder: examples/integrations/mcp-python
+            program: example.py
           - folder: examples/integrations/openai-agents-python
             program: example.py
           - folder: examples/integrations/smolagents-python

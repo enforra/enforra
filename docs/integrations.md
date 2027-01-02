@@ -29,6 +29,7 @@ Each guide says how to add Enforra to your own code. Each example runs without a
 | **Agno** (Python)                 |                                        | [Example](../examples/integrations/agno-python/README.md)          | `agno`                                                         |
 | **Google ADK** (Python)           |                                        | [Example](../examples/integrations/google-adk-python/README.md)    | `google-adk`                                                   |
 | **smolagents** (Python)           |                                        | [Example](../examples/integrations/smolagents-python/README.md)    | `smolagents`                                                   |
+| **MCP** (Python)                  |                                        | [Example](../examples/integrations/mcp-python/README.md)           | `mcp`                                                          |
 | **MCP** (Node.js)                 | [Guide](mcp.md)                        | [Example](../examples/integrations/mcp-node/README.md)             | `@modelcontextprotocol/server`, `@modelcontextprotocol/client` |
 | **Vercel AI SDK** (Node.js)       | [Guide](integrations/vercel-ai-sdk.md) | [Example](../examples/integrations/vercel-ai-sdk-node/README.md)   | `ai`                                                           |
 | **AutoGen** (Python)              | [Guide](integrations/autogen.md)       | [Pattern](../examples/integrations/autogen-python/README.md)       | none, it only shows where the check goes                       |

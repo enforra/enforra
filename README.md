@@ -35,6 +35,7 @@ Each example runs without an API key:
 | Agno              | Python   | [Guardrails for Agno tools](examples/integrations/agno-python/README.md)                       |
 | Google ADK        | Python   | [Guardrails for Google ADK tools](examples/integrations/google-adk-python/README.md)           |
 | smolagents        | Python   | [Guardrails for smolagents tools](examples/integrations/smolagents-python/README.md)           |
+| MCP               | Python   | [Guardrails for MCP tools](examples/integrations/mcp-python/README.md)                         |
 | MCP               | Node.js  | [Guardrails for MCP tools](examples/integrations/mcp-node/README.md)                           |
 | Vercel AI SDK     | Node.js  | [Guardrails for Vercel AI SDK tools](examples/integrations/vercel-ai-sdk-node/README.md)       |
 | AutoGen           | Python   | [Guardrails for AutoGen tools](examples/integrations/autogen-python/README.md), only a pattern |
