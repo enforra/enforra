@@ -36,6 +36,93 @@ describe("model-switch", () => {
     expect((await start(["chek"])).code).toBe(2);
   });
 
+  async function saveWorkflows(ids: string[], load: typeof fetch) {
+    const file = join(folder, "runs.json");
+    return start(
+      [
+        "save",
+        "--n8n",
+        "https://n8n.example",
+        "--out",
+        file,
+        "--limit",
+        "1",
+        ...ids.flatMap((id) => ["--workflow", id])
+      ],
+      load
+    );
+  }
+
+  it("saves each workflow once in the requested order with its own limit", async () => {
+    const { data } = JSON.parse(await readFile(SAVED, "utf8")) as { data: unknown[] };
+    const asked: string[][] = [];
+    const result = await saveWorkflows(["a", "b", "a"], (url) => {
+      const { searchParams } = new URL(String(url));
+      asked.push([searchParams.get("workflowId") ?? "", searchParams.get("limit") ?? ""]);
+      return Promise.resolve(Response.json({ data: [data[asked.length - 1]] }));
+    });
+    expect(asked).toEqual([
+      ["a", "1"],
+      ["b", "1"]
+    ]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("Saved 2 runs");
+    expect(JSON.parse(await readFile(join(folder, "runs.json"), "utf8"))).toEqual({
+      data: data.slice(0, 2)
+    });
+  });
+
+  it("names empty and unusable workflows and still saves the others", async () => {
+    const { data } = JSON.parse(await readFile(SAVED, "utf8")) as { data: unknown[] };
+    const answers = [[], [data[0]], [{ id: 1, data: {} }]];
+    const result = await saveWorkflows(["empty", "support", "missing-data"], () =>
+      Promise.resolve(Response.json({ data: answers.shift() }))
+    );
+    expect(result.code).toBe(0);
+    expect(result.said).toContain("empty");
+    expect(result.said).toContain("missing-data");
+    expect(result.said).not.toContain("support");
+    expect(JSON.parse(await readFile(join(folder, "runs.json"), "utf8"))).toEqual({
+      data: [data[0]]
+    });
+  });
+
+  it("leaves an existing file alone when no workflow has usable runs", async () => {
+    const file = join(folder, "runs.json");
+    await writeFile(file, "previous");
+    const result = await saveWorkflows(["first", "second"], () =>
+      Promise.resolve(Response.json({ data: [] }))
+    );
+    expect(result.code).toBe(2);
+    expect(result.said).toContain("first");
+    expect(result.said).toContain("second");
+    expect(await readFile(file, "utf8")).toBe("previous");
+  });
+
+  it("does not replace a previous save when a later request fails", async () => {
+    const file = join(folder, "runs.json");
+    await writeFile(file, "previous");
+    const result = await saveWorkflows(["first", "second"], async (url) =>
+      new URL(String(url)).searchParams.get("workflowId") === "first"
+        ? new Response(await readFile(SAVED))
+        : new Response(null, { status: 503 })
+    );
+    expect(result.code).toBe(2);
+    expect(result.said).toContain("503");
+    expect(await readFile(file, "utf8")).toBe("previous");
+  });
+
+  it("rejects a blank workflow before it can request all workflows", async () => {
+    let calls = 0;
+    const result = await saveWorkflows(["abc", " "], () => {
+      calls++;
+      return Promise.resolve(Response.json({ data: [] }));
+    });
+    expect(result.code).toBe(2);
+    expect(calls).toBe(0);
+    expect(result.said).toContain("--workflow");
+  });
+
   it("saves runs for nobody else to read, and checks them", async () => {
     const [runs, page] = [join(folder, "runs.json"), join(folder, "report.html")];
     const n8n: typeof fetch = async () => new Response(await readFile(SAVED));

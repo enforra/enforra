@@ -20,8 +20,8 @@ const HELP = `model-switch: what does your n8n agent do differently with another
    OPENAI_API_KEY=... npx @enforra/model-switch check runs.json --to gpt-6-luna
 
 save   --n8n <address>      where your n8n is
-       --workflow <id>      only this workflow. The id is in its address: /workflow/<id>
-       --limit <number>     how many runs, 20 if you leave it out
+       --workflow <id>      repeat for each workflow. The id is in its address: /workflow/<id>
+       --limit <number>     runs per selected workflow, or total if none selected (default 20)
        --out <file>         runs.json if you leave it out
 
 check  <file>               the saved runs
@@ -77,30 +77,46 @@ async function save(args: readonly string[], io: Io): Promise<0> {
     args: [...args],
     options: {
       n8n: { type: "string" },
-      workflow: { type: "string" },
+      workflow: { type: "string", multiple: true },
       limit: { type: "string" },
       out: { type: "string" }
     }
   });
   if (!values.n8n) throw new Error("Say where your n8n is: --n8n https://your-name.app.n8n.cloud");
   const key = needed(io, "N8N_API_KEY", "Make a key in n8n under Settings, n8n API.");
-  const found = await fetchRuns(
-    { url: addressOf(values.n8n, "--n8n"), key, ...(io.fetch && { fetch: io.fetch }) },
-    {
-      limit: numberOf(values.limit, "--limit", 20),
-      ...(values.workflow && { workflow: values.workflow })
+  const n8n = { url: addressOf(values.n8n, "--n8n"), key, ...(io.fetch && { fetch: io.fetch }) };
+  const limit = numberOf(values.limit, "--limit", 20);
+  const workflows = new Set(values.workflow?.map((id) => id.trim()));
+  if (workflows.has("")) throw new Error("--workflow needs an id.");
+
+  const found: unknown[] = [];
+  const agents = new Set<string>();
+  let count = 0;
+  let total = 0;
+  let reason: string | undefined;
+  for (const workflow of workflows.size ? workflows : [undefined]) {
+    const executions = await fetchRuns(n8n, { limit, ...(workflow && { workflow }) });
+    const { runs, skipped } = readRuns(executions);
+    total += executions.length;
+    if (!runs.length) {
+      if (workflow) io.say(`No usable runs for workflow ${workflow}.`);
+      reason ??= skipped[0]?.why;
+      continue;
     }
-  );
-  const { runs, skipped } = readRuns(found);
-  if (runs.length === 0)
+    found.push(...executions);
+    count += runs.length;
+    for (const run of runs) agents.add(run.agent);
+  }
+  if (!count)
     throw new Error(
-      `None of ${found.length} saved runs can be used. ${skipped[0] ? `For example, ${skipped[0].why}.` : "Is there an AI Agent in this workflow?"}`
+      `None of ${total} saved runs can be used. ${reason ? `For example, ${reason}.` : "Is there an AI Agent in this workflow?"}`
     );
+
   const file = values.out ?? "runs.json";
   // Only for the person who started it: the runs hold what customers wrote.
   await writeFile(file, JSON.stringify({ data: found }), { mode: 0o600 });
   io.out(
-    `Saved ${runs.length} runs of ${[...new Set(runs.map(({ agent }) => agent))].join(", ")} in ${file}. They hold what your customers wrote, so keep the file to yourself.`
+    `Saved ${count} ${count === 1 ? "run" : "runs"} of ${[...agents].join(", ")} in ${file}. They hold what your customers wrote, so keep the file to yourself.`
   );
   return 0;
 }

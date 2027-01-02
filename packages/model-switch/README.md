@@ -36,6 +36,10 @@ export N8N_API_KEY=...
 npx @enforra/model-switch@latest save --n8n https://your-name.app.n8n.cloud --workflow YOUR_WORKFLOW_ID
 ```
 
+Repeat `--workflow` to save several workflows in one file. For example, `--workflow abc --workflow def --limit 10` saves up to ten runs from each workflow, in that order. Each ID is fetched once. If a workflow has no usable runs, the command names it and saves the others. If none have usable runs, it leaves the file alone.
+
+Without `--workflow`, the limit applies across all workflows. The default limit is 20.
+
 This only reads, and writes `runs.json`. **Do it soon:** n8n deletes old runs after 14 days, unless you have set something else. With `runs.json`, you can also check after January 14, because the old model is not needed any more.
 
 **2. Play them again with the new model.**
