@@ -1,6 +1,6 @@
 {
   "name": "@enforra/model-switch",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "See what your n8n agent does differently with another AI model. Plays saved runs again, without touching a real tool.",
   "license": "Apache-2.0",
   "keywords": [

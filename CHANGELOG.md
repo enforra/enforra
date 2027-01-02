@@ -1,5 +1,16 @@
 # Changelog
 
+## Claude, a whole MCP server at once, and replay — 2027-01-02
+
+`@enforra/model-switch` 0.1.5, `@enforra/mcp` 0.5.0, `@enforra/cli` 0.9.0
+
+All four by @sale7205.
+
+- **model-switch plays the runs with Claude, too:** `--to claude-sonnet-5-6` with `ANTHROPIC_API_KEY`. So far it has only been tried with made-up answers. If you try it with a real key, please tell us how it went.
+- **model-switch counts tokens:** one line under the summary compares how many the old and the new model needed for a run.
+- **mcp, `guardMcpServer`:** guards every tool of a server with one line, also the ones that are added or changed later. It works with versions 1 and 2 of the MCP SDK.
+- **cli, `replay`:** says which calls of your audit log another policy would have decided differently, before you use it. No tool runs, and nothing is written.
+
 ## model-switch 0.1.4 — 2027-01-02
 
 `@enforra/model-switch` 0.1.4
