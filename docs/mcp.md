@@ -80,6 +80,51 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 ```
 
+### Guarding a whole server with `guardMcpServer`
+
+When a server has many tools, calling `guardMcpTool` for each one is easy to forget when a new tool is added. `guardMcpServer` guards every tool registered on the server in one line:
+
+```typescript
+import { guardMcpServer } from "@enforra/mcp";
+import { createEnforraClient } from "@enforra/sdk-node";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
+
+const enforra = await createEnforraClient({
+  policyPath: "./policy.yaml",
+  agent: "support-agent"
+});
+
+// Call right after `new McpServer(...)`, before registering any tools.
+const server = guardMcpServer(enforra, new McpServer({ name: "shop", version: "1.0.0" }), {
+  // Optional: overrides the client's agent and provides static or per-call context.
+  context: { environment: process.env.NODE_ENV ?? "development" }
+});
+
+// From here on, every tool registered on `server` is checked using its tool name.
+server.registerTool(
+  "refund_customer",
+  {
+    description: "Refund an amount in dollars to the customer.",
+    inputSchema: z.object({ amount: z.number() })
+  },
+  async ({ amount }: { amount: number }) => ({
+    content: [{ type: "text", text: `$${amount.toFixed(2)} refunded` }]
+  })
+);
+
+await server.connect(new StdioServerTransport());
+```
+
+Key details:
+
+- **SDK v1 and v2**: Wraps `registerTool(...)` in both SDK versions and the legacy `tool(...)` method in v1, without adding a dependency on the MCP SDK.
+- **Updates stay guarded**: Replacing a handler later via `tool.update({ callback })` wraps the new callback as well.
+- **Fail closed**: Throws if tools are already registered on the server (so call `guardMcpServer` right after `new McpServer(...)`) or if the last argument to `registerTool`/`tool` is not a function.
+- **Types preserved**: Returns the server with its original TypeScript type so inferred tool argument types stay intact.
+- **Shared options**: The optional third argument accepts `{ agent, context }` with the same semantics as `wrapMcpTool` (`context` can be a static object or a `(args, call) => ...` function).
+
 ### Wrapping with `wrapMcpTool`
 
 `wrapMcpTool` does the same, and its options have other names. You can leave out the agent. It then takes the one of the client:
