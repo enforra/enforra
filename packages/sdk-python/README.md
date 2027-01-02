@@ -136,6 +136,7 @@ A policy with a misspelled or unknown field does not load. See [the policy langu
 - `lt`
 - `lte`
 - `contains` and `not_contains`, for a part of a text
+- `starts_with` and `ends_with`, for its start and its end
 - `includes` and `not_includes`, for an entry of a list
 
 Conditions can be expressed as:
