@@ -101,10 +101,8 @@ export function guardMcpServer<T extends GuardableMcpServer, TContext = unknown>
         return originalUpdate.apply(this, updateArgs);
       }
 
-      const nextName =
-        typeof updates["name"] === "string" && updates["name"].length > 0
-          ? updates["name"]
-          : state.name;
+      const hasRename = typeof updates["name"] === "string" && updates["name"].length > 0;
+      const nextName = hasRename ? (updates["name"] as string) : state.name;
 
       let nextUpdates: JsonObject = updates;
       if ("callback" in updates && updates["callback"] !== undefined) {
@@ -119,9 +117,20 @@ export function guardMcpServer<T extends GuardableMcpServer, TContext = unknown>
         };
       }
 
-      const result = originalUpdate.call(this, nextUpdates, ...updateArgs.slice(1));
-      state.name = nextName;
-      return result;
+      try {
+        const result = originalUpdate.call(this, nextUpdates, ...updateArgs.slice(1));
+        if (hasRename) {
+          syncRegisteredToolName(target["_registeredTools"], registered, nextName);
+        }
+        state.name = nextName;
+        return result;
+      } catch (error) {
+        if (hasRename && isRegisteredUnder(target["_registeredTools"], registered, nextName)) {
+          syncRegisteredToolName(target["_registeredTools"], registered, nextName);
+          state.name = nextName;
+        }
+        throw error;
+      }
     };
 
     return registered;
@@ -169,7 +178,62 @@ export function guardMcpServer<T extends GuardableMcpServer, TContext = unknown>
   wrapRegisterMethod("registerTool");
   wrapRegisterMethod("tool");
 
+  const experimental = target["experimental"];
+  if (isRecord(experimental)) {
+    const tasks = experimental["tasks"];
+    if (isRecord(tasks) && typeof tasks["registerToolTask"] === "function") {
+      tasks["registerToolTask"] = () => {
+        throw new Error(
+          "guardMcpServer cannot guard task tools; experimental.tasks.registerToolTask() is not supported."
+        );
+      };
+    }
+  }
+
   return server;
+}
+
+function syncRegisteredToolName(registry: unknown, registered: unknown, nextName: string): void {
+  if (registry instanceof Map) {
+    let found = false;
+    for (const [key, value] of registry.entries()) {
+      if (value === registered) {
+        found = true;
+        if (key !== nextName) {
+          registry.delete(key);
+        }
+      }
+    }
+    if (found) {
+      registry.set(nextName, registered);
+    }
+    return;
+  }
+
+  if (isRecord(registry)) {
+    let found = false;
+    for (const key of Object.keys(registry)) {
+      if (registry[key] === registered) {
+        found = true;
+        if (key !== nextName) {
+          delete registry[key];
+        }
+      }
+    }
+    if (found) {
+      registry[nextName] = registered;
+    }
+  }
+}
+
+function isRegisteredUnder(registry: unknown, registered: unknown, name: string): boolean {
+  if (registry instanceof Map) {
+    return registry.get(name) === registered;
+  }
+  if (isRecord(registry)) {
+    return registry[name] === registered;
+  }
+  return false;
 }
 
 function hasRegisteredTools(server: JsonObject): boolean {

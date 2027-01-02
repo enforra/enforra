@@ -103,7 +103,7 @@ server.registerTool(
 );
 ```
 
-`guardMcpServer` returns the server with its original TypeScript type, uses each tool's name in policy rules, and throws if tools were already registered before it was called.
+`guardMcpServer` returns the server with its original TypeScript type, uses each tool's name in policy rules, and fails closed: it throws if tools were already registered before it was called or if `experimental.tasks.registerToolTask` is called (task tools are not yet supported).
 
 ## Decisions
 

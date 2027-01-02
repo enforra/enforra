@@ -143,6 +143,81 @@ class V2OnlyMcpServer {
   }
 }
 
+interface V1RegisteredTool {
+  description?: string;
+  callback: StoredCallback;
+  update(updates: {
+    name?: string;
+    description?: string;
+    paramsSchema?: unknown;
+    callback?: StoredCallback;
+  }): void;
+}
+
+/**
+ * Fake matching MCP SDK v1.32.3 internals:
+ * - `_registeredTools[name]` holds the returned tool handle itself.
+ * - `update()` closes over the original `name` and never reassigns it after a rename.
+ * - `update()` mutates `_registeredTools` before validating `paramsSchema`, which can throw.
+ * - `experimental.tasks.registerToolTask()` bypasses `registerTool()` and `tool()`.
+ */
+class V1QuirkMcpServer {
+  _registeredTools: Record<string, V1RegisteredTool> = {};
+
+  experimental = {
+    tasks: {
+      registerToolTask: (
+        name: string,
+        _config: Record<string, unknown>,
+        handler: StoredCallback
+      ) => {
+        const entry: V1RegisteredTool = {
+          callback: handler,
+          update: () => {}
+        };
+        this._registeredTools[name] = entry;
+        return entry;
+      }
+    }
+  };
+
+  registerTool(
+    name: string,
+    config: { description?: string },
+    callback: StoredCallback
+  ): V1RegisteredTool {
+    const registered: V1RegisteredTool = {
+      description: config.description,
+      callback,
+      update: (updates) => {
+        if (typeof updates.name !== "undefined" && updates.name !== name) {
+          delete this._registeredTools[name];
+          this._registeredTools[updates.name] = registered;
+        }
+        if (updates.paramsSchema === "INVALID_SCHEMA") {
+          throw new Error("Invalid paramsSchema");
+        }
+        if (updates.description !== undefined) {
+          registered.description = updates.description;
+        }
+        if (updates.callback !== undefined) {
+          registered.callback = updates.callback;
+        }
+      }
+    };
+    this._registeredTools[name] = registered;
+    return registered;
+  }
+
+  async invoke(name: string, ...callArgs: unknown[]): Promise<WrappedMcpToolResult> {
+    const entry = this._registeredTools[name];
+    if (!entry) {
+      throw new Error(`Tool "${name}" is not registered`);
+    }
+    return (await entry.callback(...callArgs)) as WrappedMcpToolResult;
+  }
+}
+
 function createMemoryAuditLogger(events: AuditEventInput[]): LocalAuditLogger {
   return {
     async append(event: AuditEventInput) {
@@ -612,5 +687,70 @@ describe("guardMcpServer", () => {
     expect(small).toMatchObject({ ok: true, content: [{ type: "text", text: "refund:10" }] });
     expect(large).toMatchObject({ ok: false, decision: "require_approval", executed: false });
     expect(medium).toMatchObject({ ok: true, content: [{ type: "text", text: "refund:30" }] });
+  });
+
+  it("fails closed when experimental.tasks.registerToolTask() is called on a guarded server", () => {
+    const client = createClient(shopPolicy, createMemoryAuditLogger([]), "support-agent");
+    const guarded = guardMcpServer(client, new V1QuirkMcpServer());
+    const unguarded = new V1QuirkMcpServer();
+
+    const taskHandler = vi.fn(() => "task-ran");
+    expect(() =>
+      guarded.experimental.tasks.registerToolTask("delete_all_users", {}, taskHandler)
+    ).toThrow(/registerToolTask/);
+    expect(Object.keys(guarded._registeredTools)).toEqual([]);
+
+    // Unguarded instance remains unaffected.
+    unguarded.experimental.tasks.registerToolTask("delete_all_users", {}, taskHandler);
+    expect(Object.keys(unguarded._registeredTools)).toEqual(["delete_all_users"]);
+  });
+
+  it("keeps _registeredTools and policy tool name aligned across SDK v1 repeated renames", async () => {
+    const events: AuditEventInput[] = [];
+    const client = createClient(shopPolicy, createMemoryAuditLogger(events), "support-agent");
+    const server = guardMcpServer(client, new V1QuirkMcpServer());
+
+    const handler = vi.fn(async ({ amount }: { amount: number }) => `refund:${amount}`);
+    const handle = server.registerTool("refund_customer", {}, handler as StoredCallback);
+
+    // a -> b -> a: SDK v1 leaves the tool under "b" on the second rename; guard keeps only "a".
+    handle.update({ name: "unlisted_tool" });
+    expect(Object.keys(server._registeredTools)).toEqual(["unlisted_tool"]);
+    expect((await server.invoke("unlisted_tool", { amount: 10 })).decision).toBe("block");
+    expect(handler).not.toHaveBeenCalled();
+
+    handle.update({ name: "refund_customer" });
+    expect(Object.keys(server._registeredTools)).toEqual(["refund_customer"]);
+    expect((await server.invoke("refund_customer", { amount: 10 })).ok).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    // a -> b -> c: SDK v1 leaves "b" next to "c"; guard removes stale key "b" so only "c" remains.
+    handle.update({ name: "alias_one" });
+    handle.update({ name: "alias_two" });
+    expect(Object.keys(server._registeredTools)).toEqual(["alias_two"]);
+    const cRes = await server.invoke("alias_two", { amount: 10 });
+    expect(cRes.decision).toBe("block");
+    expect(events[events.length - 1]?.tool).toBe("alias_two");
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates policy tool name if SDK v1 update() throws after renaming in _registeredTools", async () => {
+    const events: AuditEventInput[] = [];
+    const client = createClient(shopPolicy, createMemoryAuditLogger(events), "support-agent");
+    const server = guardMcpServer(client, new V1QuirkMcpServer());
+
+    const handler = vi.fn(async () => "should-not-run");
+    const handle = server.registerTool("refund_customer", {}, handler);
+
+    expect(() => handle.update({ name: "unlisted_tool", paramsSchema: "INVALID_SCHEMA" })).toThrow(
+      /Invalid paramsSchema/
+    );
+
+    // The tool is now callable as "unlisted_tool", so policy must evaluate it under "unlisted_tool".
+    expect(Object.keys(server._registeredTools)).toEqual(["unlisted_tool"]);
+    const res = await server.invoke("unlisted_tool", { amount: 10 });
+    expect(res.decision).toBe("block");
+    expect(handler).not.toHaveBeenCalled();
+    expect(events[events.length - 1]?.tool).toBe("unlisted_tool");
   });
 });

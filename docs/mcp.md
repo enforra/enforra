@@ -120,8 +120,8 @@ await server.connect(new StdioServerTransport());
 Key details:
 
 - **SDK v1 and v2**: Wraps `registerTool(...)` in both SDK versions and the legacy `tool(...)` method in v1, without adding a dependency on the MCP SDK.
-- **Updates stay guarded**: Replacing a handler later via `tool.update({ callback })` wraps the new callback as well.
-- **Fail closed**: Throws if tools are already registered on the server (so call `guardMcpServer` right after `new McpServer(...)`) or if the last argument to `registerTool`/`tool` is not a function.
+- **Updates stay guarded**: Replacing a handler later via `tool.update({ callback })` wraps the new callback as well, and renaming via `tool.update({ name })` updates the policy tool name.
+- **Fail closed**: Throws if tools are already registered on the server (so call `guardMcpServer` right after `new McpServer(...)`), if the last argument to `registerTool`/`tool` is not a function, or if `experimental.tasks.registerToolTask(...)` is called (task tools bypass `registerTool` in SDK v1 and are not yet supported).
 - **Types preserved**: Returns the server with its original TypeScript type so inferred tool argument types stay intact.
 - **Shared options**: The optional third argument accepts `{ agent, context }` with the same semantics as `wrapMcpTool` (`context` can be a static object or a `(args, call) => ...` function).
 
