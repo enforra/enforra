@@ -32,7 +32,13 @@ function showValue(field: string, value: unknown): string {
     if (typeof safe !== "object" || safe === null) break;
     safe = (safe as Record<string, unknown>)[key];
   }
-  return printable(JSON.stringify(safe));
+  // JSON.stringify would show an overflowing JSON number such as 1e400 as null.
+  if (typeof safe === "number" && !Number.isFinite(safe)) return String(safe);
+  return printable(
+    JSON.stringify(safe, (_key, item: unknown) =>
+      typeof item === "number" && !Number.isFinite(item) ? String(item) : item
+    )
+  );
 }
 
 function describeCheck(check: PolicyCheckTrace): string {

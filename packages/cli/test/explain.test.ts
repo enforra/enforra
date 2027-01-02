@@ -124,6 +124,31 @@ policies:
     expect(result.text).not.toContain("approve-medium-refunds");
   });
 
+  it("explains a refund that requires approval", async () => {
+    const result = await run(...refund, "--args", '{"amount":250}');
+    expect(result.exitCode).toBe(0);
+    expect(result.text).toContain("Decision: require_approval\nRule: approve-medium-refunds");
+  });
+
+  it("explains a log-only decision without writing a log", async () => {
+    const email = fileURLToPath(new URL("../../../policy-packs/email-agent.yaml", import.meta.url));
+    const result = await run("--policy", email, "--agent", "email-agent", "--tool", "email.read");
+    expect(result.exitCode).toBe(0);
+    expect(result.text).toContain("Decision: log_only\nRule: log-email-read");
+    expect(await readdir(cwd)).toEqual([]);
+  });
+
+  it.each([
+    ["1e400", "Infinity"],
+    ["-1e400", "-Infinity"],
+    ["[1e400]", '["Infinity"]'],
+    ["null", "null"]
+  ])("shows the evaluated value of %s", async (raw, shown) => {
+    const result = await run(...refund, "--args", `{"amount":${raw}}`);
+    expect(result.exitCode).toBe(0);
+    expect(result.text).toContain(`(actual ${shown})`);
+  });
+
   it("lists the command and both JSON options in help", async () => {
     const result = await run("--help");
     expect(result.text).toMatch(/explain.*\n.*--args.*--context/);
