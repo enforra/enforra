@@ -20,7 +20,7 @@ policies:
 
 Supported decisions are `allow`, `block`, `require_approval`, and `log_only`.
 
-Supported condition operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `includes`, and `not_includes`.
+Supported condition operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `starts_with`, `ends_with`, `includes`, and `not_includes`.
 
 Condition fields use dot paths rooted at `args` or `context`, such as `args.amount`, `args.recipient`, or `context.environment`. A flat condition array means all conditions must pass. Grouped conditions can express `all`, `any`, or both.
 
@@ -31,8 +31,8 @@ Condition fields use dot paths rooted at `args` or `context`, such as `args.amou
 - `priority`: optional positive integer. Lower numbers evaluate first.
 - `conditions`: optional flat list of condition checks, or an object with `all` and/or `any` groups.
 - `field`: dot-path into either `args.*` or `context.*`.
-- `operator`: one of `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `includes`, `not_includes`.
-- `value`: literal value used by the operator. `gt`, `gte`, `lt` and `lte` need a number without quotes, `contains` and `not_contains` a text.
+- `operator`: one of `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `starts_with`, `ends_with`, `includes`, `not_includes`.
+- `value`: literal value used by the operator. `gt`, `gte`, `lt` and `lte` need a number without quotes, `contains`, `not_contains`, `starts_with` and `ends_with` a text.
 
 Evaluation behavior:
 
@@ -46,7 +46,7 @@ Evaluation behavior:
 
 ## Texts and lists
 
-`contains` and `not_contains` look for a part of a text. `includes` and `not_includes` look for a whole entry of a list: `["package_install"]` includes `package_install`, but not `package`.
+`contains` and `not_contains` look for a part of a text, `starts_with` and `ends_with` for its start and its end. `includes` and `not_includes` look for a whole entry of a list: `["package_install"]` includes `package_install`, but not `package`.
 
 With `includes`, a rule can use the signals that [`@enforra/command-guard`](../packages/command-guard/README.md) finds in a command:
 
@@ -61,7 +61,28 @@ With `includes`, a rule can use the signals that [`@enforra/command-guard`](../p
   decision: require_approval
 ```
 
-For any other kind of value, none of the four is met. So a rule for a text does not open when the model sends a list instead: with `not_contains` `".env"`, a call with the path `["/workspace/.env"]` is not allowed.
+For any other kind of value, none of the six is met. So a rule for a text does not open when the model sends a list instead: with `not_contains` `".env"`, a call with the path `["/workspace/.env"]` is not allowed.
+
+## The start and the end of a text
+
+`contains` is often too much. `"@example.com"` also stands in `ana@example.com.else.example`, which is a different company. For an email address, the end counts:
+
+```yaml
+- id: allow-mail-to-colleagues
+  match:
+    tool: email.send
+  conditions:
+    - field: args.recipient
+      operator: ends_with
+      value: "@example.com"
+  decision: allow
+```
+
+For a web address, it is the start. Write the `/` after the domain too: `https://example.com` is also the start of `https://example.com.else.example`.
+
+- **A start is not a place.** `src/../.env` starts with `src/`. So `starts_with` is no protection for the paths of files, unless your application has resolved them before.
+- **There is no `not_starts_with` and no `not_ends_with`.** It is safer to allow what you know, and to let the rest ask a person.
+- Upper and lower case count, as with `contains`. And only one address may stand in the field: `eve@else.example, ana@example.com` ends with `@example.com` as well.
 
 ## A policy that cannot work does not load
 
@@ -69,7 +90,7 @@ A `block` rule that never matches is worse than an error, because nobody notices
 
 - a misspelled or unknown field, such as `condition` instead of `conditions`
 - a condition whose `field` does not start with `args.` or `context.`
-- a number in quotes for `gt`, `gte`, `lt` or `lte`, or a number without quotes for `contains` or `not_contains`
+- a number in quotes for `gt`, `gte`, `lt` or `lte`, or a number without quotes for `contains`, `not_contains`, `starts_with` or `ends_with`
 - an unquoted `yes`, `no`, `on` or `off`. Some programs read it as `true` or `false`, and others as a text. Write `true` or `false`, or put it in quotes. The same goes for numbers such as `007` and `1_000`
 
 ## Missing values and other types

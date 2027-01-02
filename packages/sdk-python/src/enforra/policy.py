@@ -21,6 +21,8 @@ ConditionOperator = Literal[
     "lte",
     "contains",
     "not_contains",
+    "starts_with",
+    "ends_with",
     "includes",
     "not_includes",
 ]
@@ -36,11 +38,13 @@ VALID_OPERATORS = {
     "lte",
     "contains",
     "not_contains",
+    "starts_with",
+    "ends_with",
     "includes",
     "not_includes",
 }
 NUMERIC_OPERATORS = {"gt", "gte", "lt", "lte"}
-TEXT_OPERATORS = {"contains", "not_contains"}
+TEXT_OPERATORS = {"contains", "not_contains", "starts_with", "ends_with"}
 
 # In a match, "*" stands for every agent or every tool.
 ANY_NAME = "*"
@@ -381,6 +385,10 @@ def _evaluate_condition(
         return isinstance(actual, str) and _as_text(condition.value) in actual
     if condition.operator == "not_contains":
         return isinstance(actual, str) and _as_text(condition.value) not in actual
+    if condition.operator == "starts_with":
+        return isinstance(actual, str) and actual.startswith(_as_text(condition.value))
+    if condition.operator == "ends_with":
+        return isinstance(actual, str) and actual.endswith(_as_text(condition.value))
     if condition.operator in {"includes", "not_includes"}:
         if not isinstance(actual, (list, tuple, set, frozenset)):
             return False
