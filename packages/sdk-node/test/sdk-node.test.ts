@@ -644,3 +644,19 @@ policies:
     });
   });
 });
+
+it("createEnforraClient names the policy file and every mistake in it", async () => {
+  const policyPath = join(await mkdtemp(join(tmpdir(), "enforra-sdk-")), "policy.yaml");
+  await writeFile(
+    policyPath,
+    'version: 1\npolicies:\n  - { id: stop, match: { tool: "stripe.*" }, decision: stop }\n',
+    "utf8"
+  );
+
+  const error = await createEnforraClient({ policyPath }).catch((problem: Error) => problem);
+  expect((error as Error).message.split("\n")).toEqual([
+    `${policyPath} has mistakes:`,
+    expect.stringContaining("policies[0].match.tool: patterns are not supported"),
+    expect.stringContaining("policies[0].decision: ")
+  ]);
+});
