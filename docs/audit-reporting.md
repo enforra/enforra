@@ -85,6 +85,29 @@ Supported decisions are `allow`, `block`, `require_approval`, and `log_only`. `-
 
 If a field is absent from an audit event, the report handles it gracefully. For example, Node audit events use `tool` and `matchedPolicyId`, while Python audit events use `tool_name` and `matched_policy_id`.
 
+## Replay with Another Policy
+
+Before you change a rule, `replay` says which calls of the log it would have hit:
+
+```bash
+npx @enforra/cli replay --policy new-policy.yaml --audit .enforra/audit.jsonl
+```
+
+```text
+Calls in the log: 5
+Decided the same: 3
+
+Decided differently:
+  2  stripe.refund  allow -> require_approval  ask-for-other-refunds
+```
+
+Each line has the number of calls, the tool, the old decision, the new one, and the rule that makes it. `(no rule fits)` stands for the default decision of the policy. No tool runs, and nothing is written. Logs from Node.js and from Python both work.
+
+- **Hidden values:** the log hides passwords and keys. When the decision depends on such a value, the call is counted as `Not certain`.
+- **Observe mode:** what counts is what the policy itself says, for the old policy and for the new one, and not that everything was allowed to run.
+- **Amounts from Python:** an amount of the type `Decimal` is a text in the log. `gt`, `gte`, `lt` and `lte` do not fit a text, so such a rule does not match in the replay, even if it did match the real call.
+- **Other lines:** a line that is no event, or that has no agent, tool, decision or arguments, is left out.
+
 ## Safety
 
 The report only includes safe event fields:
