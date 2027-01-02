@@ -24,8 +24,12 @@ export const packageManagerDetector: CommandDetector = (input) => {
     return null;
   }
 
-  if (executable in ECOSYSTEM_PACKAGE_MANAGERS) {
+  if (Object.hasOwn(ECOSYSTEM_PACKAGE_MANAGERS, executable)) {
     return classifyEcosystemPackageManager(executable, wordsAfterOptions(argv));
+  }
+
+  if (/^pip3\.\d+$/.test(executable)) {
+    return classifyEcosystemPackageManager("pip", wordsAfterOptions(argv));
   }
 
   if (!PACKAGE_MANAGER_EXECUTABLES.includes(executable)) {
