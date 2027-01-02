@@ -1,0 +1,123 @@
+version: 1
+cases:
+  - name: listing events is logged
+    input:
+      agent: calendar-agent
+      tool: calendar.list_events
+      args: {}
+    expect:
+      decision: log_only
+      matchedPolicyId: log-calendar-list-events
+
+  - name: the application confirms all guests are internal
+    input:
+      agent: calendar-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+      context:
+        all_guests_are_internal: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-internal-event
+
+  - name: an external guest requires approval
+    input:
+      agent: calendar-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+      context:
+        all_guests_are_internal: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-events
+
+  - name: an invitation without context requires approval
+    input:
+      agent: calendar-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-events
+
+  - name: the text "true" does not confirm internal guests
+    input:
+      agent: calendar-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+      context:
+        all_guests_are_internal: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-events
+
+  - name: a null guest flag requires approval
+    input:
+      agent: calendar-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+      context:
+        all_guests_are_internal: null
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-events
+
+  - name: the model cannot confirm internal guests through args
+    input:
+      agent: calendar-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+        all_guests_are_internal: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-events
+
+  - name: cancelling even an internal event requires approval
+    input:
+      agent: calendar-agent
+      tool: calendar.cancel_event
+      args:
+        event_id: planning
+      context:
+        all_guests_are_internal: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-cancel-event
+
+  - name: sharing a calendar requires approval
+    input:
+      agent: calendar-agent
+      tool: calendar.share
+      args:
+        calendar_id: team
+      context:
+        all_guests_are_internal: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-calendar-share
+
+  - name: an unknown calendar action is blocked
+    input:
+      agent: calendar-agent
+      tool: calendar.delete_calendar
+      args:
+        calendar_id: team
+    expect:
+      decision: block
+
+  - name: a different agent cannot use the internal invitation rule
+    input:
+      agent: other-agent
+      tool: calendar.create_event
+      args:
+        title: Planning
+      context:
+        all_guests_are_internal: true
+    expect:
+      decision: block
