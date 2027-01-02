@@ -39,6 +39,7 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 | Calendar agent       | [calendar-agent.yaml](calendar-agent.yaml)                         | none yet, see `calendar-agent.cases.yaml`                                                  |
 | CRM agent            | [crm-agent.yaml](crm-agent.yaml)                                   | none yet, see `crm-agent.cases.yaml`                                                       |
 | Ticket agent         | [ticket-agent.yaml](ticket-agent.yaml)                             | none yet, see `ticket-agent.cases.yaml`                                                    |
+| Hiring agent         | [hiring-agent.yaml](hiring-agent.yaml)                             | none yet, see `hiring-agent.cases.yaml`                                                    |
 | GitHub agent         | [github-agent.yaml](github-agent.yaml)                             | none yet, see `github-agent.cases.yaml`                                                    |
 | Payments agent       | [payments-agent.yaml](payments-agent.yaml)                         | none yet, see `payments-agent.cases.yaml`                                                  |
 | Accounting agent     | [accounting-agent.yaml](accounting-agent.yaml)                     | none yet, see `accounting-agent.cases.yaml`                                                |
