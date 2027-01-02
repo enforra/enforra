@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+import functools
 import inspect
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Awaitable, Callable, Generic, Literal, TypeVar
+from typing import Any, Awaitable, Callable, Generic, Literal, ParamSpec, TypeVar
 
 from .audit import LocalAuditLogger, build_audit_event
 from .policy import Decision, PolicyEvaluationResult, evaluate_policy, load_policy, load_policy_file
 
+P = ParamSpec("P")
 T = TypeVar("T")
 
 
@@ -32,6 +34,17 @@ class ToolExecutionResult(Generic[T]):
     matched_policy_id: str | None = None
     # The event could not be written. With `executed`, the tool has run all the same: do not simply run it again.
     audit_failed: bool = False
+
+
+class ToolCallStopped(Exception):
+    """A function with the decorator `EnforraClient.tool` did not run. `call` says why."""
+
+    def __init__(self, call: ToolExecutionResult[Any]) -> None:
+        super().__init__(call)
+        self.call = call
+
+    def __str__(self) -> str:
+        return f"{self.call.tool_name} did not run: {self.call.decision}, {self.call.reason}"
 
 
 class EnforraClient:
@@ -111,6 +124,56 @@ class EnforraClient:
         except BaseException as error:
             return call.failed(error)
         return call.done(value)
+
+    def tool(
+        self,
+        name: str | None = None,
+        *,
+        when_stopped: Callable[[ToolExecutionResult[Any]], Any] | None = None,
+    ) -> Callable[[Callable[P, T]], Callable[P, T]]:
+        """Checks every call of a function, which the rules know by its own name or by `name`.
+
+        The rules see all arguments by their names. A call that is stopped raises `ToolCallStopped`, or comes back with
+        what `when_stopped` makes of the result."""
+        if name is not None and not isinstance(name, str):
+            raise TypeError("write the decorator with brackets: @client.tool()")
+
+        def decorate(function: Callable[P, T]) -> Callable[P, T]:
+            tool_name = name or function.__name__
+            signature = inspect.signature(function)
+            _check_that_rules_can_see(function, tool_name, signature)
+
+            @functools.wraps(function)
+            def checked(*args: P.args, **kwargs: P.kwargs) -> T:
+                given = signature.bind(*args, **kwargs)
+                given.apply_defaults()
+                raised: list[Exception] = []
+
+                def handler() -> T:
+                    try:
+                        return function(*given.args, **given.kwargs)
+                    except Exception as error:
+                        raised.append(error)
+                        raise
+
+                call = self.run_tool(tool_name=tool_name, args=dict(given.arguments), handler=handler)
+                if not call.executed:
+                    if when_stopped is None:
+                        raise ToolCallStopped(call)
+                    return when_stopped(call)  # type: ignore[no-any-return]
+                if call.audit_failed:
+                    warnings.warn(
+                        f"{tool_name} has run, but the audit log could not be written, so it has a gap here.",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
+                if raised:
+                    raise raised[0]
+                return call.result  # type: ignore[return-value]
+
+            return checked
+
+        return decorate
 
     def _start_call(
         self,
@@ -265,6 +328,19 @@ class _Call:
             matched_policy_id=evaluation.matched_policy_id,
             audit_failed=audit_problem is not None,
         )
+
+
+def _check_that_rules_can_see(
+    function: Callable[..., Any], tool_name: str, signature: inspect.Signature
+) -> None:
+    if inspect.iscoroutinefunction(function) or inspect.isasyncgenfunction(function):
+        raise TypeError(f"{tool_name} is an async function, and the decorator does not wait for it. Use arun_tool")
+    for parameter in signature.parameters.values():
+        if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD):
+            raise TypeError(
+                f"{tool_name} takes any arguments with {parameter}, and no rule can look into these. "
+                "Give each argument a name"
+            )
 
 
 def _message_of(error: BaseException) -> str:

@@ -66,6 +66,37 @@ print(result.decision, result.executed)  # require_approval False
 
 For every argument and every field of the result, see the [Python SDK reference](https://github.com/enforra/enforra/blob/main/docs/sdk-reference-python.md).
 
+## One line for each tool
+
+With the decorator, you do not write the arguments down a second time. The rules see all of them by their names, also those with a default value:
+
+```python
+from enforra import ToolCallStopped
+
+
+@client.tool("stripe.refund")
+def refund_customer(amount: float, customer_id: str) -> str:
+    return pay_back(amount, customer_id)
+
+
+try:
+    refund_customer(75, "cus_123")
+except ToolCallStopped as stopped:
+    print(stopped.call.decision, stopped.call.reason)  # require_approval matched policy approve-other-refunds
+```
+
+Without a name, as in `@client.tool()`, the rules know the tool by the name of the function.
+
+In an agent, the model has to read why nothing happened. So give it an answer in place of the exception:
+
+```python
+@client.tool("stripe.refund", when_stopped=lambda call: f"Stopped: {call.decision}, {call.reason}")
+def refund_customer(amount: float, customer_id: str) -> str:
+    return pay_back(amount, customer_id)
+```
+
+The decorator of your framework stands above this one. `async` functions and functions with `*args` or `**kwargs` are refused. A tool that needs `context` calls `run_tool`.
+
 ## Features
 
 - Load local YAML policies with `version: 1`, or give the client the rules as a dict or a text: `EnforraClient(policy={...})`

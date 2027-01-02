@@ -113,6 +113,27 @@ async def refund_customer(amount: float) -> str:
 
 Everything else on this page is the same for both.
 
+## `tool`
+
+A decorator for a function. It uses `run_tool`, takes the arguments from the function, and hides nothing from the rules:
+
+```python
+@client.tool("stripe.refund")
+def refund_customer(amount: float, customer_id: str) -> str:
+    return pay_back(amount, customer_id)
+```
+
+- `name`: what the rules call the tool. Without it, the name of the function.
+- `when_stopped`: a function that gets [the result](#the-result) of a call that was stopped, and returns the answer for the caller.
+
+What the caller gets:
+
+- **The call ran:** what the function returns. If the function raises an error, the caller gets this error.
+- **The call was stopped:** `ToolCallStopped`, with the result in its field `call`, or the answer of `when_stopped`.
+- **The function ran, but the audit log could not be written:** what the function returns, and a `RuntimeWarning`.
+
+`async` functions and functions with `*args` or `**kwargs` raise a `TypeError` when you decorate them. There is no `context`. A tool that needs it calls `run_tool`.
+
 ## The result
 
 | Field                | Meaning                                                                                                                                   |
