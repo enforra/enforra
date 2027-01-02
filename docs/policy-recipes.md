@@ -1,6 +1,6 @@
 # Policy Recipes
 
-Ten answers to copy. Each has its rules, and calls that show what they do. Our tests run all of these calls.
+Eleven answers to copy. Each has its rules, and calls that show what they do. Our tests run all of these calls.
 
 Three things are the same in all of them:
 
@@ -353,3 +353,40 @@ cases:
 ```
 
 Nothing is protected until you take this line out again.
+
+## Emails to colleagues run, all others ask a person
+
+Use your company's domain instead of `example.com`. This example assumes the email tool validates that the recipient is a single plain mailbox address before sending (not a display name, address list, or a separate CC/BCC field); the comma check also prevents a comma-separated list from matching the allow rule just because its last address is internal.
+
+```yaml
+policies:
+  - id: allow-colleague-emails
+    match: { tool: email.send }
+    conditions:
+      - { field: args.recipient, operator: ends_with, value: "@example.com" }
+      - { field: args.recipient, operator: not_contains, value: "," }
+    decision: allow
+
+  - id: ask-for-other-emails
+    match: { tool: email.send }
+    decision: require_approval
+```
+
+```yaml
+cases:
+  - name: an email to a colleague runs
+    input: { agent: email-agent, tool: email.send, args: { recipient: "ana@example.com" } }
+    expect: { decision: allow }
+  - name: a lookalike domain asks a person
+    input:
+      agent: email-agent
+      tool: email.send
+      args: { recipient: "ana@example.com.else.example" }
+    expect: { decision: require_approval }
+  - name: a comma-separated list ending with a colleague asks a person
+    input:
+      agent: email-agent
+      tool: email.send
+      args: { recipient: "eve@else.example, ana@example.com" }
+    expect: { decision: require_approval }
+```
