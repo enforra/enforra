@@ -35,7 +35,9 @@ describe("cli", () => {
     await runCli(["--help"], { cwd, ...output });
     expect(output.lines.join("\n")).toContain("lint ");
     expect(await runCli(["lint", "--policy", "missing.yaml"], { cwd, ...output })).toBe(1);
-    expect(output.errors.join("\n")).toContain("missing.yaml");
+    expect(output.errors.join("\n")).toBe(
+      `There is no file ${join(cwd, "missing.yaml")}. "npx @enforra/cli init" makes a policy, and --policy names another.`
+    );
   });
 
   it("lint checks the default policy and exits with 0 when clean", async () => {

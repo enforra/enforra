@@ -153,7 +153,7 @@ export async function runCli(args: string[], io: CliIo = {}): Promise<number> {
     stderr.error('Run "npx @enforra/cli --help" to see all commands.');
     return 1;
   } catch (error) {
-    stderr.error(describeError(error));
+    stderr.error(describeError(error, args[0]));
     return 1;
   }
 }

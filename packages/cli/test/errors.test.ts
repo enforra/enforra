@@ -11,6 +11,19 @@ describe("describeError", () => {
     expect(describeError(new Error("file not found"))).toBe("file not found");
   });
 
+  it("keeps the original error for missing non-policy paths or invalid policies", () => {
+    const missing = Object.assign(new Error("missing"), { code: "ENOENT", path: "audit.jsonl" });
+    expect(describeError(missing, "report")).toBe("missing");
+    expect(
+      describeError(Object.assign(new Error("unknown file"), { code: "ENOENT" }), "lint")
+    ).toBe("unknown file");
+    const invalid = Object.assign(new Error("invalid policy"), {
+      code: "EINVAL",
+      path: "rules.yaml"
+    });
+    expect(describeError(invalid, "explain")).toBe("invalid policy");
+  });
+
   it("names the file that an error is about, and only once", () => {
     const about = (error: Error) => Object.assign(error, { file: "cases.yaml" });
     const missing = Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" });
