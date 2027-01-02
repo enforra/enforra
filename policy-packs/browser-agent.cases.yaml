@@ -1,0 +1,180 @@
+version: 1
+cases:
+  - name: opening a known site is allowed
+    input:
+      agent: browser-agent
+      tool: browser.open
+      args:
+        url: https://shop.example
+      context:
+        site_is_known: true
+    expect:
+      decision: allow
+      matchedPolicyId: allow-known-site
+
+  - name: opening an unknown site needs approval
+    input:
+      agent: browser-agent
+      tool: browser.open
+      args:
+        url: https://shop.example
+      context:
+        site_is_known: false
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sites
+
+  - name: opening a site without context needs approval
+    input:
+      agent: browser-agent
+      tool: browser.open
+      args:
+        url: https://shop.example
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sites
+
+  - name: the text "true" does not identify a known site
+    input:
+      agent: browser-agent
+      tool: browser.open
+      args:
+        url: https://shop.example
+      context:
+        site_is_known: "true"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sites
+
+  - name: the model cannot mark a site as known
+    input:
+      agent: browser-agent
+      tool: browser.open
+      args:
+        url: https://shop.example.login.example
+        site_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-sites
+
+  - name: reading a page is logged
+    input:
+      agent: browser-agent
+      tool: browser.read_page
+      args: {}
+    expect:
+      decision: log_only
+      matchedPolicyId: log-page-read
+
+  - name: the application confirms the field is not secret
+    input:
+      agent: browser-agent
+      tool: browser.fill_field
+      args:
+        field: name
+      context:
+        field_is_secret: false
+    expect:
+      decision: allow
+      matchedPolicyId: allow-nonsecret-field
+
+  - name: a secret field is blocked even on a known site
+    input:
+      agent: browser-agent
+      tool: browser.fill_field
+      args:
+        field: password
+      context:
+        field_is_secret: true
+        site_is_known: true
+    expect:
+      decision: block
+      matchedPolicyId: block-other-fields
+
+  - name: a field without context is blocked
+    input:
+      agent: browser-agent
+      tool: browser.fill_field
+      args:
+        field: name
+    expect:
+      decision: block
+      matchedPolicyId: block-other-fields
+
+  - name: the text "false" does not permit filling a field
+    input:
+      agent: browser-agent
+      tool: browser.fill_field
+      args:
+        field: name
+      context:
+        field_is_secret: "false"
+    expect:
+      decision: block
+      matchedPolicyId: block-other-fields
+
+  - name: a null field classification is blocked
+    input:
+      agent: browser-agent
+      tool: browser.fill_field
+      args:
+        field: name
+      context:
+        field_is_secret: null
+    expect:
+      decision: block
+      matchedPolicyId: block-other-fields
+
+  - name: the model cannot mark a field as safe
+    input:
+      agent: browser-agent
+      tool: browser.fill_field
+      args:
+        field: name
+        field_is_secret: false
+    expect:
+      decision: block
+      matchedPolicyId: block-other-fields
+
+  - name: submitting a form on a known site needs approval
+    input:
+      agent: browser-agent
+      tool: browser.submit_form
+      args: {}
+      context:
+        site_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-form-submission
+
+  - name: downloading from a known site needs approval
+    input:
+      agent: browser-agent
+      tool: browser.download
+      args: {}
+      context:
+        site_is_known: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-download
+
+  - name: running a script is blocked even on a known site
+    input:
+      agent: browser-agent
+      tool: browser.run_script
+      args: {}
+      context:
+        site_is_known: true
+    expect:
+      decision: block
+
+  - name: a different agent cannot use the known site exception
+    input:
+      agent: other-agent
+      tool: browser.open
+      args:
+        url: https://shop.example
+      context:
+        site_is_known: true
+    expect:
+      decision: block
