@@ -1,29 +1,36 @@
-from scripted_model import ScriptedModel
-from google.adk.agents import Agent
+"""Guardrails for Google ADK tools: Enforra checks every refund before it happens.
+
+The agent and the tool are real. A script takes the place of the model, so this needs no API key.
+"""
+
 import asyncio
+from pathlib import Path
+
+from enforra import EnforraClient
+from google.adk.agents import Agent
 from google.adk.runners import InMemoryRunner
 from google.genai import types
-from pathlib import Path
-from enforra import EnforraClient
-
+from scripted_model import ScriptedModel
 
 here = Path(__file__).resolve().parent
-
 enforra = EnforraClient(
     policy_path=here / "policy.yaml",
     audit_path=here / ".enforra" / "audit.jsonl",
     agent="support-agent",
 )
 
+
 def pay_back(amount: float) -> str:
-    """Refund an amount in dollars to the customer."""
+    """In your agent, this calls the payment provider."""
     return f"${amount:,.2f} refunded"
+
+
 def refund_customer(amount: float) -> str:
     """Refund an amount in dollars to the customer."""
     call = enforra.run_tool(
         tool_name="refund_customer",
         args={"amount": amount},
-        handler=lambda: pay_back(amount),
+        handler=lambda: pay_back(amount),  # only runs when policy.yaml allows it
     )
 
     if call.ok:
@@ -34,8 +41,10 @@ def refund_customer(amount: float) -> str:
 
     return f"Stopped by Enforra: {call.decision}, {call.reason}"
 
+
 agent = Agent(
     name="support_agent",
+    # In your agent, this is a real model.
     model=ScriptedModel(
         steps=[
             ("refund_customer", {"amount": 20}),
@@ -47,7 +56,7 @@ agent = Agent(
 )
 
 
-async def main():
+async def main() -> None:
     runner = InMemoryRunner(
         agent=agent,
         app_name="refund_demo",
