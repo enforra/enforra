@@ -83,8 +83,15 @@ def verify_audit_log(path: str | Path) -> AuditVerificationResult:
 
 def _problem_of(line: str, previous_hash: str | None) -> str | None:
     try:
+        return _find_problem(line, previous_hash)
+    except RecursionError:  # our own events never get that deep
+        return "audit event is nested too deeply"
+
+
+def _find_problem(line: str, previous_hash: str | None) -> str | None:
+    try:
         event = _parse(line)
-    except (ValueError, RecursionError):
+    except ValueError:
         return "invalid JSON line"
     if not isinstance(event, dict):
         return "audit event is not a JSON object"
@@ -205,9 +212,10 @@ def _number(value: float) -> str:
         return "null"
     if value == 0:
         return "0"  # also for -0.0
-    _, digits_of, exponent = Decimal(repr(abs(value))).normalize().as_tuple()
-    digits = "".join(map(str, digits_of))
-    point = len(digits) + int(exponent)  # the value is 0.digits times ten to the power of this
+    # Without `normalize`, which rounds to the precision that the program has set for its own decimals.
+    _, digits_of, exponent = Decimal(repr(abs(value))).as_tuple()
+    digits = "".join(map(str, digits_of)).rstrip("0")
+    point = len(digits_of) + int(exponent)  # the value is 0.digits times ten to the power of this
     if 0 < point <= 21:
         text = digits.ljust(point, "0")
         text = text if len(text) == point else f"{text[:point]}.{text[point:]}"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from decimal import localcontext
 from pathlib import Path
 from typing import Any, Callable
 
@@ -218,6 +219,23 @@ def test_writes_large_integers_as_texts(tmp_path: Path) -> None:
 )
 def test_writes_numbers_as_javascript_does(number: float, text: str) -> None:
     assert _number(number) == text
+
+
+def test_the_precision_of_decimal_in_the_program_does_not_matter(tmp_path: Path) -> None:
+    with localcontext() as context:
+        context.prec = 4
+        assert _number(1234.56) == "1234.56"
+        call(client_for(tmp_path / "audit.jsonl"), amount=1234.56)
+    assert verify_audit_log(tmp_path / "audit.jsonl").valid
+
+
+@pytest.mark.parametrize("depth", [500, 100_000])
+def test_says_when_an_event_is_nested_too_deeply(log: Path, depth: int) -> None:
+    def nest(lines: list[str]) -> None:
+        lines[2] = lines[2].replace("30.0", '{"a":' * depth + "1" + "}" * depth)
+
+    rewrite(log, nest)
+    assert verify_audit_log(log) == AuditVerificationResult(False, 2, 3, "audit event is nested too deeply")
 
 
 def test_sorts_names_as_javascript_does() -> None:
