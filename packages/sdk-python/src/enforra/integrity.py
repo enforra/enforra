@@ -49,7 +49,7 @@ _locks_lock = threading.Lock()
 
 def append_to_hash_chain(path: Path, event: dict[str, Any]) -> None:
     """Adds the event and its `integrity` to the end of the log. Raises a `ValueError` when the log is no whole chain."""
-    with _lock_for(path), path.open("a+b") as file:
+    with lock_for(path), path.open("a+b") as file:
         last_line, ends_with_a_line_break = _read_last_line(file)
         integrity = {"algorithm": "sha256", "version": 2, "previousHash": _hash_of(last_line, path)}
         # The hash is about what stands in the file later, and not about the objects in memory.
@@ -103,7 +103,7 @@ def _find_problem(line: str, previous_hash: str | None) -> str | None:
     return None if _compute_hash(event) == integrity["hash"] else "audit event hash mismatch"
 
 
-def _lock_for(path: Path) -> threading.Lock:
+def lock_for(path: Path) -> threading.Lock:
     """One for each file, also when two clients write to it, or reach it by two names."""
     with _locks_lock:
         return _locks.setdefault(os.path.realpath(path), threading.Lock())

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,14 @@ import {
   REDACTED_VALUE,
   verifyAuditLog
 } from "../src/index.js";
+
+const anEvent = {
+  agent: "support",
+  tool: "stripe.refund",
+  decision: "allow",
+  status: "executed",
+  args: { amount: 20 }
+} as const;
 
 describe("local-audit", () => {
   it("creates the audit file and appends an event", async () => {
@@ -196,6 +204,71 @@ describe("local-audit", () => {
 
     const events = (await readFile(path, "utf8")).trim().split("\n");
     expect(events.map((line) => JSON.parse(line).argsRedacted.content).sort()).toEqual(files);
+  });
+
+  it("begins a new line after one that was cut off", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "enforra-")), "audit.jsonl");
+    const broken = '{"id":"half an ev';
+    await writeFile(path, `{"id":"whole"}\n${broken}`, "utf8");
+
+    const logger = createLocalAuditLogger(path);
+    const first = await logger.append(anEvent);
+    const second = await logger.append(anEvent);
+
+    expect(await readFile(path, "utf8")).toBe(
+      `{"id":"whole"}\n${broken}\n${JSON.stringify(first)}\n${JSON.stringify(second)}\n`
+    );
+  });
+
+  it("begins only one new line when many tools are called at the same time", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "enforra-")), "audit.jsonl");
+    await writeFile(path, '{"id":"half an ev', "utf8");
+
+    // Two clients of one program can write to the same file.
+    const loggers = [createLocalAuditLogger(path), createLocalAuditLogger(path)];
+    const events = await Promise.all(
+      Array.from({ length: 40 }, (_, index) => loggers[index % 2]!.append(anEvent))
+    );
+
+    const [broken, ...lines] = (await readFile(path, "utf8")).split("\n");
+    expect(broken).toBe('{"id":"half an ev');
+    expect(lines.pop()).toBe("");
+    expect(lines.map((line) => JSON.parse(line).id).sort()).toEqual(
+      events.map(({ id }) => id).sort()
+    );
+  });
+
+  it("adds nothing else to a log that is whole, empty or not there yet", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "enforra-"));
+    for (const [name, before] of [
+      ["whole.jsonl", '{"id":"whole"}\n'],
+      ["empty.jsonl", ""],
+      ["new.jsonl", undefined]
+    ] as const) {
+      const path = join(folder, name);
+      if (before !== undefined) {
+        await writeFile(path, before, "utf8");
+      }
+      const logger = createLocalAuditLogger(path);
+      const events = [await logger.append(anEvent), await logger.append(anEvent)];
+      expect(await readFile(path, "utf8"), name).toBe(
+        (before ?? "") + events.map((event) => `${JSON.stringify(event)}\n`).join("")
+      );
+    }
+  });
+
+  it("looks again after an event that could not be written", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "enforra-")), "audit.jsonl");
+    const logger = createLocalAuditLogger(path);
+    await logger.append(anEvent);
+    await rm(path);
+    await mkdir(path);
+    await expect(logger.append(anEvent)).rejects.toThrow();
+    await rm(path, { recursive: true });
+    await writeFile(path, '{"id":"half an ev', "utf8");
+
+    const event = await logger.append(anEvent);
+    expect(await readFile(path, "utf8")).toBe(`{"id":"half an ev\n${JSON.stringify(event)}\n`);
   });
 
   it("does not add integrity metadata by default", async () => {
