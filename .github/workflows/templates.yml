@@ -82,6 +82,8 @@ jobs:
             program: agent.py
           - folder: templates/langgraph-agent
             program: agent.py
+          - folder: examples/integrations/agno-python
+            program: example.py
           - folder: examples/integrations/autogen-python
             program: example.py
           - folder: examples/integrations/crewai-python
