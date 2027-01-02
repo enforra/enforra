@@ -99,11 +99,18 @@ export async function runPolicyTestsFromFiles(
   options: RunPolicyTestsOptions = {}
 ): Promise<PolicyTestRunResult> {
   const [policyFile, casesFile] = await Promise.all([
-    loadPolicyFile(policyPath),
-    loadPolicyCasesFile(casesPath)
+    naming(policyPath, loadPolicyFile(policyPath)),
+    naming(casesPath, loadPolicyCasesFile(casesPath))
   ]);
 
   return runPolicyTests(policyFile, casesFile, options);
+}
+
+/** Two files are read, so an error says in `file` which of them it is about. */
+async function naming<T>(file: string, loaded: Promise<T>): Promise<T> {
+  return loaded.catch((error: unknown) => {
+    throw error instanceof Error ? Object.assign(error, { file }) : error;
+  });
 }
 
 export function runPolicyTests(

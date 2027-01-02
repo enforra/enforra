@@ -108,6 +108,46 @@
     ["http://localhost:8080?mail=kim@example.com", "http://localhost:8080?mail=kim@example.com"],
     ["glpat-abcdefghijklmnopqrst", "[REDACTED]"],
     ["ghp_abcdefghijklmnopqrstuvwxyzabcdefghij", "[REDACTED]"],
-    ["sk_live_abcdefghijKLMNOPqrst", "[REDACTED]"]
+    ["sk_live_abcdefghijKLMNOPqrst", "[REDACTED]"],
+    [
+      "npm config set //registry.npmjs.org/:_authToken npm_abcdefghijklmnop1234",
+      "npm config set //registry.npmjs.org/:_authToken [REDACTED]"
+    ],
+    ["pypi-AgEabcdefghijklmnop1234", "[REDACTED]"],
+    ["hf_abcdefghijklmnopQRST", "[REDACTED]"],
+    ["SG.abcdefghijklmnop1234.abcdefghijklmnop1234", "[REDACTED]"],
+    ["shpat_0123456789abcdef01", "[REDACTED]"],
+    ["shpca_0123456789abcdef01", "[REDACTED]"],
+    ["shppa_0123456789abcdef01", "[REDACTED]"],
+    ["shpss_0123456789abcdef01", "[REDACTED]"],
+    ["doo_v1_0123456789abcdef01", "[REDACTED]"],
+    ["dop_v1_0123456789abcdef01", "[REDACTED]"],
+    ["dor_v1_0123456789abcdef01", "[REDACTED]"],
+    ["dapi0123456789abcdef01", "[REDACTED]"],
+    ["ntn_abcdefghijklmnop1234", "[REDACTED]"],
+    ["lin_api_abcdefghijklmnop1234", "[REDACTED]"],
+    ["pplx-abcdefghijklmnop1234", "[REDACTED]"],
+    ["glsa_abcdefghijklmnop1234_0123abcd", "[REDACTED]"],
+    ["glc_abcdefghijklmnop+/12== is it", "[REDACTED] is it"],
+    ["hvs.abcdefghijklmnop1234", "[REDACTED]"],
+    ["hvb.abcdefghijklmnop1234", "[REDACTED]"],
+    ["hvr.abcdefghijklmnop1234", "[REDACTED]"],
+    [
+      "curl -d @message.json https://hooks.slack.com/services/T01/B02/abcdef && echo sent",
+      "curl -d @message.json [REDACTED] && echo sent"
+    ],
+    ["https://hooks.slack-gov.com/services/T01/B02/abcdef", "[REDACTED]"],
+    ["archive_npm_abcdefghijklmnop1234", "archive_[REDACTED]"],
+    ["backup_dop_v1_0123456789abcdef01", "backup_[REDACTED]"],
+    ["old_hvs.abcdefghijklmnop1234", "old_[REDACTED]"],
+    ["old_glc_abcdefghijklmnop1234", "old_[REDACTED]"],
+    ["old_SG.abcdefghijklmnop1234.abcdefghijklmnop1234", "old_[REDACTED]"],
+    ["https://hooks.slack.community/services", "https://hooks.slack.community/services"],
+    ["npm_config_user_agent", "npm_config_user_agent"],
+    ["hf_model_for_long_documents", "hf_model_for_long_documents"],
+    ["pypi-publish-action-for-beginners", "pypi-publish-action-for-beginners"],
+    ["ntn_page_of_the_team_handbook", "ntn_page_of_the_team_handbook"],
+    ["https://api.slack.com/messaging/webhooks", "https://api.slack.com/messaging/webhooks"],
+    ["dapi-reference-2026", "dapi-reference-2026"]
   ]
 }

@@ -1,0 +1,64 @@
+# Copy-ready accounting agent policy pack.
+# Uses only Enforra v1 policy syntax.
+#
+# Tool names are examples. Change them to the names your application registers.
+
+version: 1
+
+defaults:
+  # Any other accounting tool, such as accounting.change_bank_account, is blocked.
+  decision: block
+
+policies:
+  - id: log-list-invoices
+    description: Listing invoices is allowed, and it is logged
+    match:
+      agent: accounting-agent
+      tool: accounting.list_invoices
+    decision: log_only
+
+  # A draft can still be changed or deleted, and nobody outside has seen it.
+  - id: allow-create-draft
+    description: The agent may prepare an invoice
+    match:
+      agent: accounting-agent
+      tool: accounting.create_draft
+    decision: allow
+
+  # An invoice that is out can only be taken back with a credit note.
+  - id: approve-send-invoice
+    description: Sending an invoice needs a person
+    match:
+      agent: accounting-agent
+      tool: accounting.send_invoice
+    decision: require_approval
+
+  - id: approve-create-credit-note
+    description: A credit note needs a person
+    match:
+      agent: accounting-agent
+      tool: accounting.create_credit_note
+    decision: require_approval
+
+  # The model writes args, and your application writes context. So your application
+  # says whether the month is closed, and the model cannot claim it.
+  # Only the boolean true counts. Any other value, or none at all, goes on to the next rule.
+  - id: block-change-closed-month
+    description: A booking in a closed month stays as it is
+    match:
+      agent: accounting-agent
+      tool: accounting.change_booking
+    conditions:
+      - field: context.month_is_closed
+        operator: eq
+        value: true
+    decision: block
+
+  # The first rule that fits decides, so this one only sees the changes that the rule above let pass.
+  # Without context nobody knows whether the month is closed, so a person looks at it.
+  - id: approve-other-changes
+    description: Any other change of a booking needs a person
+    match:
+      agent: accounting-agent
+      tool: accounting.change_booking
+    decision: require_approval

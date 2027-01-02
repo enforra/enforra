@@ -49,7 +49,7 @@ describe("summarizeCalls", () => {
       after("executed"),
       before,
       after("failed"),
-      after("blocked", { decision: "block", agent: "sales" }),
+      after("blocked", { decision: "block", agent: "sales", matchedPolicyId: undefined }),
       after("pending_approval", { decision: "require_approval" }),
       after("decision_logged", { decision: "log_only", tool: "crm.read" }),
       after("logged", { decision: "log_only", tool: "crm.read" })
@@ -65,7 +65,9 @@ describe("summarizeCalls", () => {
       wouldHaveBlocked: 0,
       wouldHaveRequiredApproval: 0,
       agents: { support: 4, sales: 1 },
-      tools: { "stripe.refund": 4, "crm.read": 1 }
+      tools: { "stripe.refund": 4, "crm.read": 1 },
+      rules: { "small-refunds": 4 },
+      withoutRule: 1
     });
   });
 
@@ -81,7 +83,14 @@ describe("summarizeCalls", () => {
   });
 
   it("is all zeros for an empty log", () => {
-    expect(summarizeCalls([])).toMatchObject({ total: 0, failed: 0, agents: {}, tools: {} });
+    expect(summarizeCalls([])).toMatchObject({
+      total: 0,
+      failed: 0,
+      agents: {},
+      tools: {},
+      rules: {},
+      withoutRule: 0
+    });
   });
 });
 
