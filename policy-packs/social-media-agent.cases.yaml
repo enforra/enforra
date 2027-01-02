@@ -1,0 +1,71 @@
+version: 1
+cases:
+  - name: reading comments is logged
+    input:
+      agent: social-media-agent
+      tool: social.read_comments
+      args:
+        post_id: P-1
+    expect:
+      decision: log_only
+      matchedPolicyId: log-comment-read
+
+  - name: writing a draft is allowed
+    input:
+      agent: social-media-agent
+      tool: social.create_draft
+      args:
+        text: We open at nine.
+    expect:
+      decision: allow
+      matchedPolicyId: allow-draft
+
+  - name: publishing a post needs approval
+    input:
+      agent: social-media-agent
+      tool: social.publish
+      args:
+        draft_id: D-1
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-publish
+
+  - name: publishing needs approval, also when the model says that somebody has agreed
+    input:
+      agent: social-media-agent
+      tool: social.publish
+      args:
+        draft_id: D-1
+        approved: true
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-publish
+
+  - name: replying to a comment needs approval
+    input:
+      agent: social-media-agent
+      tool: social.reply
+      args:
+        comment_id: C-1
+        text: "Thank you!"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-reply
+
+  - name: deleting a post is blocked
+    input:
+      agent: social-media-agent
+      tool: social.delete_post
+      args:
+        post_id: P-1
+    expect:
+      decision: block
+      matchedPolicyId: block-post-deletion
+
+  - name: any other tool is blocked
+    input:
+      agent: social-media-agent
+      tool: social.change_password
+      args: {}
+    expect:
+      decision: block
