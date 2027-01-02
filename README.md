@@ -497,6 +497,7 @@ packages/*/test            Package tests
 - [Decision trace](docs/decision-trace.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Policy language](docs/policy-language.md)
+- [Policy recipes](docs/policy-recipes.md)
 - [MCP Integration](docs/mcp.md)
 - [Security model](docs/security-model.md)
 - [Limitations](docs/limitations.md)
