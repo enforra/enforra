@@ -33,7 +33,7 @@ Would have needed approval: 1
 
 Nothing was stopped in observe mode, so all three refunds count as allowed. The last two lines are the ones to read: they say what enforcing the policy would have done.
 
-You can see these numbers yourself with the demos in this repository. The first demo adds to its log every time it runs, so delete the folder `.enforra` before you start, or your numbers are too large:
+You can see these numbers yourself with the demos in this repository. The first demo adds to its log every time it runs, so delete the file `.enforra/audit.jsonl` before you start, or your numbers are too large:
 
 ```bash
 pnpm install
@@ -95,9 +95,9 @@ policies:
 ```
 
 2. Let the agent work with this policy for some days. Every call runs as before, and every decision is written to the audit log.
-3. Look at the report, above all at the lines `Would have been blocked` and `Would have needed approval`. Each call under those lines is a call the policy would have stopped. Check that stopping it would have been right.
-4. Repair the rules where the report shows a mistake: a limit that is too low, a tool that no rule names, a call that should need approval instead of a block. Then let the agent work some more days and look again.
-5. When the report says what you want, take the `mode: observe` line out of the policy file. From that moment the policy is enforced: calls are stopped for the first time.
+3. Look at the report, above all at the lines `Would have been blocked` and `Would have needed approval`. Each call under those lines is a call the policy would have stopped. Check that stopping it would have been right. The report names the tool and the rule. The amount and the other arguments stand in `.enforra/audit.jsonl`, with secrets hidden.
+4. Repair the rules where the report shows a mistake: a limit that is too low, a tool that no rule names, a call that should need approval instead of a block. Then restart your application, let the agent work some more days and look again.
+5. When the report says what you want, take the `mode: observe` line out of the policy file and restart your application, because it only reads the policy when it starts. From then on the policy is enforced: calls are stopped for the first time.
 
 ## What to look out for
 
@@ -105,4 +105,4 @@ policies:
 - **Some things cannot be undone.** In observe mode a tool that deletes data or moves money really deletes or moves it. For such a tool, `require_approval` is a better beginning than observe mode: the call waits for a person, and nothing happens before that person says yes.
 - **`log_only` is something else.** `log_only` is the decision of one rule: that rule lets the call run and only writes it to the log, while all other rules still stop calls. Observe mode is a setting of the whole policy file, and no rule in it stops a call.
 - **After the last step, your application has work to do.** When you take `mode: observe` out, a call with `require_approval` is stopped and waits. The application has to ask a person and run the call itself after a yes. The [refund approval demo](../examples/quickstart/refund-approval/README.md) shows how.
-- **Old logs make large numbers.** A demo or a test run adds to the audit log every time. If the numbers in the report look too large, the log probably holds earlier runs; delete the folder `.enforra` before a demo run, or report on a fresh audit file.
+- **Old logs make large numbers.** A demo or a test run adds to the audit log every time. If the numbers in the report look too large, the log probably holds earlier runs; delete the file `.enforra/audit.jsonl` before a demo run. In your own project, keep the log, and see only the last day with `report --since 24h`.
