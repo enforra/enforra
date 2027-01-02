@@ -1,0 +1,2 @@
+enforra
+pydantic-ai-slim>=2.85.0

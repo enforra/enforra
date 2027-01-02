@@ -22,6 +22,7 @@ Each guide says how to add Enforra to your own code. Each example runs without a
 | **LangGraph** (Python)            | [Guide](integrations/langgraph.md)     | [Example](../examples/integrations/langgraph-python/README.md)     | `langgraph`, `langchain-core`                                  |
 | **OpenAI Agents SDK** (Python)    | [Guide](integrations/openai-agents.md) | [Example](../examples/integrations/openai-agents-python/README.md) | `openai-agents`                                                |
 | **CrewAI** (Python)               | [Guide](integrations/crewai.md)        | [Example](../examples/integrations/crewai-python/README.md)        | `crewai`                                                       |
+| **Pydantic AI** (Python)          |                                        | [Example](../examples/integrations/pydantic-ai-python/README.md)   | `pydantic-ai-slim`                                             |
 | **MCP** (Node.js)                 | [Guide](mcp.md)                        | [Example](../examples/integrations/mcp-node/README.md)             | `@modelcontextprotocol/server`, `@modelcontextprotocol/client` |
 | **Vercel AI SDK** (Node.js)       | [Guide](integrations/vercel-ai-sdk.md) | [Example](../examples/integrations/vercel-ai-sdk-node/README.md)   | `ai`                                                           |
 | **AutoGen** (Python)              | [Guide](integrations/autogen.md)       | [Pattern](../examples/integrations/autogen-python/README.md)       | none, it only shows where the check goes                       |
