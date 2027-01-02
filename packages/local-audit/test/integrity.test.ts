@@ -120,6 +120,17 @@ describe("hash chain", () => {
     expect(await verifyAuditLog(path)).toEqual({ valid: true, eventsChecked: 1 });
   });
 
+  it.each(["", " "])("goes on when the log ends with %j and not with a line break", async (end) => {
+    const logger = createLocalAuditLogger(path, { integrity: "hash_chain" });
+    await logger.append(event({ call: 1 }));
+    await writeFile(path, (await readFile(path, "utf8")).trimEnd() + end, "utf8");
+
+    await logger.append(event({ call: 2 }));
+    await logger.append(event({ call: 3 }));
+
+    await expect(verifyAuditLog(path)).resolves.toEqual({ valid: true, eventsChecked: 3 });
+  });
+
   it("says what to do when the last line was cut off", async () => {
     const logger = createLocalAuditLogger(path, { integrity: "hash_chain" });
     await logger.append(event({}));
