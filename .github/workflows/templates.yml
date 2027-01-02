@@ -82,6 +82,8 @@ jobs:
         include:
           - folder: templates/python-agent
             program: agent.py
+          - folder: templates/openai-agent
+            program: agent.py
           - folder: templates/langgraph-agent
             program: agent.py
           - folder: examples/integrations/agno-python

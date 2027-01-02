@@ -1,0 +1,39 @@
+version: 1
+cases:
+  - name: allow safe read
+    input:
+      agent: openai-agent
+      tool: filesystem.read
+      args:
+        path: "/workspace/src/app.ts"
+    expect:
+      decision: allow
+      matchedPolicyId: allow-safe-reads
+
+  - name: block .env read
+    input:
+      agent: openai-agent
+      tool: filesystem.read
+      args:
+        path: "/workspace/.env"
+    expect:
+      decision: block
+
+  - name: require approval for terminal command
+    input:
+      agent: openai-agent
+      tool: terminal.run
+      args:
+        command: "npm install express"
+    expect:
+      decision: require_approval
+      matchedPolicyId: require-approval-terminal
+
+  - name: a path that leads out of the folder is blocked
+    input:
+      agent: openai-agent
+      tool: filesystem.read
+      args:
+        path: src/../../home/kim/notes.txt
+    expect:
+      decision: block

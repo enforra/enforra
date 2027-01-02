@@ -11,6 +11,7 @@ Unlike the main `examples/` directory (which shows advanced configurations insid
 | Generic Node agent    | node-agent          | Node.js  | npm install |
 | Generic Python agent  | python-agent        | Python   | pip install |
 | MCP-style tool server | mcp-server          | Node.js  | npm install |
+| OpenAI Agents SDK     | openai-agent        | Python   | pip install |
 | LangGraph agent       | langgraph-agent     | Python   | pip install |
 | Vercel AI SDK agent   | vercel-ai-sdk-agent | Node.js  | npm install |
 
@@ -18,6 +19,7 @@ Unlike the main `examples/` directory (which shows advanced configurations insid
 
 - Start with **[node-agent](./node-agent)** or **[python-agent](./python-agent)** if you are building a custom agent from scratch or want to learn Enforra SDK fundamentals.
 - Start with **[mcp-server](./mcp-server)** if you want to wrap Model Context Protocol style tool handlers.
+- Start with **[openai-agent](./openai-agent)** to try the OpenAI Agents SDK with two guarded tools and no API key.
 - Start with **[langgraph-agent](./langgraph-agent)** if your agent tools run through a LangGraph workflow.
 - Start with **[vercel-ai-sdk-agent](./vercel-ai-sdk-agent)** if you define tools and execute them via the Vercel AI SDK.
 

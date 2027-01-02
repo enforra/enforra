@@ -1,0 +1,28 @@
+version: 1
+defaults:
+  decision: block
+policies:
+  - id: allow-safe-reads
+    description: Allow reading safe source files
+    match:
+      agent: openai-agent
+      tool: filesystem.read
+    conditions:
+      all:
+        - field: args.path
+          operator: contains
+          value: "src/"
+        - field: args.path
+          operator: not_contains
+          value: ".."
+        - field: args.path
+          operator: not_contains
+          value: ".env"
+    decision: allow
+
+  - id: require-approval-terminal
+    description: Require approval for command executions
+    match:
+      agent: openai-agent
+      tool: terminal.run
+    decision: require_approval
