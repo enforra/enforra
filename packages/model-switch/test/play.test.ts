@@ -29,6 +29,40 @@ describe("play", () => {
     });
     expect(asked).toHaveLength(12);
   });
+
+  const withUsage = async (answer: Response, usage: Record<string, number>): Promise<Response> =>
+    Response.json({ ...((await answer.json()) as Record<string, unknown>), usage });
+
+  it("adds up the tokens of all calls, as chat", async () => {
+    const { connection } = fakeOpenAi(
+      await withUsage(calls(["find_order", { order: "A-1" }]), {
+        prompt_tokens: 100,
+        completion_tokens: 20
+      }),
+      await withUsage(says("Done."), { prompt_tokens: 130, completion_tokens: 5 })
+    );
+    expect((await play(connection, savedRun(), "new-model")).tokens).toEqual({ in: 230, out: 25 });
+  });
+
+  it("adds up the tokens of all calls, in the newer interface", async () => {
+    const answer = (output: unknown[], input_tokens: number, output_tokens: number): Response =>
+      Response.json({ status: "completed", output, usage: { input_tokens, output_tokens } });
+    const call = { type: "function_call", call_id: "1", name: "find_order", arguments: "{}" };
+    const { connection } = fakeOpenAi(answer([call], 100, 20), answer([], 130, 5));
+    const played = await play(connection, savedRun({ usesResponses: true }), "new-model");
+    expect(played.tokens).toEqual({ in: 230, out: 25 });
+  });
+
+  it("knows no tokens when one of the answers does not say them", async () => {
+    const { connection } = fakeOpenAi(
+      await withUsage(calls(["find_order", { order: "A-1" }]), {
+        prompt_tokens: 100,
+        completion_tokens: 20
+      }),
+      says("Done.")
+    );
+    expect(await play(connection, savedRun(), "new-model")).not.toHaveProperty("tokens");
+  });
 });
 
 describe("SavedAnswers", () => {

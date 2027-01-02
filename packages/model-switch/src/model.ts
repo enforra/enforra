@@ -1,4 +1,5 @@
 import type { ModelSettings, Talk } from "./n8n.js";
+import { tokensIn, type Tokens } from "./tokens.js";
 import type { Tool } from "./tools.js";
 import { isObject, listOf, objectOf, textOf, type Json } from "./values.js";
 
@@ -13,6 +14,8 @@ export interface Turn {
   text: string;
   /** Why the model has stopped in the middle. Its calls may be cut off as well, so nobody should use them. */
   brokenOff?: string;
+  /** Some services that speak like OpenAI do not say it. */
+  tokens?: Tokens;
 }
 
 /** A setting of the agent that the new model does not take. In n8n, the agent would end with this error. */
@@ -282,6 +285,7 @@ function turnOfChat(answer: Json, said: unknown[]): Turn {
   if (!isObject(choice.message)) throw new ModelError("The model has sent no answer");
   const { message } = choice;
   const brokenOff = BREAKS[textOf(choice.finish_reason)];
+  const tokens = tokensIn(answer.usage, "prompt_tokens", "completion_tokens");
   const toolCalls = listOf(message.tool_calls).map(objectOf);
   said.push({
     role: "assistant",
@@ -290,6 +294,7 @@ function turnOfChat(answer: Json, said: unknown[]): Turn {
   });
   return {
     ...(brokenOff !== undefined && { brokenOff }),
+    ...(tokens && { tokens }),
     text: textOf(message.content),
     calls: toolCalls.map((call) => {
       const { name, arguments: args } = objectOf(call.function);
@@ -305,8 +310,10 @@ function turnOfResponses(answer: Json, said: unknown[]): Turn {
   const output = answer.output.map(objectOf);
   said.push(...output);
   const reason = textOf(objectOf(answer.incomplete_details).reason);
+  const tokens = tokensIn(answer.usage, "input_tokens", "output_tokens");
   return {
     ...(status === "incomplete" && { brokenOff: BREAKS[reason] ?? "the model stops early" }),
+    ...(tokens && { tokens }),
     text: output
       .filter((item) => item.type === "message")
       .flatMap((item) => listOf(item.content).map((part) => textOf(objectOf(part).text)))

@@ -1,6 +1,7 @@
 import { verdictOf, type Checked, type Finding, type Verdict } from "./check.js";
 import type { PlayedStep } from "./play.js";
 import type { Skipped, Step } from "./n8n.js";
+import { averageOf, type Tokens } from "./tokens.js";
 
 export interface Report {
   to: string;
@@ -63,6 +64,19 @@ export function summaryOf(report: Report): string {
   return parts.join(" ");
 }
 
+/** Nothing when one of the two numbers is missing. Both are about the same runs, so those that failed do not count. */
+function tokensOf(report: Report): string[] {
+  const played = report.checked.filter(({ error }) => error === undefined);
+  const old = averageOf(played.map(({ run }) => run.tokens));
+  const now = averageOf(played.map(({ tokens }) => tokens));
+  if (!old || !now) return [];
+  const inWords = (model: string, tokens: Tokens): string =>
+    `${model} ${Math.round(tokens.in)} in and ${Math.round(tokens.out)} out`;
+  return [
+    `Tokens for each run, on average: ${inWords(oldModelOf(report), old)}, ${inWords(report.to, now)}.`
+  ];
+}
+
 const often = ({ times }: Finding, tries: number): string =>
   tries === 1 ? "" : ` (${times} of ${tries} tries)`;
 const alsoOld = ({ isOldToo }: Finding): string =>
@@ -101,7 +115,7 @@ export function asText(report: Report): string {
       );
     if (one.error !== undefined) lines.push(`${" ".repeat(12)}- ${inOneLine(one.error)}`);
   }
-  lines.push("", summaryOf(report));
+  lines.push("", summaryOf(report), ...tokensOf(report));
   const why = new Map<string, number>();
   for (const { why: reason } of report.skipped) why.set(reason, (why.get(reason) ?? 0) + 1);
   for (const [reason, number] of why) lines.push(`Left out: ${runs(number)}, because ${reason}.`);
@@ -161,7 +175,7 @@ footer{margin-top:30px;color:var(--quiet);font-size:14px}a{color:var(--link)}
 @media(max-width:620px){.both{grid-template-columns:1fr}}
 </style>
 <main>
-<header><h1>What your agent does differently with ${escape(to)}</h1><p>${escape(summaryOf(report))}</p></header>
+<header><h1>What your agent does differently with ${escape(to)}</h1><p>${[summaryOf(report), ...tokensOf(report)].map(escape).join("<br>")}</p></header>
 ${cards}
 <footer>Saved runs of ${escape(oldModelOf(report))}, played again with ${escape(to)}. No real tool was called: each tool gave the answer that was saved in n8n. Made with <a href="${SITE}">model-switch</a>, free and open source, by Enforra.</footer>
 </main>

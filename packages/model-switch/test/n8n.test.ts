@@ -95,6 +95,26 @@ describe("readRuns", () => {
     ).toEqual(["the agent worked on several items in one run"]);
   });
 
+  it("adds up the tokens of all calls of the model, unless one of them is not saved", () => {
+    const [execution] = saved().data;
+    if (!execution) throw new Error("no run");
+    const runData = ((execution.data as Json).resultData as Json).runData as Record<string, Json[]>;
+    const asked = runData["OpenAI Chat Model"] ?? [];
+    expect(asked.length).toBeGreaterThan(1);
+    expect(readRuns(execution).runs[0]).not.toHaveProperty("tokens");
+
+    for (const call of asked) {
+      const tokenUsage = { promptTokens: 400, completionTokens: 30, totalTokens: 430 };
+      call.data = { ai_languageModel: [[{ json: { response: {}, tokenUsage } }]] };
+    }
+    const tokens = { in: 400 * asked.length, out: 30 * asked.length };
+    expect(readRuns(execution).runs[0]?.tokens).toEqual(tokens);
+
+    const estimate = { promptTokens: 400, completionTokens: 30 };
+    (asked[0] as Json).data = { ai_languageModel: [[{ json: { tokenUsageEstimate: estimate } }]] };
+    expect(readRuns(execution).runs[0]).not.toHaveProperty("tokens");
+  });
+
   it("an agent that runs twice in a loop has two runs, each with its own calls", () => {
     const [execution] = saved().data;
     if (!execution) throw new Error("no run");

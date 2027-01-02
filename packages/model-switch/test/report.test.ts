@@ -127,6 +127,37 @@ describe("asText", () => {
   });
 });
 
+describe("the tokens", () => {
+  const used = (saved: number, now: number, changes: Partial<Checked> = {}): Checked =>
+    checked({
+      run: savedRun({ tokens: { in: saved, out: 63 } }),
+      tokens: { in: now, out: 418.4 },
+      ...changes
+    });
+  const line =
+    "Tokens for each run, on average: gpt-4o 996 in and 63 out, gpt-new 1012 in and 418 out.";
+
+  it("are one line under the summary, in the text and on the page", () => {
+    const both = report(used(990, 1010), used(1002, 1014));
+    expect(asText(both).split("\n").at(-1)).toBe(line);
+    expect(asHtml(both)).toContain(`<br>${line}</p>`);
+  });
+
+  it("are about the runs that could be checked", () => {
+    const failed = checked({ run: savedRun({ tokens: { in: 9, out: 9 } }), error: "no" });
+    expect(asText(report(used(996, 1012), failed))).toContain(line);
+  });
+
+  it.each([
+    ["the old model", [used(1, 1), used(1, 1, { run: savedRun() })]],
+    ["the new model", [used(1, 1), checked({ run: savedRun({ tokens: { in: 1, out: 1 } }) })]],
+    ["every run", [checked({ error: "no" })]]
+  ])("are left out when they are missing for %s", (_, list) => {
+    expect(asText(report(...list))).not.toContain("Tokens");
+    expect(asHtml(report(...list))).not.toContain("Tokens");
+  });
+});
+
 describe("asHtml", () => {
   it("uses dark colors only on dark screens, leaving print light", () => {
     const html = asHtml(report(checked()));
