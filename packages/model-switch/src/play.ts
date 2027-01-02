@@ -1,5 +1,6 @@
 import { startConversation, type Connection, type Refusal } from "./model.js";
 import type { SavedRun, Step } from "./n8n.js";
+import { sumOf, type Tokens } from "./tokens.js";
 import { stable, type Json } from "./values.js";
 
 export interface PlayedStep extends Step {
@@ -13,6 +14,8 @@ export interface Played {
   refusals: readonly Refusal[];
   /** The model did not come to an end. Says how. */
   cutOff?: string;
+  /** Of all calls of the model together, if it has told them each time. */
+  tokens?: Tokens;
 }
 
 const MOST_TURNS = 12;
@@ -42,29 +45,30 @@ export async function play(
   const answers = new SavedAnswers(run, others);
   const readers = new Set(tools.filter(({ isReading }) => isReading).map(({ name }) => name));
   const steps: PlayedStep[] = [];
+  const used: Array<Tokens | undefined> = [];
+  const end = (answer: string, cutOff?: string): Played => {
+    const tokens = sumOf(used);
+    return {
+      steps,
+      answer,
+      refusals: conversation.refusals,
+      ...(cutOff !== undefined && { cutOff }),
+      ...(tokens && { tokens })
+    };
+  };
   let results: Array<{ id: string; answer: string }> = [];
   for (let turn = 0; turn < MOST_TURNS; turn += 1) {
-    const { calls, text, brokenOff } = await conversation.next(results);
-    if (brokenOff !== undefined)
-      return {
-        steps,
-        answer: text,
-        refusals: conversation.refusals,
-        cutOff: `breaks off, because ${brokenOff}`
-      };
-    if (calls.length === 0) return { steps, answer: text, refusals: conversation.refusals };
+    const { calls, text, brokenOff, tokens } = await conversation.next(results);
+    used.push(tokens);
+    if (brokenOff !== undefined) return end(text, `breaks off, because ${brokenOff}`);
+    if (calls.length === 0) return end(text);
     results = calls.map(({ id, tool, args }) => {
       const given = answers.take(tool, args, readers.has(tool));
       steps.push({ tool, args, ...given });
       return { id, answer: given.answer };
     });
   }
-  return {
-    steps,
-    answer: "",
-    refusals: conversation.refusals,
-    cutOff: "does not come to an end"
-  };
+  return end("", "does not come to an end");
 }
 
 /** The answers of the tools in all saved runs. The ones of the same run come first. */

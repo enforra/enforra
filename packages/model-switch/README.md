@@ -51,6 +51,8 @@ npx @enforra/model-switch@latest check runs.json --to gpt-6-luna
 
 You see the result at once, and `report.html` shows both sides of each run. It follows the system color scheme and prints in light colors. It is one file without scripts, so you can send it to your client.
 
+Under the summary, one line compares the tokens that the old and the new model needed for a run, on average and with those for thinking first, because a model that costs less for each token can need more of them. The line is missing when n8n or the service of the new model has not said the numbers.
+
 | Option                   | What it does                                                                                                           |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `--tries 3`              | How often to ask for each run. A model does not always do the same, and the report says how often something came up.   |

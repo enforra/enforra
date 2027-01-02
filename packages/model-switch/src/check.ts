@@ -2,6 +2,7 @@ import { compare, type Difference } from "./compare.js";
 import { ModelError, type Connection, type Refusal } from "./model.js";
 import type { SavedRun } from "./n8n.js";
 import { play, type Played } from "./play.js";
+import { averageOf, type Tokens } from "./tokens.js";
 
 export interface Finding extends Difference {
   /** In how many of the tries it came up. */
@@ -20,6 +21,8 @@ export interface Checked {
   /** No comparison was possible. */
   error?: string;
   example?: Played;
+  /** What the new model has used for this run, on average of the tries. */
+  tokens?: Tokens;
 }
 
 /** `unsure`: the new model has asked a tool something that no saved run has an answer to. What it did then says little. */
@@ -102,6 +105,7 @@ async function checkOne(
     );
     const isOpen = (one: Played): boolean => one.steps.some(({ isUnanswered }) => isUnanswered);
     const telling = otherwise.find((one) => !isOpen(one)) ?? otherwise[0] ?? played[0];
+    const tokens = averageOf(played.map((one) => one.tokens));
     return {
       run,
       tries,
@@ -110,7 +114,8 @@ async function checkOne(
       ),
       refusals: [...refusals.values()],
       isUnsure: otherwise.length > 0 && otherwise.every(isOpen),
-      ...(telling && { example: telling })
+      ...(telling && { example: telling }),
+      ...(tokens && { tokens })
     };
   } catch (error) {
     if (!(error instanceof ModelError)) throw error;
