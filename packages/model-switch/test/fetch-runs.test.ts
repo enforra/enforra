@@ -32,6 +32,13 @@ describe("fetchRuns", () => {
     expect(keys).toEqual(["made-up", "made-up"]);
   });
 
+  it("names the address when nobody answers there", async () => {
+    const fetch = () => Promise.reject(new TypeError("fetch failed"));
+    await expect(
+      fetchRuns({ url: "https://n8n.example/home", key: "made-up", fetch }, { limit: 1 })
+    ).rejects.toThrow(/^No answer from https:\/\/n8n\.example\. Is this the exact address/u);
+  });
+
   it("stops when it has enough", async () => {
     const { n8n, asked } = fakeN8n({ data: [1, 2], nextCursor: "more" });
     expect(await fetchRuns(n8n, { limit: 2 })).toEqual([1, 2]);

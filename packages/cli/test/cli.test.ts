@@ -254,7 +254,7 @@ policies:
     expect(exitCode).toBe(1);
     expect(output.lines).toEqual([]);
     expect(output.errors.join("\n").split("\n")).toEqual([
-      "The file has mistakes:",
+      expect.stringMatching(/enforra\.yaml has mistakes:$/),
       '  policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all',
       '  policies[0].conditions[0].field: field must start with "args." or "context.", received "amount"',
       expect.stringMatching(/^ {2}policies\[0\]\.conditions\[1\]\.operator: .*expected one of "eq"/)

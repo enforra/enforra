@@ -59,7 +59,7 @@ You see the result at once, and `report.html` shows both sides of each run. It f
 
 The JSON file contains the target model (`to`), the checked `runs` and the `skipped` runs with their reasons. Each checked run lists its ID, workflow, verdict, findings and refused settings. It leaves out prompts, messages, answers and raw provider errors. Keep the file private because finding descriptions can still include customer data.
 
-The command ends with 0 when nothing that counts is different, with 1 when something is, and with 2 when it could not check. So it also works in a build.
+The command ends with 0 when nothing that counts is different, with 1 when something is, and with 2 when it could not check, also when only some runs could not be checked and the others do the same. So it also works in a build.
 
 ## What the words mean
 

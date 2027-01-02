@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
-import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -50,6 +50,10 @@ export async function run(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
     const [command, ...rest] = args;
     if (command === "save") return await save(rest, io);
     if (command === "check") return await checkFile(rest, io);
+    if (command === "--version" || command === "-v") {
+      io.out(await version());
+      return 0;
+    }
     io.out(HELP);
     return command === undefined || command === "help" || command === "--help" || command === "-h"
       ? 0
@@ -58,6 +62,14 @@ export async function run(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
     io.say(error instanceof Error ? error.message : String(error));
     return 2;
   }
+}
+
+/** From the package.json, which is found from `src` and from `dist` alike. */
+async function version(): Promise<string> {
+  const manifest: unknown = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8")
+  );
+  return String((manifest as { version: unknown }).version);
 }
 
 async function save(args: readonly string[], io: Io): Promise<0> {
@@ -93,7 +105,7 @@ async function save(args: readonly string[], io: Io): Promise<0> {
   return 0;
 }
 
-async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
+async function checkFile(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
   const text = { type: "string" } as const;
   const { values, positionals } = parseArgs({
     args: [...args],
@@ -118,7 +130,7 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
   const page = values.report ?? "report.html";
   if (values.json !== undefined) {
     if (!values.json.trim()) throw new Error("--json needs a file name.");
-    if (!relative(file, values.json) || !relative(page, values.json))
+    if ((await isSameFile(file, values.json)) || (await isSameFile(page, values.json)))
       throw new Error("--json needs a separate file from the saved runs and HTML report.");
   }
   const { runs: all, skipped } = readRuns(await readJson(file));
@@ -152,9 +164,20 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1> {
   });
   const report = { to: values.to, checked, skipped, ...(values.from && { from: values.from }) };
   await writeFile(page, asHtml(report), { mode: 0o600 });
-  if (values.json !== undefined) await writeJson(values.json, asJson(report));
+  // The answers have cost money, so they are on the screen before anything else can go wrong.
   io.out(`${asText(report)}\n\nThe whole report: ${page}`);
-  return checked.every((one) => ["same", "small"].includes(verdictOf(one))) ? 0 : 1;
+  if (values.json !== undefined) await writeJson(values.json, asJson(report));
+  const verdicts = checked.map(verdictOf);
+  if (verdicts.some((verdict) => !["same", "small", "unknown"].includes(verdict))) return 1;
+  // A build must not take a key that has run out for a model that behaves differently, nor for one that does the same.
+  return verdicts.includes("unknown") ? 2 : 0;
+}
+
+/** Also when a link, or capital letters on a Mac, lead to the same file by another name. */
+async function isSameFile(one: string, other: string): Promise<boolean> {
+  if (!relative(one, other)) return true;
+  const [a, b] = await Promise.all([one, other].map((file) => stat(file).catch(() => null)));
+  return Boolean(a && b && a.ino === b.ino && a.dev === b.dev);
 }
 
 // Replace instead of truncating: writeFile's mode only applies to newly created files.
