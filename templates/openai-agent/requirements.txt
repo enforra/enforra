@@ -1,2 +1,2 @@
-enforra~=0.2.0
+enforra>=0.7.0,<1
 openai-agents>=0.30.0
