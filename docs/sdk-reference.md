@@ -26,7 +26,7 @@ const enforra = await createEnforraClient({
 
 Options:
 
-- `policyPath`: path to a local YAML policy file.
+- `policyPath`: path to a local YAML policy file. When something is wrong in it, `createEnforraClient` throws an error that names the file and every mistake in it, one on each line, such as `policies[0].match.tool: patterns are not supported: use the exact name, or "*" for all`.
 - `auditPath`: optional path for local JSONL audit output. Defaults to `.enforra/audit.jsonl`.
 - `agent`: optional agent identifier for every call that names none itself.
 - `auditIntegrity`: optional local audit integrity mode. Defaults to `none`. Set to `hash_chain` to add SHA-256 chain metadata to each audit event.
