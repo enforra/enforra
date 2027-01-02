@@ -29,6 +29,7 @@ npx @enforra/cli audit verify
 npx @enforra/cli drift baseline --tools tools.json
 npx @enforra/cli drift check --tools tools.json
 npx @enforra/cli doctor
+npx @enforra/cli lint
 ```
 
 `help` and `--help` list the commands and options. A typo such as `reprot` suggests `report` on stderr and exits with status 1. The CLI never runs the suggested command automatically. Separate an option from its value with a space, as in `test --policy a.yaml`.
@@ -39,6 +40,14 @@ npx @enforra/cli doctor
 policies/enforra.yaml
 policies/enforra.cases.yaml
 ```
+
+`lint` checks `policies/enforra.yaml` for duplicate rule IDs and rules that an earlier rule always covers. To check another file, run:
+
+```bash
+npx @enforra/cli lint --policy policies/starter/support-agent.yaml
+```
+
+It exits with 0 if it finds no issues and 1 for a warning or a file error. See the [policy language guide](https://github.com/enforra/enforra/blob/main/docs/policy-language.md) for the limits of this check.
 
 `test` defaults to those files, and also supports:
 
