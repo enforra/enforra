@@ -76,6 +76,14 @@ npx @enforra/cli audit verify
 npx @enforra/cli audit verify --json
 ```
 
+With the Python SDK installed, run the same check without Node.js:
+
+```bash
+python -m enforra audit verify
+python -m enforra audit verify --path .enforra/audit.jsonl
+python -m enforra audit verify --json
+```
+
 Both commands exit with 0 for a valid log and 1 for an invalid, empty or missing log. With `--json`, read the single object on stdout even when the exit code is 1. For example, a missing log produces:
 
 ```json
