@@ -1,0 +1,2 @@
+enforra
+google-adk>=2.17.1
