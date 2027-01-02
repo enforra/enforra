@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -113,6 +113,19 @@ describe("model-switch", () => {
     }
   );
 
+  it.skipIf(process.platform === "win32")(
+    "does not replace the saved runs by another name either",
+    async () => {
+      const [runs, link] = [join(folder, "runs.json"), join(folder, "link.json")];
+      await writeFile(runs, await readFile(SAVED));
+      await symlink(runs, link);
+      const { connection, asked } = fakeOpenAi();
+      const result = await start(["check", runs, "--to", "x", "--json", link], connection.fetch);
+      expect(result.said).toContain("--json needs a separate file");
+      expect(asked).toHaveLength(0);
+    }
+  );
+
   it("reports a failed JSON replacement and cleans up the temporary file", async () => {
     const { connection } = fakeOpenAi(says("Hello!"));
     const json = join(folder, "existing");
@@ -133,6 +146,7 @@ describe("model-switch", () => {
       connection.fetch
     );
     expect(result.code).toBe(2);
+    expect(result.out, "the answers were paid for").toContain("gpt-4o -> x");
     expect((await readdir(folder)).sort()).toEqual(["existing", "report.html"]);
   });
 
@@ -186,6 +200,30 @@ describe("model-switch", () => {
     const result = await start(["check", SAVED, "--to", "x", "--only", "   "], undefined, {});
     expect(result.code).toBe(2);
     expect(result.said).toContain("--only needs");
+  });
+
+  it("ends with 2 when runs could not be checked, and with 1 when another one is different", async () => {
+    const refused = new Response('{"error":{"message":"Incorrect API key"}}', { status: 401 });
+    const check = ["check", SAVED, "--to", "x", "--tries", "1"];
+    const noKey = await start(
+      [...check, "--report", join(folder, "a.html")],
+      fakeOpenAi(refused).connection.fetch
+    );
+    expect(noKey.code).toBe(2);
+    expect(noKey.out).toContain("NOT CHECKED");
+    const some = fakeOpenAi((asked) =>
+      JSON.stringify(asked.body).includes("very angry") ? says("Hello!") : refused.clone()
+    );
+    expect(
+      (await start([...check, "--report", join(folder, "b.html")], some.connection.fetch)).code
+    ).toBe(1);
+  });
+
+  it("says its version", async () => {
+    expect(await start(["--version"])).toMatchObject({
+      code: 0,
+      out: expect.stringMatching(/^\d+\.\d+\.\d+$/u) as string
+    });
   });
 
   it("ends with 0 when nothing that counts is different", async () => {

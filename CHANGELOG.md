@@ -1,5 +1,18 @@
 # Changelog
 
+## Clearer messages, and model-switch 0.1.3 — 2027-01-02
+
+`@enforra/model-switch` 0.1.3, `@enforra/cli` 0.8.1, `@enforra/policy-simulator` 0.4.1, `@enforra/local-audit` 0.3.3, `@enforra/sdk-node` 0.4.3
+
+Somebody who had never seen the packages followed every guide from the first line to the last. What did not work, works now.
+
+- **model-switch:** `--only "angry"` tries only some of the saved runs again, `--json` writes the result for another program, and the report is dark when the computer is dark (all by @Fl3xiGamer).
+- **model-switch, exit code:** when runs could not be checked, for example because the key has run out, `check` ends with 2, as the guide says. It ended with 1, as if the model did something else.
+- **model-switch:** when nobody answers at the address of n8n, the message names the address. `--version` says the version.
+- **cli, `test`:** names the file that is missing or has the mistakes, and how to make a first one. With `--folder`, each mistake is on a line of its own again.
+- **local-audit and cli, `audit verify`:** an emptied log is not valid any more.
+- **sdk-node:** the guide says how to start the first example, and that a hash chain needs a new file.
+
 ## model-switch 0.1.2 — 2027-01-02
 
 `@enforra/model-switch` 0.1.2

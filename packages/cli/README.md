@@ -65,7 +65,7 @@ npx @enforra/cli audit verify --json
 npx @enforra/cli audit verify --path logs/audit.jsonl --json
 ```
 
-The exit code is 0 for a valid log, and 1 when the log is not valid, is missing or has no hash chain.
+The exit code is 0 for a valid log, and 1 when the log is not valid, is missing, is empty or has no hash chain.
 
 `report` reads local JSONL audit logs and prints text, JSON, or markdown summaries:
 

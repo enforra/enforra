@@ -35,6 +35,11 @@ export async function fetchRuns(
       headers: { "X-N8N-API-KEY": key },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       redirect: "error"
+    }).catch(() => {
+      // Node says only "fetch failed", also when the address leads to another one.
+      throw new Error(
+        `No answer from ${address.origin}. Is this the exact address of your n8n, with https:// and without a redirect, and can this computer reach it?`
+      );
     });
     if (!response.ok) throw new Error(whatIsWrong(response.status));
     const answer: unknown = await response.json().catch(() => null);

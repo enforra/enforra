@@ -54,6 +54,17 @@ describe("describeError", () => {
     expect(describeError(error)).toBe("The file has mistakes:\n  ok: kept");
   });
 
+  it("names the file that an error is about", () => {
+    const about = (error: Error) => Object.assign(error, { file: "cases.yaml" });
+    const mistakes = withIssues("x", [{ path: ["a"], message: "bad" }]);
+    expect(describeError(about(mistakes))).toBe("cases.yaml has mistakes:\n  a: bad");
+    const missing = Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" });
+    expect(describeError(about(missing))).toMatch(
+      /^There is no file cases\.yaml\. "npx @enforra\/cli init" makes a policy/
+    );
+    expect(describeError(about(new Error("unexpected end")))).toBe("cases.yaml: unexpected end");
+  });
+
   it("gives the message when no issue is left", () => {
     expect(describeError(withIssues("validation failed", [{ nope: true }]))).toBe(
       "validation failed"

@@ -157,6 +157,10 @@ export async function verifyAuditLog(path: string): Promise<AuditVerificationRes
   }
 
   const lines = contents.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length === 0) {
+    // Somebody who empties a log must not get a log without a fault.
+    return { valid: false, eventsChecked: 0, reason: "audit log is empty" };
+  }
   let previousHash: string | null = null;
 
   for (let index = 0; index < lines.length; index += 1) {
