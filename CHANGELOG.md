@@ -1,5 +1,16 @@
 # Changelog
 
+## One line for each Python tool, and how a text starts or ends — 2027-01-02
+
+`enforra` 0.6.0 for Python, `@enforra/cli` 0.10.0, `@enforra/command-guard` 0.5.0, `@enforra/policy-core` and `@enforra/policy-simulator` 0.4.2, `@enforra/sdk-node` 0.4.4
+
+- **Python, `@client.tool("stripe.refund")`:** one line above a function, and every call of it is checked by your policy first. When the policy stops a call, the function does not run, and the caller gets a `ToolCallStopped` or the answer that you choose (@yug2814).
+- **Policies, `starts_with` and `ends_with`:** for example, a rule for everybody whose address ends with `@your-company.com`. In Node and in Python, with the same test cases. An older version refuses a policy with these two words, so install the new one first (@yug2814).
+- **cli, `report`:** `Top rules` says which rules decided, and how many calls no rule knew (@yug2814).
+- **command-guard knows `pip`, `uv`, `cargo`, `brew`, `apt`** and 15 more package managers. So a rule of yours can ask before an agent installs something (@Aishwari2).
+- **Nine new rule sets in `policy-packs`,** each with its test cases: for agents that do the accounts, answer tickets, hire, install packages, have a wallet, work with files, run a shop, manage servers, or call and text people (@Green-Skeleton, @Fl3xiGamer, @Aishwari2, @dhyabi2, @yug2814).
+- **A guide for trying a policy** before it stops anything (@sapeya-dev).
+
 ## Claude, a whole MCP server at once, replay, and Windows — 2027-01-02
 
 `@enforra/model-switch` 0.1.5, `@enforra/mcp` 0.5.0, `@enforra/cli` 0.9.0, `@enforra/command-guard` 0.4.0

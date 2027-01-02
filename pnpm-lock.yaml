@@ -224,10 +224,10 @@ importers:
         specifier: ^0.3.3
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.4.1
+        specifier: ^0.4.2
         version: link:../policy-core
       "@enforra/policy-simulator":
-        specifier: ^0.4.1
+        specifier: ^0.4.2
         version: link:../policy-simulator
     devDependencies:
       tsup:
@@ -315,7 +315,7 @@ importers:
   packages/policy-simulator:
     dependencies:
       "@enforra/policy-core":
-        specifier: ^0.4.1
+        specifier: ^0.4.2
         version: link:../policy-core
       yaml:
         specifier: ^2.9.1
@@ -337,7 +337,7 @@ importers:
         specifier: ^0.3.3
         version: link:../local-audit
       "@enforra/policy-core":
-        specifier: ^0.4.1
+        specifier: ^0.4.2
         version: link:../policy-core
     devDependencies:
       tsup:

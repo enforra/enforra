@@ -46,7 +46,7 @@ Evaluation behavior:
 
 ## Texts and lists
 
-`contains` and `not_contains` look for a part of a text, `starts_with` and `ends_with` for its start and its end. `includes` and `not_includes` look for a whole entry of a list: `["package_install"]` includes `package_install`, but not `package`.
+`contains` and `not_contains` look for a part of a text, `starts_with` and `ends_with` for its start and its end (from `@enforra/policy-core` 0.4.2 and `enforra` for Python 0.6.0; older versions refuse the policy). `includes` and `not_includes` look for a whole entry of a list: `["package_install"]` includes `package_install`, but not `package`.
 
 With `includes`, a rule can use the signals that [`@enforra/command-guard`](../packages/command-guard/README.md) finds in a command:
 
