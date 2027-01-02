@@ -45,7 +45,7 @@ export OPENAI_API_KEY=...
 npx @enforra/model-switch@latest check runs.json --to gpt-6-luna
 ```
 
-You see the result at once, and `report.html` shows both sides of each run. It is one file without scripts, so you can send it to your client.
+You see the result at once, and `report.html` shows both sides of each run. It follows the system color scheme and prints in light colors. It is one file without scripts, so you can send it to your client.
 
 | Option                   | What it does                                                                                                           |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |

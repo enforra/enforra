@@ -76,6 +76,15 @@ describe("asText", () => {
 });
 
 describe("asHtml", () => {
+  it("uses dark colors only on dark screens, leaving print light", () => {
+    const html = asHtml(report(checked()));
+    expect(html).toContain('<meta name="color-scheme" content="light dark">');
+    const [light, dark] = html.split("@media screen and (prefers-color-scheme: dark)");
+    expect(light).toContain("--page:#f6f5f0");
+    expect(dark).toContain("--page:#101815");
+    expect(dark).toContain("--card:#1b2823");
+  });
+
   it("shows both sides, and what each of them said", () => {
     const html = asHtml(
       report(
