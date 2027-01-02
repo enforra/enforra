@@ -1,5 +1,6 @@
 import {
   ECOSYSTEM_PACKAGE_MANAGERS,
+  OPTIONS_WITH_VALUE,
   PACKAGE_EXECUTION_SUBCOMMANDS,
   PACKAGE_INSTALL_SUBCOMMANDS,
   PACKAGE_MANAGER_EXECUTABLES,
@@ -13,13 +14,21 @@ export const packageManagerDetector: CommandDetector = (input) => {
   const { executable, subcommand, argv } = input;
 
   if (executable === "uvx") {
+    const words = wordsAfterOptions(argv);
+    const asksForText = argv.some((word) =>
+      ["--version", "-v", "-V", "--help", "-h"].includes(word)
+    );
+    if (words.length === 0 || (asksForText && !argv.includes("--"))) {
+      return null;
+    }
     return buildPackageExecResult();
   }
 
   if (executable === "python" || executable === "python3") {
-    const words = wordsAfterOptions(argv);
-    if (argv.includes("-m") && words[0] === "pip") {
-      return classifyEcosystemPackageManager("pip", words.slice(1));
+    if (isPythonModulePip(argv)) {
+      const words = wordsAfterOptions(argv);
+      const pipWords = wordsAfterOptions(["pip", ...words.slice(1)]);
+      return classifyEcosystemPackageManager("pip", pipWords);
     }
     return null;
   }
@@ -75,6 +84,28 @@ export const packageManagerDetector: CommandDetector = (input) => {
   };
 };
 
+/** Checks whether `-m pip` appears in Python's interpreter options before the script or `--`. */
+function isPythonModulePip(argv: string[]): boolean {
+  const optionsWithValue = OPTIONS_WITH_VALUE.python ?? [];
+  for (let i = 1; i < argv.length; i++) {
+    const token = argv[i];
+    if (!token || token === "--") {
+      return false;
+    }
+    if (token === "-m") {
+      return argv[i + 1] === "pip";
+    }
+    if (token.startsWith("-")) {
+      if (optionsWithValue.includes(token)) {
+        i++;
+      }
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 function classifyEcosystemPackageManager(
   executable: string,
   words: string[]
@@ -88,7 +119,10 @@ function classifyEcosystemPackageManager(
   if (!oneWord) {
     return null;
   }
-  const twoWords = words.length >= 2 ? `${words[0]} ${words[1]}` : "";
+
+  // Skip options (and their values) between a namespace like `uv pip` and the operation.
+  const restWords = wordsAfterOptions([executable, ...words.slice(1)]);
+  const twoWords = restWords[0] ? `${oneWord} ${restWords[0]}` : "";
 
   if (entry.installs.includes(twoWords) || entry.installs.includes(oneWord)) {
     return {
