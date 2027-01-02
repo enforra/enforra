@@ -177,6 +177,8 @@ policies:
   it("reports a missing policy", async () => {
     const result = await run("--agent", "demo", "--tool", "demo");
     expect(result.exitCode).toBe(1);
-    expect(result.error).toContain("enforra.yaml");
+    expect(result.error).toBe(
+      `There is no file ${join(cwd, "policies", "enforra.yaml")}. "npx @enforra/cli init" makes a policy, and --policy names another.`
+    );
   });
 });
