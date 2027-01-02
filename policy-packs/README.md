@@ -30,6 +30,7 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 | Pack                 | File                                                               | Primary demo                                                                               |
 | -------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | Coding agent safety  | [coding-agent-safe-defaults.yaml](coding-agent-safe-defaults.yaml) | `pnpm demo:mcp-coding` (example-local policy) or adapt for `shell.run` / `file.read` tools |
+| File agent           | [file-agent.yaml](file-agent.yaml)                                 | none yet, see `file-agent.cases.yaml`                                                      |
 | Support agent safety | [support-agent-controls.yaml](support-agent-controls.yaml)         | `pnpm demo:support-refund`                                                                 |
 | MCP production guard | [mcp-production-guard.yaml](mcp-production-guard.yaml)             | `pnpm demo:mcp-guard`                                                                      |
 | Database write guard | [database-write-guard.yaml](database-write-guard.yaml)             | `pnpm demo:db-enforra`                                                                     |
