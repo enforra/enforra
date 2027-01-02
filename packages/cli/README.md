@@ -22,6 +22,7 @@ npm install -D @enforra/cli
 ```bash
 npx @enforra/cli init
 npx @enforra/cli test
+npx @enforra/cli explain --agent support-agent --tool stripe.refund --args '{"amount":20}'
 npx @enforra/cli report
 npx @enforra/cli replay --policy new-policy.yaml
 npx @enforra/cli audit verify
@@ -49,6 +50,8 @@ npx @enforra/cli test --junit report.xml
 ```
 
 `--junit <file>` writes one JUnit XML test case per policy case, including failures. It keeps the usual console output and works with `--json` and `--trace`.
+
+`explain` shows the decision and the rules tried for one call. It requires `--agent` and `--tool`. The policy defaults to `policies/enforra.yaml`. Pass JSON objects to `--args` and `--context` or omit them for empty objects. The command runs no tool, writes no audit log and exits with 0 even for a block. See the [decision trace guide](https://github.com/enforra/enforra/blob/main/docs/decision-trace.md) for an example.
 
 To test every policy directly in a folder, run:
 
