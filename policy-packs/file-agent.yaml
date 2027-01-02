@@ -1,0 +1,70 @@
+# Your application has to find out where a path really leads, and write the answer into context.in_workspace.
+# A rule about the path cannot do that: src/../../.ssh/id_rsa starts with src/, and still lies somewhere else.
+# The model only writes args, so it cannot claim to be in the workspace. Never copy this field from args into context.
+version: 1
+
+defaults:
+  decision: block
+
+policies:
+  # The first matching rule wins. Below the others, a .env in the workspace would be allowed.
+  - id: block-secret-files
+    description: Files with secrets are out of reach for every tool
+    match:
+      agent: file-agent
+      tool: "*"
+    conditions:
+      any:
+        - field: args.path
+          operator: contains
+          value: ".env"
+        - field: args.path
+          operator: contains
+          value: ".ssh"
+        - field: args.path
+          operator: contains
+          value: ".pem"
+    decision: block
+
+  - id: log-file-list
+    description: Listing files is allowed and logged
+    match:
+      agent: file-agent
+      tool: file.list
+    decision: log_only
+
+  - id: allow-workspace-read
+    description: The agent may read files in the workspace
+    match:
+      agent: file-agent
+      tool: file.read
+    conditions:
+      - field: context.in_workspace
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: allow-workspace-write
+    description: The agent may write files in the workspace
+    match:
+      agent: file-agent
+      tool: file.write
+    conditions:
+      - field: context.in_workspace
+        operator: eq
+        value: true
+    decision: allow
+
+  - id: approve-other-writes
+    description: A person checks every other write
+    match:
+      agent: file-agent
+      tool: file.write
+    decision: require_approval
+
+  - id: approve-file-delete
+    description: A person checks every deletion
+    match:
+      agent: file-agent
+      tool: file.delete
+    decision: require_approval
