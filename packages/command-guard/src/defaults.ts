@@ -79,6 +79,7 @@ export const OPTIONS_WITH_VALUE: Readonly<Record<string, readonly string[]>> = {
   npx: ["-p", "--package", "-w", "--workspace", "--prefix", "--registry", "--cache"],
   pnpx: ["-p", "--package"],
   bunx: ["-p", "--package"],
+  uv: ["--directory", "--project", "--python", "-p", "--index-url", "--extra-index-url"],
   aws: ["--profile", "--region", "--output", "--endpoint-url", "--query", "--ca-bundle"],
   az: ["--subscription", "-o", "--output", "--query"],
   docker: ["-H", "--host", "-c", "--context", "--config", "-l", "--log-level"],
@@ -439,6 +440,40 @@ export const PACKAGE_OTHER_SUBCOMMANDS = [
   "workspace",
   "workspaces"
 ];
+
+export interface EcosystemPackageManager {
+  installs: readonly string[];
+  mutations: readonly string[];
+  executes?: readonly string[];
+}
+
+/** Package managers outside the npm family. Each subcommand may be one or two words. */
+export const ECOSYSTEM_PACKAGE_MANAGERS: Readonly<Record<string, EcosystemPackageManager>> = {
+  pip: { installs: ["install", "download"], mutations: ["uninstall"] },
+  pip3: { installs: ["install", "download"], mutations: ["uninstall"] },
+  pipx: { installs: ["install", "inject"], mutations: ["uninstall", "upgrade"], executes: ["run"] },
+  uv: {
+    installs: ["add", "sync", "pip install", "pip sync", "tool install"],
+    mutations: ["remove", "pip uninstall", "tool uninstall", "tool upgrade"],
+    executes: ["tool run"]
+  },
+  poetry: { installs: ["add", "install"], mutations: ["remove", "update"] },
+  conda: { installs: ["install", "create"], mutations: ["remove", "uninstall", "update"] },
+  mamba: { installs: ["install", "create"], mutations: ["remove", "uninstall", "update"] },
+  cargo: { installs: ["install", "add"], mutations: ["uninstall", "remove", "update"] },
+  go: { installs: ["install", "get"], mutations: [] },
+  gem: { installs: ["install"], mutations: ["uninstall", "update"] },
+  bundle: { installs: ["install", "add"], mutations: ["remove", "update"] },
+  composer: { installs: ["install", "require"], mutations: ["remove", "update"] },
+  brew: { installs: ["install", "reinstall"], mutations: ["uninstall", "remove", "upgrade"] },
+  apt: { installs: ["install"], mutations: ["remove", "purge", "upgrade", "autoremove"] },
+  "apt-get": { installs: ["install"], mutations: ["remove", "purge", "upgrade", "autoremove"] },
+  dnf: { installs: ["install"], mutations: ["remove", "upgrade", "autoremove"] },
+  yum: { installs: ["install"], mutations: ["remove", "upgrade", "autoremove"] },
+  apk: { installs: ["add"], mutations: ["del", "upgrade"] },
+  winget: { installs: ["install"], mutations: ["uninstall", "upgrade"] },
+  choco: { installs: ["install"], mutations: ["uninstall", "upgrade"] }
+};
 
 // ─── Git Defaults ───────────────────────────────────────────────────────────
 

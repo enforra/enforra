@@ -143,6 +143,9 @@ The package converts inputs into a stable set of string signals:
 - `write_operation` / `delete_operation` (e.g. state mutation, deletion, or destructive ops such as `git reset --hard`)
 - `privilege_change` (e.g. running `sudo`, modifying permissions with `chmod 777`)
 - `unknown_command` (e.g. command not recognized by any default detector, or a subcommand of `git` that is not in the catalog)
+- `package_execution` (e.g. running a package with `npx`, `pnpm dlx`, `npm create`, `uvx`, `pipx run` or `uv tool run`)
+- `package_install` (e.g. installing dependencies with `npm`, `pip`, `uv`, `cargo`, `brew` or `apt`)
+- `package_mutation` (e.g. installing or uninstalling dependencies with `npm`, `pip`, `cargo`, `brew` or `apt`)
 
 ## Built-in Defaults Catalog
 

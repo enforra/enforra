@@ -1,4 +1,5 @@
 import {
+  ECOSYSTEM_PACKAGE_MANAGERS,
   PACKAGE_EXECUTION_SUBCOMMANDS,
   PACKAGE_INSTALL_SUBCOMMANDS,
   PACKAGE_MANAGER_EXECUTABLES,
@@ -6,10 +7,26 @@ import {
   PACKAGE_RUNNER_EXECUTABLES
 } from "../defaults.js";
 import { wordsAfterOptions } from "../parts.js";
-import type { CommandDetector, CommandSignal } from "../types.js";
+import type { CommandDetector, CommandDetectorResult, CommandSignal } from "../types.js";
 
 export const packageManagerDetector: CommandDetector = (input) => {
   const { executable, subcommand, argv } = input;
+
+  if (executable === "uvx") {
+    return buildPackageExecResult();
+  }
+
+  if (executable === "python" || executable === "python3") {
+    const words = wordsAfterOptions(argv);
+    if (argv.includes("-m") && words[0] === "pip") {
+      return classifyEcosystemPackageManager("pip", words.slice(1));
+    }
+    return null;
+  }
+
+  if (executable in ECOSYSTEM_PACKAGE_MANAGERS) {
+    return classifyEcosystemPackageManager(executable, wordsAfterOptions(argv));
+  }
 
   if (!PACKAGE_MANAGER_EXECUTABLES.includes(executable)) {
     return null;
@@ -53,6 +70,58 @@ export const packageManagerDetector: CommandDetector = (input) => {
     matchedDetectors: ["package_manager"]
   };
 };
+
+function classifyEcosystemPackageManager(
+  executable: string,
+  words: string[]
+): CommandDetectorResult | null {
+  const entry = ECOSYSTEM_PACKAGE_MANAGERS[executable];
+  if (!entry || words.length === 0) {
+    return null;
+  }
+
+  const oneWord = words[0];
+  if (!oneWord) {
+    return null;
+  }
+  const twoWords = words.length >= 2 ? `${words[0]} ${words[1]}` : "";
+
+  if (entry.installs.includes(twoWords) || entry.installs.includes(oneWord)) {
+    return {
+      tool: "package.install",
+      category: "package_manager",
+      signals: ["package_install", "package_mutation", "network_download"],
+      suggestedRisk: "medium",
+      matchedDetectors: ["package_manager"]
+    };
+  }
+
+  if (entry.mutations.includes(twoWords) || entry.mutations.includes(oneWord)) {
+    return {
+      tool: "package.install",
+      category: "package_manager",
+      signals: ["package_mutation"],
+      suggestedRisk: "medium",
+      matchedDetectors: ["package_manager"]
+    };
+  }
+
+  if (entry.executes && (entry.executes.includes(twoWords) || entry.executes.includes(oneWord))) {
+    return buildPackageExecResult();
+  }
+
+  return null;
+}
+
+function buildPackageExecResult(): CommandDetectorResult {
+  return {
+    tool: "package.exec",
+    category: "package_execution",
+    signals: ["package_execution", "network_download", "code_execution"],
+    suggestedRisk: "medium",
+    matchedDetectors: ["package_manager"]
+  };
+}
 
 /** Without a subcommand, yarn installs everything. */
 function isPlainYarn(argv: string[], executable: string): boolean {
