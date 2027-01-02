@@ -20,7 +20,19 @@ const enforra = await createEnforraClient({
 
 Start with a new log file. When the log already has events without a hash, Enforra does not add to it, and no tool runs: the result has `auditFailed`.
 
-The default remains:
+In Python, the same mode is called `audit_integrity`:
+
+```python
+from enforra import EnforraClient
+
+client = EnforraClient(
+    policy_path="policy.yaml",
+    audit_path=".enforra/audit.jsonl",
+    audit_integrity="hash_chain",
+)
+```
+
+In Node.js, the default remains:
 
 ```ts
 const enforra = await createEnforraClient({
@@ -53,6 +65,8 @@ Logs without `version` were written before version 2. There, every field called 
 
 Tool calls that run at the same time in one process are written one after the other. Give every process a log file of its own: two processes that write to the same file break the chain.
 
+The Node.js and the Python package can check the logs of each other. In a hash chain, Python writes integers from 2^53 on as texts, because JavaScript does not know all of their digits.
+
 ## Verify a Log
 
 Run the CLI from your application root to check `.enforra/audit.jsonl`. Add `--json` to read the result in a script.
@@ -80,7 +94,17 @@ if (!result.valid) {
 }
 ```
 
-Result shape:
+In Python, use `verify_audit_log`. Its result has the same four fields, with the names `valid`, `events_checked`, `first_invalid_line` and `reason`:
+
+```python
+from enforra import verify_audit_log
+
+result = verify_audit_log(".enforra/audit.jsonl")
+if not result.valid:
+    print(result.first_invalid_line, result.reason)
+```
+
+Result shape in Node.js:
 
 ```ts
 type AuditVerificationResult = {

@@ -55,6 +55,7 @@ class EnforraClient:
         policy: dict[str, Any] | str | None = None,
         audit_path: str | Path = ".enforra/audit.jsonl",
         agent: str | None = None,
+        audit_integrity: Literal["none", "hash_chain"] = "none",
     ) -> None:
         if policy_path is not None and policy is not None:
             raise ValueError("give the client policy_path or policy, not both")
@@ -65,7 +66,7 @@ class EnforraClient:
         else:
             raise ValueError("the client needs policy_path, for a file, or policy, for the rules themselves")
         self.policy_path = None if policy_path is None else str(policy_path)
-        self.audit_logger = LocalAuditLogger(audit_path)
+        self.audit_logger = LocalAuditLogger(audit_path, audit_integrity)
         self.agent = agent
 
     def run_tool(
