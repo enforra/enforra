@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { check, verdictOf, type Checked, type Finding } from "../src/check.js";
+import { claudeSays, fakeClaude } from "./fake-claude.js";
 import { calls, fakeOpenAi, refuses, says, type Asked } from "./fake-openai.js";
 import { savedRun } from "./runs.js";
 
@@ -55,6 +56,20 @@ describe("check", () => {
       ['no longer calls find_order (order: "A-1")', 1]
     ]);
     expect(one?.example).toMatchObject({ steps: [], answer: "I have handed it to a person." });
+  });
+
+  it("asks the old model at its own address", async () => {
+    const [now, old] = [fakeClaude(claudeSays("Done.")), fakeOpenAi(says("Done."))];
+    await check(now.connection, [savedRun()], {
+      to: "claude-sonnet-5-6",
+      from: "gpt-4o",
+      fromConnection: old.connection,
+      tries: 1
+    });
+    expect([now, old].map(({ asked }) => asked.map(({ body }) => body.model))).toEqual([
+      ["claude-sonnet-5-6"],
+      ["gpt-4o"]
+    ]);
   });
 
   it("what the old model does as well when it is asked again is not the fault of the new one", async () => {

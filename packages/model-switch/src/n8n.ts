@@ -251,7 +251,8 @@ function modelIn({ parameters }: Node): string {
 function settingsOf(options: Json): ModelSettings {
   const number = (value: unknown): number | undefined =>
     typeof value === "number" && Number.isFinite(value) ? value : undefined;
-  const maxTokens = number(options.maxTokens);
+  // The box of Anthropic has its own name for the limit.
+  const maxTokens = number(options.maxTokens ?? options.maxTokensToSample);
   const all = {
     temperature: number(options.temperature),
     top_p: number(options.topP),

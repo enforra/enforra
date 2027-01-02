@@ -95,6 +95,20 @@ describe("readRuns", () => {
     ).toEqual(["the agent worked on several items in one run"]);
   });
 
+  it.each(["maxTokens", "maxTokensToSample"])("reads the limit of tokens from %s", (name) => {
+    const [execution] = saved().data;
+    if (!execution) throw new Error("no run");
+    const { nodes } = execution.workflowData as { nodes: Json[] };
+    const box = nodes.find((node) => node.name === "OpenAI Chat Model");
+    if (!box) throw new Error("no box of the model");
+    const limitFor = (limit: number) => {
+      change(box, ["parameters", "options"], { [name]: limit });
+      return readRuns(execution).runs[0]?.settings;
+    };
+    expect(limitFor(16000)).toEqual({ max_tokens: 16000 });
+    expect(limitFor(-1)).toEqual({});
+  });
+
   it("adds up the tokens of all calls of the model, unless one of them is not saved", () => {
     const [execution] = saved().data;
     if (!execution) throw new Error("no run");

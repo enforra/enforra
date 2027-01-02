@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ModelError, startConversation, type Opening } from "../src/model.js";
 import type { Json } from "../src/values.js";
+import { claudeCalls, claudeRefuses, claudeSays, fakeClaude, thinks } from "./fake-claude.js";
 import { calls, fakeOpenAi, refuses, says, type Asked } from "./fake-openai.js";
 import { savedRun } from "./runs.js";
 
@@ -318,5 +319,188 @@ describe("an answer that is not complete", () => {
     await expect(next({ status: "cancelled", output: [] }, true)).rejects.toThrow("no answer");
     await expect(next({}, true)).rejects.toThrow("no answer");
     await expect(next({ choices: [] }, false)).rejects.toThrow("no answer");
+  });
+});
+
+describe("startConversation, with Claude", () => {
+  const claude = (changes: Partial<Opening> = {}): Opening =>
+    opening({ model: "claude-sonnet-5-6", ...changes });
+
+  it("sends what the agent had, in the language of Claude", async () => {
+    const { connection, asked } = fakeClaude(claudeSays("Hi"));
+    expect(await startConversation(connection, claude({ usesResponses: true })).next([])).toEqual({
+      text: "Hi",
+      calls: []
+    });
+    expect(asked[0]?.url).toBe("https://claude.example/v1/messages");
+    expect(asked[0]?.headers.get("x-api-key")).toBe("sk-ant-made-up");
+    expect(asked[0]?.headers.get("anthropic-version")).toBe("2023-06-01");
+    expect(asked[0]?.headers.has("authorization")).toBe(false);
+    const { tools, ...others } = asked[0]?.body ?? {};
+    expect(others).toEqual({
+      model: "claude-sonnet-5-6",
+      max_tokens: 4096,
+      system: "You help customers.",
+      messages: [{ role: "user", content: "Refund A-1 please" }]
+    });
+    expect((tools as unknown[])[0]).toEqual({
+      name: "find_order",
+      description: "find_order it",
+      input_schema: { type: "object", properties: {} }
+    });
+  });
+
+  it("leaves out what the agent does not have", async () => {
+    const { connection, asked } = fakeClaude(claudeSays("Hi"));
+    await startConversation(connection, claude({ system: "", tools: [] })).next([]);
+    expect(Object.keys(asked[0]?.body ?? {})).toEqual(["model", "max_tokens", "messages"]);
+  });
+
+  it("counts the tokens", async () => {
+    const { connection } = fakeClaude(
+      Response.json({
+        content: [{ type: "text", text: "Hi" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 100, output_tokens: 20 }
+      })
+    );
+    const turn = await startConversation(connection, claude()).next([]);
+    expect(turn.tokens).toEqual({ in: 100, out: 20 });
+  });
+
+  it("gives the answers of two calls at once in one message, and its own thoughts back", async () => {
+    const { connection, asked } = fakeClaude(
+      claudeCalls(["find_order", { order: "A-1" }], ["find_order", { order: "A-2" }]),
+      claudeSays("Found both.")
+    );
+    const conversation = startConversation(connection, claude());
+    expect(await conversation.next([])).toEqual({
+      text: "One moment.",
+      calls: [
+        { id: "toolu_0", tool: "find_order", args: { order: "A-1" } },
+        { id: "toolu_1", tool: "find_order", args: { order: "A-2" } }
+      ]
+    });
+    await conversation.next([
+      { id: "toolu_0", answer: "[1]" },
+      { id: "toolu_1", answer: "[2]" }
+    ]);
+    const [, called, answered, ...more] = asked[1]?.body.messages as Json[];
+    expect(called).toMatchObject({
+      role: "assistant",
+      content: [thinks, { type: "text" }, { id: "toolu_0" }, { id: "toolu_1" }]
+    });
+    expect(answered).toEqual({
+      role: "user",
+      content: [
+        { type: "tool_result", tool_use_id: "toolu_0", content: "[1]" },
+        { type: "tool_result", tool_use_id: "toolu_1", content: "[2]" }
+      ]
+    });
+    expect(more).toEqual([]);
+  });
+
+  it("knows the earlier calls in the memory of the agent", async () => {
+    const { connection, asked } = fakeClaude(claudeSays("Hi"));
+    const call = (id: string) => ({ id, tool: "find_order", args: { order: id } });
+    const answer = (id: string) => ({ role: "tool", id, content: `[${id}]` }) as const;
+    await startConversation(
+      connection,
+      claude({
+        talk: [
+          { role: "user", content: "Where are A and B?" },
+          { role: "assistant", content: "", calls: [call("A"), call("B")] },
+          answer("A"),
+          answer("B"),
+          { role: "assistant", content: "And C.", calls: [call("C")] },
+          answer("C"),
+          { role: "assistant", content: "On their way." },
+          { role: "user", content: "Thanks" }
+        ]
+      })
+    ).next([]);
+    const use = (id: string) => ({
+      type: "tool_use",
+      id,
+      name: "find_order",
+      input: { order: id }
+    });
+    const result = (id: string) => ({
+      type: "tool_result",
+      tool_use_id: id,
+      content: `[${id}]`
+    });
+    expect(asked[0]?.body.messages).toEqual([
+      { role: "user", content: "Where are A and B?" },
+      { role: "assistant", content: [use("A"), use("B")] },
+      { role: "user", content: [result("A"), result("B")] },
+      { role: "assistant", content: [{ type: "text", text: "And C." }, use("C")] },
+      { role: "user", content: [result("C")] },
+      { role: "assistant", content: "On their way." },
+      { role: "user", content: "Thanks" }
+    ]);
+  });
+
+  it.each([
+    ["max_tokens", "the limit of tokens is reached"],
+    ["model_context_window_exceeded", "the conversation is too long for the model"],
+    ["refusal", "the model refuses to go on"],
+    ["something_new", "the model stops early"]
+  ])("says that an answer is cut off: %s", async (stopReason, brokenOff) => {
+    const { connection } = fakeClaude(claudeSays("Your order is", stopReason));
+    expect(await startConversation(connection, claude()).next([])).toMatchObject({ brokenOff });
+  });
+
+  it.each([
+    ["claude-sonnet-4-6", { temperature: 0.2, top_p: 0.9 }],
+    ["claude-haiku-4-5", { temperature: 0.2, top_p: 0.9 }],
+    ["claude-opus-4-6", { temperature: 0.2, top_p: 0.9 }],
+    ["claude-opus-4-5-20251101", { temperature: 0.2, top_p: 0.9 }],
+    ["claude-opus-4-7", {}],
+    ["claude-sonnet-5-6", {}]
+  ])("sends the settings that the box of n8n sends for %s", async (model, expected) => {
+    const { connection, asked } = fakeClaude(claudeSays("Hi"));
+    const settings = {
+      temperature: 0.2,
+      top_p: 0.9,
+      max_tokens: 100,
+      presence_penalty: 1,
+      reasoning_effort: "low",
+      json: true
+    };
+    await startConversation(connection, claude({ model, settings, system: "", tools: [] })).next(
+      []
+    );
+    const { messages, ...others } = asked[0]?.body ?? {};
+    expect(messages).toHaveLength(1);
+    expect(others).toEqual({ model, max_tokens: 100, ...expected });
+  });
+
+  it("goes on without a setting that it refuses, and says so", async () => {
+    const message = "temperature: range: 0..1";
+    const { connection, asked } = fakeClaude(claudeRefuses(message), claudeSays("Hi"));
+    const conversation = startConversation(
+      connection,
+      claude({ model: "claude-sonnet-4-6", settings: { temperature: 1.5 } })
+    );
+    expect((await conversation.next([])).text).toBe("Hi");
+    expect(conversation.refusals).toEqual([{ setting: "temperature", message }]);
+    expect(asked[1]?.body).not.toHaveProperty("temperature");
+  });
+
+  it.each([
+    [claudeRefuses("invalid x-api-key", 401), "invalid x-api-key"],
+    [claudeRefuses("max_tokens: 900000 > 128000"), "max_tokens: 900000"],
+    [Response.json({ type: "message" }), "no answer"]
+  ])("ends with what it says", async (answer, expected) => {
+    const { connection } = fakeClaude(answer);
+    await expect(startConversation(connection, claude()).next([])).rejects.toThrow(expected);
+  });
+
+  it("never shows the key", async () => {
+    const { connection } = fakeClaude(claudeRefuses("sk-ant-made-up is not valid", 401));
+    await expect(startConversation(connection, claude()).next([])).rejects.toThrow(
+      "[your key] is not valid"
+    );
   });
 });
