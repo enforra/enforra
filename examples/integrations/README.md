@@ -6,6 +6,7 @@ Each folder shows one framework whose tools are checked by Enforra before they r
 | :-------------------------------------------------- | :------- | :--------------------------------------------------------------------------------- |
 | [LangGraph](langgraph-python/README.md)             | Python   | The graph, the `ToolNode` and the tool. A script takes the place of the model      |
 | [OpenAI Agents SDK](openai-agents-python/README.md) | Python   | The agent, the `Runner` and the tool. A script takes the place of the model        |
+| [OpenAI Agents SDK](openai-agents-node/README.md)   | Node.js  | The agent and a refund tool with a scripted model                                  |
 | [CrewAI](crewai-python/README.md)                   | Python   | The crew, the agent and the tool. A script takes the place of the model            |
 | [LlamaIndex](llamaindex-python/README.md)           | Python   | The agent and the tool. A script takes the place of the model                      |
 | [Haystack](haystack-python/README.md)               | Python   | The agent and the tool. A script takes the place of the model                      |
