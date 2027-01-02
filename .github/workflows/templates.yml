@@ -88,7 +88,11 @@ jobs:
             program: example.py
           - folder: examples/integrations/crewai-python
             program: example.py
+          - folder: examples/integrations/haystack-python
+            program: example.py
           - folder: examples/integrations/langgraph-python
+            program: example.py
+          - folder: examples/integrations/llamaindex-python
             program: example.py
           - folder: examples/integrations/openai-agents-python
             program: example.py
