@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
@@ -38,6 +39,8 @@ def test_the_log_stays_in_its_folder_when_the_program_goes_to_another_one(
 
 
 BROKEN = b'{"tool_name":"half an ev'
+# The logger writes the line breaks of the system.
+LINE_BREAK = os.linesep.encode()
 
 
 def tool_names(text: str) -> list[str]:
@@ -51,7 +54,7 @@ def test_an_event_after_a_line_that_was_cut_off_gets_its_own_line(tmp_path: Path
     logger.append(event("first"))
     logger.append(event("second"))
 
-    before, after = path.read_bytes().split(BROKEN + b"\n")
+    before, after = path.read_bytes().split(BROKEN + LINE_BREAK)
     assert before == b'{"tool_name":"whole"}\n'
     assert tool_names(after.decode()) == ["first", "second"]
 
@@ -65,7 +68,7 @@ def test_threads_begin_only_one_new_line(tmp_path: Path) -> None:
     with ThreadPoolExecutor(16) as pool:
         list(pool.map(lambda number: loggers[number % 2].append(event(names[number])), range(200)))
 
-    broken, rest = path.read_bytes().split(b"\n", 1)
+    broken, rest = path.read_bytes().split(LINE_BREAK, 1)
     assert broken == BROKEN
     assert sorted(tool_names(rest.decode())) == sorted(names)
 
@@ -81,7 +84,7 @@ def test_nothing_else_changes_in_a_log_that_is_whole_empty_or_not_there_yet(
     for name in ("first", "second"):
         logger.append(event(name))
 
-    lines = [json.dumps(asdict(event(name)), separators=(",", ":")) + "\n" for name in ("first", "second")]
+    lines = [json.dumps(asdict(event(name)), separators=(",", ":")) + os.linesep for name in ("first", "second")]
     assert path.read_bytes() == (before or b"") + "".join(lines).encode()
 
 
@@ -97,4 +100,4 @@ def test_it_looks_again_after_an_event_that_could_not_be_written(tmp_path: Path)
     path.write_bytes(BROKEN)
     logger.append(event("second"))
 
-    assert path.read_bytes().startswith(BROKEN + b"\n{")
+    assert path.read_bytes().startswith(BROKEN + LINE_BREAK + b"{")
