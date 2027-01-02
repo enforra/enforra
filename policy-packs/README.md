@@ -42,6 +42,7 @@ Runnable examples may load `policies/starter/*` or example-local policies instea
 | GitHub agent         | [github-agent.yaml](github-agent.yaml)                             | none yet, see `github-agent.cases.yaml`                                                    |
 | Payments agent       | [payments-agent.yaml](payments-agent.yaml)                         | none yet, see `payments-agent.cases.yaml`                                                  |
 | Accounting agent     | [accounting-agent.yaml](accounting-agent.yaml)                     | none yet, see `accounting-agent.cases.yaml`                                                |
+| Nano wallet agent    | [nano-wallet-agent.yaml](nano-wallet-agent.yaml)                   | none yet, see `nano-wallet-agent.cases.yaml`                                               |
 
 Two rules of thumb. Name what is allowed, and not what is forbidden: `eq development` is safe, and `neq production` also lets `prod` through. And read what only your application can know, such as the environment or an approval, from `context`. The model writes `args`.
 
