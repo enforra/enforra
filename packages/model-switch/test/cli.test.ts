@@ -379,7 +379,12 @@ describe("model-switch", () => {
       { ANTHROPIC_API_KEY: "x" },
       "OPENAI_API_KEY"
     ],
-    [["--to", "claude-sonnet-5-6", "--base-url", "https://models.example/v1"], both, "--base-url"]
+    [["--to", "claude-sonnet-5-6", "--base-url", "https://models.example/v1"], both, "--base-url"],
+    [
+      ["--to", "claude-sonnet-5-6", "--from", "", "--base-url", "https://models.example/v1"],
+      both,
+      "--base-url"
+    ]
   ])("before anything is asked, %j says what is wrong", async (args, env, expected) => {
     let asked = 0;
     const load: typeof fetch = () => {

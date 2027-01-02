@@ -167,7 +167,7 @@ async function checkFile(args: readonly string[], io: Io): Promise<0 | 1 | 2> {
   const tries = numberOf(values.tries, "--tries", 3);
   const { to, from } = values;
   const baseUrl = addressOf(values["base-url"] ?? "https://api.openai.com/v1", "--base-url");
-  if (values["base-url"] !== undefined && [to, from ?? to].every(isClaude))
+  if (values["base-url"] !== undefined && [to, from || to].every(isClaude))
     throw new Error("--base-url is for models that speak like OpenAI, and not for Claude.");
   const connectionTo = (model: string): Connection => ({
     ...(isClaude(model)
