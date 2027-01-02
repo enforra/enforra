@@ -1,0 +1,138 @@
+version: 1
+cases:
+  - name: listing resources is logged
+    input:
+      agent: cloud-agent
+      tool: cloud.list_resources
+      args:
+        region: eu
+    expect:
+      decision: log_only
+      matchedPolicyId: log-resource-list
+
+  - name: a server for development that costs 50 is allowed
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+      context:
+        environment: development
+        monthly_cost: 50
+    expect:
+      decision: allow
+      matchedPolicyId: allow-small-development-resource
+
+  - name: a server for development that costs 51 needs approval
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+      context:
+        environment: development
+        monthly_cost: 51
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-resources
+
+  - name: a cheap server for production needs approval
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+      context:
+        environment: production
+        monthly_cost: 5
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-resources
+
+  - name: a cheap server for prod needs approval as well
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+      context:
+        environment: prod
+        monthly_cost: 5
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-resources
+
+  - name: a server without a known cost needs approval
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+      context:
+        environment: development
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-resources
+
+  - name: a cost as a text needs approval
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+      context:
+        environment: development
+        monthly_cost: "5"
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-resources
+
+  - name: the model cannot claim the environment and the cost
+    input:
+      agent: cloud-agent
+      tool: cloud.create_resource
+      args:
+        type: server
+        environment: development
+        monthly_cost: 50
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-other-resources
+
+  - name: deleting a resource needs approval, also in development
+    input:
+      agent: cloud-agent
+      tool: cloud.delete_resource
+      args:
+        id: srv-1
+      context:
+        environment: development
+        monthly_cost: 50
+    expect:
+      decision: require_approval
+      matchedPolicyId: approve-resource-delete
+
+  - name: changing access is blocked by its own rule
+    input:
+      agent: cloud-agent
+      tool: cloud.change_access
+      args:
+        user: ana
+        role: admin
+      context:
+        environment: development
+        monthly_cost: 50
+    expect:
+      decision: block
+      matchedPolicyId: block-access-change
+
+  - name: any other tool is blocked
+    input:
+      agent: cloud-agent
+      tool: cloud.change_billing
+      args: {}
+      context:
+        environment: development
+        monthly_cost: 50
+    expect:
+      decision: block
