@@ -105,24 +105,39 @@ export function asHtml(report: Report): string {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(oldModelOf(report))} to ${escape(to)}: what your agent does differently</title>
 <style>
-body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f6f5f0;color:#16211e}
+:root{
+  color-scheme:light;
+  --page:#f6f5f0;--card:#fff;--border:#d5dad1;--code:#f3f5f2;
+  --text:#16211e;--secondary:#43514b;--quiet:#53625b;--link:#0d6b5d;
+  --mark:#dfe9e4;--danger:#b53726;--danger-text:#fff;--warning:#f0c26b;--warning-text:#16211e
+}
+@media screen and (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --page:#101815;--card:#1b2823;--border:#3c5047;--code:#121c18;
+    --text:#eef6f1;--secondary:#cbd9d1;--quiet:#aec2b7;--link:#79deca;
+    --mark:#354b41;--danger:#ff9684;--danger-text:#39110a;--warning:#f6cc79;--warning-text:#322204
+  }
+}
+body{font:16px/1.5 system-ui,sans-serif;margin:0;background:var(--page);color:var(--text)}
 main{max-width:920px;margin:0 auto;padding:40px 20px 60px}
 h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}
-header p{font-size:18px;margin:0 0 26px;color:#43514b}
-section{background:#fff;border:1px solid #d5dad1;border-radius:14px;padding:18px 20px;margin:0 0 14px}
+header p{font-size:18px;margin:0 0 26px;color:var(--secondary)}
+section{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin:0 0 14px}
 section h2{font-size:17px;margin:0 0 2px;overflow-wrap:anywhere}
-b.mark{display:inline-block;border-radius:20px;padding:3px 11px;font-size:13px;margin-bottom:8px;background:#dfe9e4}
-.different b.mark,.stops b.mark{background:#e2573f;color:#fff}
-.unknown b.mark,.unsure b.mark{background:#f0c26b}
-ul{margin:10px 0 0;padding-left:20px}li{overflow-wrap:anywhere}li.quiet{color:#5b6a63}
+b.mark{display:inline-block;border-radius:20px;padding:3px 11px;font-size:13px;margin-bottom:8px;background:var(--mark)}
+.different b.mark,.stops b.mark{background:var(--danger);color:var(--danger-text)}
+.unknown b.mark,.unsure b.mark{background:var(--warning);color:var(--warning-text)}
+ul{margin:10px 0 0;padding-left:20px}li{overflow-wrap:anywhere}li.quiet{color:var(--quiet)}
 .both{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px;font-size:14px}
-.both h3{font-size:13px;margin:0 0 6px;color:#5b6a63}
-code{display:block;font:13px/1.45 ui-monospace,Menlo,monospace;background:#f3f5f2;border-radius:7px;padding:7px 9px;margin:0 0 6px;overflow-wrap:anywhere;white-space:pre-wrap}
-.said{margin:8px 0 0;color:#43514b;overflow-wrap:anywhere}
-footer{margin-top:30px;color:#5b6a63;font-size:14px}a{color:#0d6b5d}
+.both h3{font-size:13px;margin:0 0 6px;color:var(--quiet)}
+code{display:block;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--code);border-radius:7px;padding:7px 9px;margin:0 0 6px;overflow-wrap:anywhere;white-space:pre-wrap}
+.said{margin:8px 0 0;color:var(--secondary);overflow-wrap:anywhere}
+footer{margin-top:30px;color:var(--quiet);font-size:14px}a{color:var(--link)}
 @media(max-width:620px){.both{grid-template-columns:1fr}}
 </style>
 <main>
