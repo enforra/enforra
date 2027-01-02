@@ -27,6 +27,7 @@ Each example runs without an API key:
 | :---------------- | :------- | :--------------------------------------------------------------------------------------------- |
 | LangGraph         | Python   | [Guardrails for LangGraph tools](examples/integrations/langgraph-python/README.md)             |
 | OpenAI Agents SDK | Python   | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-python/README.md) |
+| OpenAI Agents SDK | Node.js  | [Guardrails for OpenAI Agents SDK tools](examples/integrations/openai-agents-node/README.md)   |
 | CrewAI            | Python   | [Guardrails for CrewAI tools](examples/integrations/crewai-python/README.md)                   |
 | LlamaIndex        | Python   | [Guardrails for LlamaIndex tools](examples/integrations/llamaindex-python/README.md)           |
 | Haystack          | Python   | [Guardrails for Haystack tools](examples/integrations/haystack-python/README.md)               |
